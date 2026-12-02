@@ -10,7 +10,7 @@ description: 將 C 檔案移植到 Rust，透過使用原始名稱的 extern "C"
 | 單元 | 一個 `.c` 檔案 |
 | 橋接 | 使用原始名稱的 `extern "C"` 函式，以及標頭檔 |
 | 錄製與重播方式 | 將原始程式編譯為共用函式庫，透過 ctypes 呼叫，每個案例一次 fork |
-| 需求 | C 編譯器與 Python 3.9+（ctypes） |
+| 需求 | Linux 或 macOS 上的 C 編譯器與 Python 3.9+（ctypes）。每個測試案例都在 fork 建立的子行程中執行。Windows 沒有 fork，請在 WSL 中執行。 |
 | 狀態 | 已在外觀層後的 glibc 上驗證：移除一個未定義行為的案例後為 1,859/1,859，gate 通過 |
 
 C 沒有批次類別。

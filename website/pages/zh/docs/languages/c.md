@@ -10,7 +10,7 @@ description: 把 C 文件迁移到 Rust，通过与原函数同名的 extern "C"
 | 单元 | 一个 `.c` 文件 |
 | 桥接层 | 与原函数同名的 `extern "C"` 函数及头文件 |
 | 录制与回放方式 | 将原实现编译为共享库，通过 ctypes 调用，每条用例一个 fork |
-| 依赖 | C 编译器和 Python 3.9+（ctypes） |
+| 依赖 | Linux 或 macOS 上的 C 编译器和 Python 3.9+（ctypes）。每条用例都在 fork 创建的子进程中运行。Windows 没有 fork，请在 WSL 中运行。 |
 | 状态 | 已在门面后的 glibc 上验证：去掉一条未定义行为用例后 1,859/1,859，门禁通过 |
 
 C 不支持批处理类。

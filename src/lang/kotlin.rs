@@ -24,7 +24,7 @@ fn language() -> tree_sitter::Language {
     tree_sitter_kotlin_ng::LANGUAGE.into()
 }
 
-const SKIP_DIRS: &[&str] = &[
+pub(crate) const SKIP_DIRS: &[&str] = &[
     "build",
     ".gradle",
     ".idea",

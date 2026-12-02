@@ -678,9 +678,13 @@ fn from_generator(
     }
     let text = std::fs::read_to_string(&out_path)
         .with_context(|| format!("the generator `{command}` printed text that is not UTF-8"))?;
-    harness::parse_inputs(record_opts, manifest, &text, |n| {
+    let inputs = harness::parse_inputs(record_opts, manifest, &text, |n| {
         format!("line {n} of the generator `{command}` (seed {seed})")
-    })
+    })?;
+    if inputs.is_empty() {
+        bail!("the generator `{command}` printed no inputs with seed {seed}");
+    }
+    Ok(inputs)
 }
 
 /// Why `gate` does not run the held-out check for this unit, `None` when it does. `fuzz` drives
@@ -726,6 +730,12 @@ pub struct HeldOutOutcome {
     pub perturbed_failed: usize,
     /// Exports the port does not provide.
     pub missing: Vec<String>,
+    /// Inputs whose difference `known-diffs.jsonl` explains: not in `fresh_failed` or
+    /// `perturbed_failed`.
+    pub accepted: usize,
+    /// The `known-diffs.jsonl` entries that explained one of these inputs, as `stale_known` lists
+    /// them.
+    pub used_known: Vec<Value>,
     /// Every mismatch, the one with the shortest arguments first.
     pub mismatches: Vec<Value>,
     /// Inputs left out because an argument does not fit its parameter's declared type (a
@@ -1089,6 +1099,8 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
         perturbed: 0,
         perturbed_failed: 0,
         missing: Vec::new(),
+        accepted: 0,
+        used_known: Vec::new(),
         mismatches: Vec::new(),
         ill_typed: 0,
     };
@@ -1152,6 +1164,14 @@ pub fn held_out(opts: &HeldOutOptions) -> Result<HeldOutOutcome> {
         }
     }
     outcome.missing = d.missing;
+    outcome.accepted = d.accepted;
+    if d.accepted > 0 {
+        outcome.used_known = crate::recording::known_diffs(&crate_dir)?
+            .iter()
+            .map(crate::recording::listed)
+            .filter(|e| !d.stale_known.contains(e))
+            .collect();
+    }
     outcome.mismatches = d.mismatches;
     outcome
         .mismatches

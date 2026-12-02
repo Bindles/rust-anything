@@ -783,6 +783,7 @@ public final class RustAnythingDriver {
     }
 
     private static final Map<String, Method> METHODS = new LinkedHashMap<>();
+    private static final boolean MESSAGES = Boolean.getBoolean("rust-anything.messages");
 
     @SuppressWarnings("unchecked")
     private static void load(String targetsPath) throws Exception {
@@ -881,7 +882,8 @@ public final class RustAnythingDriver {
             return false;
         }
         if (expected.containsKey("error")) {
-            return got.containsKey("error") && String.valueOf(expected.get("error_type")).equals(String.valueOf(got.get("error_type")));
+            return got.containsKey("error") && String.valueOf(expected.get("error_type")).equals(String.valueOf(got.get("error_type")))
+                && (!MESSAGES || String.valueOf(expected.get("error")).equals(String.valueOf(got.get("error"))));
         }
         return expected.containsKey("ok") && got.containsKey("ok")
             && RustAnythingJson.write(expected.get("ok")).equals(RustAnythingJson.write(got.get("ok")));
@@ -2444,6 +2446,7 @@ public class Wildcards {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&manifest));
@@ -2477,6 +2480,7 @@ public class Wildcards {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let native = native_class(&m, &crate::codegen::PortApi::default());
@@ -2516,6 +2520,7 @@ public class Sets {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&manifest));
@@ -2582,6 +2587,7 @@ public class Ping {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let mut api = crate::codegen::parse_port(

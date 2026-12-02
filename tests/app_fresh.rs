@@ -6,7 +6,6 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
 use std::process::Command;
 
 use rust_anything::app::{self, RecordOptions, ReplayOptions};
@@ -201,6 +200,7 @@ fn a_front_door_in_a_symlinked_rust_dir_finds_the_original() {
         repo: &repo,
         library: false,
         check: true,
+        commands: &[],
     })
     .unwrap();
     let replay = door.replay.unwrap();
@@ -271,6 +271,7 @@ fn concurrent_fresh_records_of_one_repo_succeed_and_leave_no_pending_folder() {
     std::fs::write(
         repo.join("tool.mjs"),
         "import fs from 'node:fs';\n\
+         fs.appendFileSync(new URL('runs.txt', import.meta.url), process.ppid + '\\n');\n\
          const text = fs.readFileSync('config.txt', 'utf8');\n\
          setTimeout(() => {\n\
            fs.writeFileSync('out.txt', text);\n\
@@ -284,38 +285,101 @@ fn concurrent_fresh_records_of_one_repo_succeed_and_leave_no_pending_folder() {
     )
     .unwrap();
 
-    let run_once = |r: PathBuf| {
-        let inputs = r.join("inputs.jsonl");
-        app::record(&RecordOptions {
-            repo: &r,
-            run: &["node".to_string(), "tool.mjs".to_string()],
-            inputs: Some(&inputs),
-            normalize: &[],
-            name: Some("tool"),
-            traps: false,
-            timeout_secs: None,
-            http: None,
-            server_args: None,
-            fresh: Some(&["fixtures/project/".to_string()]),
-            pace_ms: None,
-            port: None,
-            float_tolerance: None,
-            float_files: &[],
-            effects: None,
-            ready_secs: None,
-            ready_request: None,
-            sandbox: false,
-        })
+    let start = |path: &Path, temp: &str| {
+        let temp = repo.join(temp);
+        std::fs::create_dir(&temp).unwrap();
+        common::cli()
+            .args(["app", "record"])
+            .arg(path)
+            .args([
+                "--no-traps",
+                "--fresh",
+                "fixtures/project/",
+                "--name",
+                "tool",
+                "--inputs",
+            ])
+            .arg(repo.join("inputs.jsonl"))
+            .args(["--json", "--", "node", "tool.mjs"])
+            .env("TMPDIR", &temp)
+            .env("TMP", &temp)
+            .env("TEMP", &temp)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
     };
 
-    let r1 = repo.clone();
-    let r2 = repo.clone();
-    let t1 = std::thread::spawn(move || run_once(r1));
-    let t2 = std::thread::spawn(move || run_once(r2));
-    let out1 = t1.join().unwrap().unwrap();
-    let out2 = t2.join().unwrap().unwrap();
-    assert_eq!(out1.cases, 1, "{out1:?}");
-    assert_eq!(out2.cases, 1, "{out2:?}");
+    let lock_dir = repo.join("rust/.app-record");
+    std::fs::create_dir_all(&lock_dir).unwrap();
+    let ignore = lock_dir.join(".gitignore");
+    // A previous recorder stopped halfway through the second rule. Keep custom rules,
+    // including bytes which need not be UTF-8, and recognize an existing CRLF rule.
+    let partial = b"/cache-\xff\r\n/.gitignore\r\n/app-rec";
+    std::fs::write(&ignore, partial).unwrap();
+    std::fs::write(lock_dir.join(".gitignore.rust-anything.321.0.tmp"), partial).unwrap();
+    std::fs::write(
+        lock_dir.join(".gitignore.rust-anything.user.notes.tmp"),
+        "user notes",
+    )
+    .unwrap();
+    let first = start(&repo, "tmp1");
+    let second = start(&repo.join("fixtures/.."), "tmp2");
+    for child in [first, second] {
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let outcome: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(outcome["cases"], 1, "{outcome}");
+    }
+    let log = std::fs::read_to_string(repo.join("runs.txt")).unwrap();
+    let runs: Vec<_> = log.lines().collect();
+    assert_eq!(runs.len(), 4, "{runs:?}");
+    assert_eq!(runs[0], runs[1], "recordings overlapped: {runs:?}");
+    assert_eq!(runs[2], runs[3], "recordings overlapped: {runs:?}");
+    assert!(!repo.join("target").exists(), "record created target/");
+    assert_eq!(
+        std::fs::read(&ignore).unwrap(),
+        [
+            partial.as_slice(),
+            b"\n/app-record.lock\n/.gitignore.rust-anything.[0-9]*.[0-9]*.tmp\n"
+        ]
+        .concat()
+    );
+    if common::have("git") {
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .current_dir(&repo)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        };
+        git(&["init", "-q"]);
+        let visible = git(&[
+            "ls-files",
+            "--others",
+            "--exclude-per-directory=.gitignore",
+            "--",
+            "rust",
+        ]);
+        assert!(visible.contains("rust/app-cases/build.stdout"), "{visible}");
+        assert!(
+            visible
+                .lines()
+                .filter(|p| !p.starts_with("rust/app-cases/"))
+                .eq(["rust/.app-record/.gitignore.rust-anything.user.notes.tmp"]),
+            "{visible}"
+        );
+    }
 
     let cases = app::cases_dir(&repo);
     assert_eq!(

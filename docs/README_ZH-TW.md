@@ -125,6 +125,8 @@ rust-anything doctor          # 檢查原始程式需要的執行環境，並附
 
 **副作用也算數。** 忘了送出 webhook 或電子郵件的移植必須失敗。`app record --effects http,smtp`（或 `--effect-env WEBHOOK_URL=http-url`）讓應用程式連到本機替身，錄製每一個對外呼叫和郵件，`--db-dump "sqlite3 app.db .dump"` 則在每個請求之後錄製資料庫；replay 會檢查移植是否做了同樣的事。
 
+**`app lift` 在等什麼。** `rust-anything obligations <repo>` 列出原始程式提供的東西（匯出、命令、旗標、路由、環境變數、它刻意失敗的地方），`--evidence` 把每一項連結到涵蓋它的錄製案例。`obligations --check` 說明還有什麼在擋住 `app lift`：沒有案例涵蓋的項目、沒人認證過的類別、帶有 `...` 行的預期檔案、前門走了卻沒有案例能解釋的退回。只有匯出能完整列出；其餘是偵測器辨識出的內容，由人來認證（`obligations attest`）或附上理由豁免某一項（`obligations waive`）；每個決定都會寫一份 ADR。MCP 伺服器提供 `obligations`、`obligations_check` 和 `obligations_fallbacks`；前兩個只讀取，第三個只有在收到 `write` 或 `inputs` 時才寫入，它們都不會豁免、認證或把案例綁定到某項義務：決定權在你。用較早版本做的移植會在下一次 `app lift` 時停下，直到 `obligations <repo> --check` 什麼都不列出。
+
 **原始程式還在變？** `app drift` 以錄製結果重播原始程式，列出現在回應不同的地方，[GitHub Action](install.md#in-ci) 會在每次 push 時執行 `gate`。
 
 **由你做決定。** 當你修正移植的行為時，`rules --add "<rule>"` 會保存它，之後每個代理提示都會包含它。rust-anything 寫入的所有內容都在 `<repo>/rust/` 裡。

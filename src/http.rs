@@ -819,6 +819,8 @@ impl Server {
             )
             .current_dir(&cwd)
             .envs(sinks.iter().flat_map(crate::effects::Sinks::env))
+            // A variable exported in the shell does not make replays write a journal.
+            .env_remove(app::JOURNAL_ENV)
             .env("PORT", port.to_string())
             .env(app::FALLBACK_ENV, &log);
         if launch.sandbox {
@@ -2032,6 +2034,7 @@ pub(crate) fn record(
 
     let dir = app::cases_dir(repo).join(HTTP_DIR);
     let mut outcome = RecordOutcome {
+        trycmd_test: None,
         dir: dir.clone(),
         run: config.run.clone(),
         cases: 0,
@@ -2224,6 +2227,70 @@ fn strings(item: Option<&Item>) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
+/// What the top of an HTTP case's `.toml` says: the method, the path and the response status. The
+/// one reader of these keys, for `replay` (through `load_spec`) and for the obligation evidence,
+/// which reads nothing else of a case.
+struct RequestHeader {
+    method: String,
+    path: String,
+    body: RecordedBody,
+    status: u16,
+}
+
+/// The body a recorded request sends, as far as the top of its `.toml` says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RecordedBody {
+    /// The case sends no body.
+    None,
+    /// The bytes sent: `request.body` as written, or `request.body_base64` decoded.
+    Bytes(Vec<u8>),
+    /// A body this reader does not hold: `request.body_file` (a file it does not open), a
+    /// `body_base64` that does not decode, a body that is not a string, or two forms at once.
+    /// It is the body of no request, so it never explains one.
+    Unread,
+}
+
+/// The one reader of the three body forms for the obligation evidence. `replay` reads them again in
+/// `load_spec`, where a form it cannot read is an error; here it is `Unread`, since a case the
+/// evidence cannot read must not count for anything.
+fn recorded_body(request: &Item) -> RecordedBody {
+    let forms = ["body", "body_base64", "body_file"].map(|key| request.get(key));
+    match forms {
+        [None, None, None] => RecordedBody::None,
+        [Some(text), None, None] => text
+            .as_str()
+            .map_or(RecordedBody::Unread, |t| RecordedBody::Bytes(t.into())),
+        [None, Some(b64), None] => b64
+            .as_str()
+            .and_then(|b| decode_base64_strict(b).ok())
+            .map_or(RecordedBody::Unread, RecordedBody::Bytes),
+        _ => RecordedBody::Unread,
+    }
+}
+
+fn request_header(doc: &DocumentMut, path: &Path) -> Result<RequestHeader> {
+    let request = doc.get("request").context("no [request]")?;
+    let response = doc.get("response").context("no [response]")?;
+    Ok(RequestHeader {
+        method: request
+            .get("method")
+            .and_then(Item::as_str)
+            .unwrap_or("GET")
+            .to_string(),
+        path: request
+            .get("path")
+            .and_then(Item::as_str)
+            .with_context(|| format!("{}: no request.path", path.display()))?
+            .to_string(),
+        body: recorded_body(request),
+        status: response
+            .get("status")
+            .and_then(Item::as_integer)
+            .and_then(|s| u16::try_from(s).ok())
+            .with_context(|| format!("{}: no response.status", path.display()))?,
+    })
+}
+
 fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
     let name = path
         .file_stem()
@@ -2233,10 +2300,9 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
         .with_context(|| format!("reading {}", path.display()))?
         .parse()
         .with_context(|| format!("parsing {}", path.display()))?;
+    let head = request_header(&doc, path)?;
     let request = doc.get("request").context("no [request]")?;
     let response = doc.get("response").context("no [response]")?;
-    let body_file = dir.join(format!("{name}.body"));
-    let effects_file = dir.join(format!("{name}.{}", crate::effects::EXT));
     let raw_body = request.get("body");
     let raw_body_base64 = request.get("body_base64");
     let raw_body_file = request.get("body_file");
@@ -2311,33 +2377,25 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
     } else {
         (req_body, None)
     };
-    Ok(Spec {
-        effects: if effects_file.exists() {
-            Some(std::fs::read(&effects_file)?)
+    let read_expected = |field: &str| -> Result<Option<Vec<u8>>> {
+        let file = dir.join(expected_file(&name, field));
+        Ok(if file.exists() {
+            Some(std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?)
         } else {
             None
-        },
+        })
+    };
+    Ok(Spec {
+        effects: read_expected(crate::effects::EXT)?,
         req: Req {
-            method: request
-                .get("method")
-                .and_then(Item::as_str)
-                .unwrap_or("GET")
-                .to_string(),
-            path: request
-                .get("path")
-                .and_then(Item::as_str)
-                .with_context(|| format!("{}: no request.path", path.display()))?
-                .to_string(),
+            method: head.method,
+            path: head.path,
             headers: strings(request.get("headers")),
             body: req_body,
             body_base64: req_body_base64,
             body_file: None,
         },
-        status: response
-            .get("status")
-            .and_then(Item::as_integer)
-            .and_then(|s| u16::try_from(s).ok())
-            .with_context(|| format!("{}: no response.status", path.display()))?,
+        status: head.status,
         headers: strings(response.get("headers")),
         optional: response
             .get("optional_headers")
@@ -2347,17 +2405,36 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
                     .filter_map(|v| v.as_str().map(str::to_ascii_lowercase))
                     .collect()
             }),
-        body: if body_file.exists() {
-            Some(std::fs::read(&body_file)?)
-        } else {
-            None
-        },
-        binary: response
-            .get("binary")
-            .and_then(Item::as_bool)
-            .unwrap_or(false),
+        body: read_expected(BODY)?,
+        binary: response_is_binary(&doc),
         name,
     })
+}
+
+/// The expected response body of an HTTP case: the file `<name>.body`.
+pub(crate) const BODY: &str = "body";
+
+/// The expected texts of an HTTP case that `replay` compares with `compare`, so with the `...`
+/// line wildcard, each with whether the case's `response.binary` makes `compare` read it as
+/// bytes (the effects are always compared as text). The obligations' standing sweeps these for a
+/// wildcard, and a test holds that `load_spec` reads each of them. `replay` does not walk this
+/// list: it names the body and the effects itself where it calls `compare`, so a text it starts
+/// comparing there has to be added here by hand, and no test would notice one that is missing.
+/// The response headers are not here: they are compared line by line, with no `...` wildcard.
+pub(crate) const HTTP_TEXT_FIELDS: [(&str, bool); 2] = [(BODY, true), (crate::effects::EXT, false)];
+
+/// The file next to the `.toml` of the HTTP case `name` that holds the expected `field`. A case
+/// has no text key for them: the file is the only source.
+pub(crate) fn expected_file(name: &str, field: &str) -> String {
+    format!("{name}.{field}")
+}
+
+/// Whether an HTTP case marks its response as bytes (`response.binary = true`).
+pub(crate) fn response_is_binary(doc: &DocumentMut) -> bool {
+    doc.get("response")
+        .and_then(|r| r.get("binary"))
+        .and_then(Item::as_bool)
+        .unwrap_or(false)
 }
 
 /// The recorded requests, as `METHOD /path` without the query, in case order.
@@ -2403,6 +2480,50 @@ pub(crate) fn noisy_headers(repo: &Path) -> BTreeSet<String> {
 
 pub(crate) fn is_skipped_header(name: &str) -> bool {
     SKIP_HEADERS.contains(&name)
+}
+
+/// A recorded HTTP case, as much as the obligation ledger reads of it.
+#[derive(Debug, Clone)]
+pub(crate) struct RecordedRequest {
+    pub name: String,
+    pub method: String,
+    /// The request path without its query.
+    pub path: String,
+    /// The request target as recorded, query included.
+    pub full_path: String,
+    /// The request body as the case's `.toml` holds it.
+    pub body: RecordedBody,
+    pub status: u16,
+}
+
+/// The request of an HTTP case, from the text of its `.toml`: the top of the case and nothing
+/// else (no `.body`, no `.effects`). An error when the text is not a case.
+pub(crate) fn recorded_request(name: &str, text: &str) -> Result<RecordedRequest> {
+    let label = Path::new(name);
+    let doc: DocumentMut = text
+        .parse()
+        .with_context(|| format!("parsing {}", label.display()))?;
+    let head = request_header(&doc, label)?;
+    Ok(RecordedRequest {
+        name: name.to_string(),
+        method: head.method,
+        path: head
+            .path
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("/")
+            .to_string(),
+        full_path: head.path,
+        body: head.body,
+        status: head.status,
+    })
+}
+
+/// `read_inputs` for the tests of the fallback journal: the lines it writes must be ones
+/// `app record --inputs` reads.
+#[cfg(test)]
+pub(crate) fn read_inputs_for_test(path: &Path) -> Result<Vec<(Option<String>, Req)>> {
+    read_inputs(path, path.parent().unwrap_or_else(|| Path::new(".")))
 }
 
 fn load_specs(dir: &Path) -> Result<Vec<Spec>> {
@@ -2660,6 +2781,49 @@ fn decode_base64_strict(input: &str) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `load_spec` reads every field of `HTTP_TEXT_FIELDS` (the list the wildcard sweep walks):
+    /// a field added to the list without `load_spec` reading it fails this test. The other
+    /// direction is not held: a text that `load_spec` or `replay` started to read without it
+    /// being in the list passes here, and the sweep would not see it.
+    #[test]
+    fn replay_reads_exactly_the_text_fields_the_shared_list_names() {
+        let dir =
+            std::env::temp_dir().join(format!("rust-anything-http-fields-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let case = dir.join("a.toml");
+        std::fs::write(
+            &case,
+            "[request]
+method = \"GET\"
+path = \"/a\"
+[response]
+status = 200
+binary = true
+",
+        )
+        .unwrap();
+        // Without an expected file, nothing is read; a file with another name is not a field.
+        std::fs::write(dir.join(expected_file("a", "other")), "x").unwrap();
+        let spec = load_spec(&dir, &case).unwrap();
+        assert!(spec.body.is_none() && spec.effects.is_none());
+        for (field, binary_applies) in HTTP_TEXT_FIELDS {
+            std::fs::write(dir.join(expected_file("a", field)), format!("<{field}>")).unwrap();
+            let spec = load_spec(&dir, &case).unwrap();
+            let read = match field {
+                BODY => spec.body,
+                crate::effects::EXT => spec.effects,
+                other => panic!("`{other}` is in HTTP_TEXT_FIELDS but load_spec does not read it"),
+            };
+            assert_eq!(read, Some(format!("<{field}>").into_bytes()), "{field}");
+            // `binary` only concerns the body: effects are always read as text.
+            assert_eq!(binary_applies, field == BODY, "{field}");
+        }
+        let spec = load_spec(&dir, &case).unwrap();
+        assert!(spec.binary && spec.body.is_some() && spec.effects.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn ready_request_needs_an_uppercase_method_and_a_path_from_root() {

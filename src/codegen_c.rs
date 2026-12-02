@@ -933,6 +933,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let shadow = shadow_c(&m);

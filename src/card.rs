@@ -69,7 +69,7 @@ pub struct Card {
 #[derive(Debug, Serialize)]
 pub struct Intended {
     pub function: String,
-    /// The recorded arguments, as JSON.
+    /// The recorded arguments, as JSON, or the class of inputs an entry with `when` covers.
     pub args: String,
     pub reason: String,
 }
@@ -193,7 +193,10 @@ pub fn report(opts: &Options) -> Result<Card> {
             .iter()
             .map(|e| Intended {
                 function: e["fn"].as_str().unwrap_or_default().to_string(),
-                args: e["args"].to_string(),
+                args: e["when"].as_str().map_or_else(
+                    || e["args"].to_string(),
+                    |w| format!("every input, when {w}"),
+                ),
                 reason: e["reason"].as_str().unwrap_or_default().to_string(),
             })
             .collect(),

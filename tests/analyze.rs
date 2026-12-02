@@ -184,6 +184,11 @@ fn a_parameter_decoded_inside_is_listed_per_function() {
         "export function build(at: string): string {\n  return JSON.stringify({ at })\n}\n",
     )
     .unwrap();
+    std::fs::write(
+        root.join("src/query.ts"),
+        "export function query(raw: string) { return new URLSearchParams(raw).get('a') }\n",
+    )
+    .unwrap();
     let report = analyze(&root).unwrap();
     std::fs::remove_dir_all(&root).unwrap();
     let decoded = |id: &str| -> Vec<String> {
@@ -195,10 +200,19 @@ fn a_parameter_decoded_inside_is_listed_per_function() {
             .collect()
     };
     assert_eq!(
+        decoded("src/query.ts"),
+        [
+            "query: `raw` is decoded inside (new URLSearchParams(raw), src/query.ts:1): \
+          generated strings may miss cases that depend on the decoded content. \
+          Record real payloads with `--inputs`."
+        ]
+    );
+    assert_eq!(
         decoded("src/payload.ts"),
         ["payloadDate: `raw` is decoded inside \
           (JSON.parse(Buffer.from(raw, \"base64url\").toString(\"utf8\")), src/payload.ts:3): \
-          most generated values fail the decode, so record real payloads with `--inputs`."]
+          generated strings may miss cases that depend on the decoded content. \
+          Record real payloads with `--inputs`."]
     );
     assert!(decoded("src/build.ts").is_empty());
 }

@@ -74,8 +74,7 @@ pub struct RecordOutcome {
     /// Functions in files that use regexes: their string parameters also got the regex traps.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub regex_functions: Vec<String>,
-    /// Functions that decode a parameter (`JSON.parse(atob(raw))`), as `name (`param`)`: most
-    /// generated values fail the decode (TS/JS).
+    /// TS/JS functions that decode a parameter, listed by function and parameter name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decoded: Vec<String>,
     /// Inputs left out because the original ran past the per-case time limit on them.
@@ -1057,7 +1056,7 @@ pub(crate) fn ensure_built(crate_dir: &Path, manifest: &Manifest) -> Result<()> 
                 bail!(
                     "no built library in {} (run `rust-anything build {}` first)",
                     crate_dir.display(),
-                    crate_dir.display()
+                    crate::app::cli_path(crate_dir)
                 );
             }
         }
@@ -1068,7 +1067,7 @@ pub(crate) fn ensure_built(crate_dir: &Path, manifest: &Manifest) -> Result<()> 
                 bail!(
                     "no built library in {} (run `rust-anything build {}` first)",
                     pkg.display(),
-                    crate_dir.display()
+                    crate::app::cli_path(crate_dir)
                 );
             }
         }
@@ -1079,7 +1078,7 @@ pub(crate) fn ensure_built(crate_dir: &Path, manifest: &Manifest) -> Result<()> 
                 bail!(
                     "no built library in {} (run `rust-anything build {}` first)",
                     dir.display(),
-                    crate_dir.display()
+                    crate::app::cli_path(crate_dir)
                 );
             }
         }
@@ -1096,7 +1095,7 @@ pub(crate) fn ensure_built(crate_dir: &Path, manifest: &Manifest) -> Result<()> 
             bail!(
                 "no built library in {} (run `rust-anything build {}` first)",
                 crate_dir.join("php").display(),
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             );
         }
         Kind::Ffi
@@ -1106,7 +1105,7 @@ pub(crate) fn ensure_built(crate_dir: &Path, manifest: &Manifest) -> Result<()> 
             bail!(
                 "no built library in {} (run `rust-anything build {}` first)",
                 crate_dir.join("cs").display(),
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             );
         }
         Kind::Ffi
@@ -1116,7 +1115,7 @@ pub(crate) fn ensure_built(crate_dir: &Path, manifest: &Manifest) -> Result<()> 
             bail!(
                 "no built library in {} (run `rust-anything build {}` first)",
                 crate_dir.join("ps").display(),
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             );
         }
         Kind::Ffi
@@ -1126,7 +1125,7 @@ pub(crate) fn ensure_built(crate_dir: &Path, manifest: &Manifest) -> Result<()> 
             bail!(
                 "no built library in {} (run `rust-anything build {}` first)",
                 crate_dir.join("swift").display(),
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             );
         }
         _ => {}
@@ -1695,6 +1694,26 @@ fn ignores_key_order(opts: &DiffOptions) -> bool {
     opts.ignore_key_order || Manifest::load(opts.crate_dir).is_ok_and(|m| m.ignore_key_order)
 }
 
+/// What a driver compares of a thrown error: `messages` when `record --messages` saved it, else
+/// `classes`.
+pub(crate) fn error_text(crate_dir: &Path) -> &'static str {
+    if Manifest::load(crate_dir).is_ok_and(|m| m.messages) {
+        "messages"
+    } else {
+        "classes"
+    }
+}
+
+/// Passes [`error_text`] to a compiled driver as `RUST_ANYTHING_MESSAGES=1`, and clears a value
+/// the caller's environment set.
+pub(crate) fn pass_error_text(cmd: &mut Command, m: &Manifest) {
+    if m.messages {
+        cmd.env("RUST_ANYTHING_MESSAGES", "1");
+    } else {
+        cmd.env_remove("RUST_ANYTHING_MESSAGES");
+    }
+}
+
 /// The first mismatches a diff reports.
 const SHOWN_MISMATCHES: usize = 20;
 
@@ -1951,7 +1970,7 @@ pub(crate) fn diff_exact_within(
             "{} is older than the crate's sources, so diff would test the previous port; run \
              `rust-anything build {}` first",
             built.display(),
-            opts.crate_dir.display()
+            crate::app::cli_path(opts.crate_dir)
         );
     }
     if let Ok(manifest) = Manifest::load(opts.crate_dir)
@@ -2054,7 +2073,8 @@ pub(crate) fn diff_exact_within(
         .args(opts.node_args)
         .arg(&script)
         .args([&module, &cases, &out])
-        .arg(flag);
+        .arg(flag)
+        .arg(error_text(opts.crate_dir));
     crate::pin::apply(&mut cmd, opts.crate_dir)?;
     crate::enable::original_only(&mut cmd, &Manifest::load(opts.crate_dir)?);
     if opts.module.is_some() {
@@ -3369,7 +3389,7 @@ pub(crate) fn read_result(crate_dir: &Path, out: &Path, what: &str) -> Result<Di
             "{what} wrote no result this run, so nothing was compared. The port or the original \
              probably ended the process (exit, abort) before the driver finished; run \
              `rust-anything diff {}` again after fixing it",
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         )
     })?;
     let _ = std::fs::remove_file(out);
@@ -3392,7 +3412,7 @@ pub(crate) fn check_counts(crate_dir: &Path, outcome: &DiffOutcome, what: &str) 
         outcome.passed,
         outcome.failed,
         outcome.total,
-        crate_dir.display()
+        crate::app::cli_path(crate_dir)
     );
     Ok(())
 }
@@ -3994,7 +4014,7 @@ const DIFF_JS: &str = r#"
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const [modulePath, casesPath, outPath, keyOrder] = process.argv.slice(2)
+const [modulePath, casesPath, outPath, keyOrder, errorText] = process.argv.slice(2)
 const loaded = await import(pathToFileURL(modulePath).href)
 const mod = { ...(loaded.default && typeof loaded.default === 'object' ? loaded.default : {}), ...loaded }
 const cases = readFileSync(casesPath, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
@@ -4021,10 +4041,11 @@ const scenario = async (Class, c) => {
   return results
 }
 // A recorded error without a class (a recording from before classes were kept) agrees with any
-// non-panic error; those cases are counted, so the verdict can say so.
+// non-panic error; those cases are counted, so the verdict can say so. With `record --messages`
+// the message must be the recorded one too.
 const errorsAgree = (want, got) => {
   if (want.error_type === undefined) summary.untyped_errors++
-  return !got.error.startsWith('Rust panic:') && errorTypeOk(want.error_type, got.error_type)
+  return !got.error.startsWith('Rust panic:') && errorTypeOk(want.error_type, got.error_type) && (errorText !== 'messages' || got.error === want.error)
 }
 const stepsMatch = (want, got) => want.length === got.length && want.every((w, i) =>
   ('error' in w && 'error' in got[i] && errorsAgree(w, got[i])) || ('ok' in w && 'ok' in got[i] && same(w.ok, got[i].ok, keyOrder === 'sort')))
@@ -4080,8 +4101,8 @@ for (const [index, c] of cases.entries()) {
     if ('args_after' in c) expected.args_after = c.args_after
     if ('stdout' in c) expected.stdout = c.stdout
   }
-  // Both sides throwing counts as agreement when the error classes agree: messages are not part
-  // of the contract, a Rust panic is never an agreeing error. A call must also leave its arguments
+  // Both sides throwing counts as agreement when the error classes agree (and the messages, under
+  // `record --messages`); a Rust panic is never an agreeing error. A call must also leave its arguments
   // and its output as the original did, whether it returned or threw.
   const sameEffects = !c.post || actual.missing || (same(expected.args_after ?? null, actual.args_after ?? null, keyOrder === 'sort') && (expected.stdout ?? '') === (actual.stdout ?? ''))
   const pass = sameEffects && (('error' in expected && 'error' in actual && errorsAgree(expected, actual)) || ('ok' in expected && 'ok' in actual && same(expected.ok, actual.ok, keyOrder === 'sort')))

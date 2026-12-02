@@ -5,9 +5,14 @@ use serde_json::{Value, json};
 
 const SKILL: &str = include_str!("../skills/rust-anything/SKILL.md");
 const WHOLE_APP: &str = include_str!("../skills/rust-anything/whole-app.md");
+const PROMPTS: [&str; 2] = ["port_unit", "port_whole_app"];
 
 /// The `prompts/list` result.
 pub fn list() -> Value {
+    let languages = language_names();
+    let (last, rest) = languages
+        .split_last()
+        .expect("the skill ships language files");
     json!({ "prompts": [
         {
             "name": "port_unit",
@@ -16,7 +21,7 @@ pub fn list() -> Value {
             "arguments": [
                 { "name": "path", "description": "Repository root.", "required": true },
                 { "name": "unit", "description": "Unit id from analyze; the best first port from `start_here` when omitted.", "required": false },
-                { "name": "language", "description": "The unit's language (typescript, python, go, ruby, java, kotlin, c, php, csharp or powershell): adds how its constructs map to Rust and the traps that make cases differ.", "required": false },
+                { "name": "language", "description": format!("The unit's language ({} or {last}): adds how its constructs map to Rust and the traps that make cases differ.", rest.join(", ")), "required": false },
             ],
         },
         {
@@ -32,6 +37,12 @@ pub fn list() -> Value {
 
 /// The `prompts/get` result, or the JSON-RPC invalid-params message.
 pub fn get(name: &str, arguments: &Value) -> Result<Value, String> {
+    if !PROMPTS.contains(&name) {
+        return Err(format!(
+            "unknown prompt `{name}`: the prompts are {}",
+            PROMPTS.map(|prompt| format!("`{prompt}`")).join(" and ")
+        ));
+    }
     let arg = |key: &str| arguments[key].as_str().filter(|s| !s.trim().is_empty());
     let path = arg("path").ok_or_else(|| format!("prompt `{name}` needs the `path` argument"))?;
     let (description, text) = match name {
@@ -57,17 +68,23 @@ pub fn get(name: &str, arguments: &Value) -> Result<Value, String> {
                 ),
             )
         }
-        "port_whole_app" => (
+        // port_whole_app: the name was checked above.
+        _ => (
             "Port a whole app to Rust",
             format!(
                 "Rewrite the app at {path} as a pure Rust app with rust-anything, keeping the \
-                 original only as reference.\n\nFollow this guide:\n\n{}\n\nEach unit goes through \
-                 the per-unit loop:\n\n{}",
+                 original only as reference. The port is done only when \
+                 `rust-anything obligations {} --check` lists nothing (the obligations_check \
+                 tool says the same) and `app lift` has passed: passing every recorded case is \
+                 not enough while an obligation has no case. Waiving an obligation, attesting \
+                 a family or binding cases to an obligation by hand is the user's decision, \
+                 never yours.\n\nFollow this guide:\n\n{}\n\n\
+                 Each unit goes through the per-unit loop:\n\n{}",
+                crate::app::cli_path(path),
                 body(WHOLE_APP),
                 body(SKILL)
             ),
         ),
-        _ => return Err(format!("unknown prompt `{name}`")),
     };
     let rules = crate::rules::section(std::path::Path::new(path));
     let text = if rules.is_empty() {
@@ -81,22 +98,29 @@ pub fn get(name: &str, arguments: &Value) -> Result<Value, String> {
     }))
 }
 
+/// The skill's `languages/<name>.md` files, each as `(name, text)`, in the order they ship.
+fn languages() -> impl Iterator<Item = (&'static str, &'static str)> {
+    crate::setup::SKILL_FILES.iter().filter_map(|(file, text)| {
+        Some((file.strip_prefix("languages/")?.strip_suffix(".md")?, *text))
+    })
+}
+
+/// The names `language` accepts: every language file the skill ships.
+fn language_names() -> Vec<&'static str> {
+    languages().map(|(name, _)| name).collect()
+}
+
 /// `languages/<name>.md` from the skill, or the names there are.
 fn language_file(name: &str) -> Result<&'static str, String> {
-    let languages = crate::setup::SKILL_FILES.iter().filter_map(|(file, text)| {
-        Some((file.strip_prefix("languages/")?.strip_suffix(".md")?, *text))
-    });
-    let mut names = Vec::new();
-    for (lang, text) in languages {
-        if lang == name {
-            return Ok(text);
-        }
-        names.push(lang);
-    }
-    Err(format!(
-        "`language` is one of {}, not `{name}`",
-        names.join(", ")
-    ))
+    languages()
+        .find(|(lang, _)| *lang == name)
+        .map(|(_, text)| text)
+        .ok_or_else(|| {
+            format!(
+                "`language` is one of {}, not `{name}`",
+                language_names().join(", ")
+            )
+        })
 }
 
 fn body(markdown: &str) -> &str {
@@ -130,6 +154,40 @@ mod tests {
         assert!(text(json!({ "path": dir, "language": "python" })).contains(python.trim()));
         let err = get("port_unit", &json!({ "path": dir, "language": "cobol" })).unwrap_err();
         assert!(err.contains("typescript"), "{err}");
+    }
+
+    #[test]
+    fn list_offers_every_language_file() {
+        let description = list()["prompts"][0]["arguments"][2]["description"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let names = language_names();
+        assert!(names.contains(&"swift"), "{names:?}");
+        for name in &names {
+            assert!(description.contains(name), "{name}: {description}");
+        }
+        assert!(
+            description.contains(&format!(
+                "{} or {}): ",
+                names[names.len() - 2],
+                names[names.len() - 1]
+            )),
+            "{description}"
+        );
+    }
+
+    #[test]
+    fn an_unknown_prompt_is_reported_before_its_arguments() {
+        for arguments in [json!({}), json!({ "path": "." })] {
+            let err = get("port_unti", &arguments).unwrap_err();
+            assert_eq!(
+                err,
+                "unknown prompt `port_unti`: the prompts are `port_unit` and `port_whole_app`"
+            );
+        }
+        let err = get("port_unit", &json!({})).unwrap_err();
+        assert_eq!(err, "prompt `port_unit` needs the `path` argument");
     }
 
     #[test]

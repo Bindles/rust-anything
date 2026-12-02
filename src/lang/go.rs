@@ -18,7 +18,7 @@ fn language() -> tree_sitter::Language {
     tree_sitter_go::LANGUAGE.into()
 }
 
-const SKIP_DIRS: &[&str] = &["vendor", "testdata", "node_modules", "target", ".git"];
+pub(crate) const SKIP_DIRS: &[&str] = &["vendor", "testdata", "node_modules", "target", ".git"];
 
 // ---- discovery -------------------------------------------------------------------------------
 

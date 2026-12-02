@@ -125,6 +125,8 @@ rust-anything doctor          # 원본에 필요한 런타임을 점검하고, �
 
 **부수 효과도 셉니다.** 웹훅이나 이메일 보내는 것을 잊은 포팅은 실패해야 합니다. `app record --effects http,smtp`(또는 `--effect-env WEBHOOK_URL=http-url`)는 앱이 나가는 모든 호출과 메일을 기록하는 로컬 대역을 가리키게 하고, `--db-dump "sqlite3 app.db .dump"`는 요청마다 데이터베이스를 기록합니다. replay는 포팅이 똑같이 하는지 확인합니다.
 
+**`app lift`가 기다리는 것.** `rust-anything obligations <repo>`는 원본이 제공하는 것(익스포트, 명령, 플래그, 라우트, 환경 변수, 의도적으로 실패하는 지점)을 나열하고, `--evidence`는 각 항목을 그것을 실행하는 기록된 케이스에 연결합니다. `obligations --check`는 아직 `app lift`를 막고 있는 것을 알려 줍니다: 어떤 케이스도 실행하지 않는 항목, 아무도 승인하지 않은 패밀리, `...` 줄이 있는 기대 파일, 프런트 도어가 거쳤지만 어떤 케이스도 설명하지 못하는 폴백. 전부 나열할 수 있는 것은 익스포트뿐입니다. 나머지는 탐지기가 인식한 것이며, 사람이 이를 승인하거나(`obligations attest`) 이유를 달아 항목을 면제합니다(`obligations waive`). 결정마다 ADR이 하나씩 작성됩니다. MCP 서버는 `obligations`, `obligations_check`, `obligations_fallbacks`를 제공합니다. 처음 둘은 읽기만 하고, 세 번째는 `write`나 `inputs`를 받았을 때만 쓰며, 어느 것도 면제하거나 승인하거나 케이스를 의무에 묶지 않습니다. 결정은 여러분의 몫입니다. 이전 릴리스로 만든 포팅은 `obligations <repo> --check`가 아무것도 나열하지 않을 때까지 다음 `app lift`에서 멈춥니다.
+
 **원본이 계속 바뀐다면?** `app drift`는 원본을 그 기록에 대고 다시 실행해 이제 다르게 응답하는 것을 나열하고, [GitHub Action](install.md#in-ci)은 푸시할 때마다 `gate`를 실행합니다.
 
 **결정은 여러분이 합니다.** 포팅의 동작을 바로잡으면 `rules --add "<rule>"`가 그것을 보관하고, 이후의 모든 에이전트 프롬프트에 포함됩니다. rust-anything이 쓰는 모든 것은 `<repo>/rust/`에 있습니다.

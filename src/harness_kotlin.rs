@@ -200,6 +200,9 @@ fn driver_command(
     let mut cmd = Command::new("java");
     cmd.arg("-XX:-UsePerfData");
     cmd.arg("-Dfile.encoding=UTF-8");
+    if m.messages {
+        cmd.arg("-Drust-anything.messages=true");
+    }
     if rust {
         let lib = crate::harness_c::built_library(crate_dir, m)?;
         cmd.arg(format!(

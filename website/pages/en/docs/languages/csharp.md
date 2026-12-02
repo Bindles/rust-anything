@@ -25,4 +25,4 @@ rust-anything app front-door .
 
 Public static methods bridge through P/Invoke; the ones that cannot cross stay in C# with the reason.
 
-CI does not install .NET, so the C# tests run only on a machine that has it. Kotlin, PowerShell and Swift have their own pages; open an issue (or upvote one) for a language that is missing.
+CI installs .NET only on macOS, so the C# tests run in CI there and skip on Linux and Windows. Kotlin, PowerShell and Swift have their own pages; open an issue (or upvote one) for a language that is missing.

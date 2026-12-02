@@ -56,8 +56,7 @@ pub struct FileFacts {
 
 /// A parameter of an exported function passed, directly or through one local, to `JSON.parse`,
 /// `atob`, `Buffer.from(x, "base64" | "base64url" | "hex")`, `decodeURIComponent` or
-/// `new URLSearchParams`: almost every generated string fails the decode, so a recording rarely
-/// varies what is inside (#679).
+/// `new URLSearchParams` (#679).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Decoded {
     pub function: String,
@@ -66,6 +65,9 @@ pub struct Decoded {
     pub call: String,
     pub line: u32,
 }
+
+pub const DECODED_INPUT_ADVICE: &str = "generated strings may miss cases that depend on the \
+    decoded content. Record real payloads with `--inputs`.";
 
 const STRING_OFFSET_METHODS: &[&str] = &[
     "slice",
@@ -1083,7 +1085,7 @@ mod tests {
             // Only builds JSON.
             "export function f(o: object) { return JSON.stringify(o) }",
             "export const f = (s: string) => JSON.stringify({ s })",
-            // Text, not an encoding that generated strings fail.
+            // Encodes the string as UTF-8 bytes.
             "export function f(s: string) { return Buffer.from(s, 'utf8') }",
             "export function f(s: string) { return Buffer.from(s) }",
             // Decodes a constant, not the parameter.

@@ -124,6 +124,7 @@ pub(crate) fn save_recorded_from(
     saved["loosened"] = json!({
         "float_tolerance": m.float_tolerance,
         "ignore_key_order": m.ignore_key_order,
+        "messages": m.messages,
     });
     if let Ok(text) = std::fs::read_to_string(crate_dir.join(crate::harness::CASES)) {
         let n = text.lines().count();
@@ -421,7 +422,7 @@ pub fn stale(crate_dir: &Path, m: &Manifest) -> Option<String> {
             "{} changed since it was recorded: re-run `rust-anything record {}` so the port is \
              checked against what the original does now",
             m.unit,
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         )
     })
 }
@@ -524,7 +525,7 @@ pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verificati
                 "{} is missing although {RECORDED_FROM} says a recording was made: run \
                  `rust-anything record {}` again",
                 crate::harness::CASES,
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             ));
             return v;
         }
@@ -532,7 +533,7 @@ pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verificati
     };
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     v.cases = lines.len();
-    let dir = crate_dir.display();
+    let dir = crate::app::cli_path(crate_dir);
     let legacy = legacy_marked(crate_dir);
     let saved: Option<Value> = std::fs::read_to_string(crate_dir.join(RECORDED_FROM))
         .ok()
@@ -615,6 +616,14 @@ pub fn verify(crate_dir: &Path, m: &Manifest, opts: VerifyOptions) -> Verificati
                         m.float_tolerance.map_or("none".into(), |t| t.to_string()),
                         m.ignore_key_order
                     ));
+                }
+                if was.get("messages").and_then(Value::as_bool) == Some(true) && !m.messages {
+                    v.problems.push(
+                        "the comparison was loosened after `record`: error messages were compared \
+                         and no longer are; record again with the setting you mean, so the \
+                         recording and its verdicts agree"
+                            .into(),
+                    );
                 }
             }
         }
@@ -739,6 +748,11 @@ impl Settings {
 pub struct Loosening {
     pub float_tolerance: Option<f64>,
     pub ignore_key_order: bool,
+    /// Error messages are compared as well as error classes (`record --messages`).
+    pub messages: bool,
+    /// Recorded errors whose message was not compared, only their class: 0 with `messages` on,
+    /// and for languages whose errors always match on their text (Go, C, Swift).
+    pub unchecked_messages: usize,
     /// Entries in `known-diffs.jsonl`.
     pub known_diffs: usize,
     /// Generated inputs `record` could not record (`recorded-from.json`): nothing compared them.
@@ -748,9 +762,22 @@ pub struct Loosening {
 impl Loosening {
     pub fn read(crate_dir: &Path) -> Self {
         let m = Manifest::load(crate_dir).ok();
+        let messages = m.as_ref().is_some_and(|m| m.messages);
+        let by_class = m.as_ref().is_some_and(|m| {
+            !matches!(
+                m.language,
+                crate::lang::Lang::Go | crate::lang::Lang::C | crate::lang::Lang::Swift
+            )
+        });
         Self {
             float_tolerance: m.as_ref().and_then(|m| m.float_tolerance),
             ignore_key_order: m.as_ref().is_some_and(|m| m.ignore_key_order),
+            messages,
+            unchecked_messages: if by_class && !messages {
+                recorded_errors(crate_dir)
+            } else {
+                0
+            },
             known_diffs: known_diffs(crate_dir).map_or(0, |e| e.len()),
             dropped: std::fs::read_to_string(crate_dir.join(RECORDED_FROM))
                 .ok()
@@ -793,6 +820,34 @@ impl Loosening {
         }
         format!("comparison loosened: {}", parts.join(", "))
     }
+
+    /// One line when recorded errors were matched on their class only.
+    pub fn messages_line(&self) -> Option<String> {
+        (self.unchecked_messages > 0).then(|| {
+            format!(
+                "error messages not compared: {} checked by class only (`record --messages` \
+                 compares the text too)",
+                crate::report::count(self.unchecked_messages, "recorded error")
+            )
+        })
+    }
+}
+
+/// Recorded cases that end in an error, a class scenario counting once when any step threw.
+fn recorded_errors(crate_dir: &Path) -> usize {
+    let Ok(text) = std::fs::read_to_string(crate_dir.join(crate::harness::CASES)) else {
+        return 0;
+    };
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| crate::harness::parse_deep(l).ok())
+        .filter(|c| {
+            c.get("error").is_some()
+                || c["results"]
+                    .as_array()
+                    .is_some_and(|r| r.iter().any(|step| step.get("error").is_some()))
+        })
+        .count()
 }
 
 const HISTORY: &str = ".rust-anything/diff-history.jsonl";
@@ -875,12 +930,23 @@ fn trend(passed: Vec<usize>, total: usize) -> Trend {
     }
 }
 
+/// The one `when` an entry may name: every mismatch of `fn` whose original result holds a Python
+/// int outside the `i64` range (`{"$int": "..."}`), whatever the arguments were.
+pub const INT_BEYOND_I64: &str = "int-beyond-i64";
+
 /// The entries of `known-diffs.jsonl`: `{"fn", "args", "actual", "reason"}` per line, `actual`
-/// being the port's result as `diff --json` prints it. An entry without a reason is refused.
+/// being the port's result as `diff --json` prints it, or `{"fn", "when", "reason"}` for a class
+/// of inputs (see [`INT_BEYOND_I64`]). An entry without a reason is refused.
 pub fn known_diffs(crate_dir: &Path) -> Result<Vec<Value>> {
     let path = crate_dir.join(KNOWN_DIFFS);
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(Vec::new());
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => anyhow::bail!(
+            "{} is not UTF-8 (UTF-16 from PowerShell?): save it as UTF-8",
+            path.display()
+        ),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
     };
     let mut entries = Vec::new();
     for (i, line) in crate::lang::without_bom(&text).lines().enumerate() {
@@ -890,13 +956,34 @@ pub fn known_diffs(crate_dir: &Path) -> Result<Vec<Value>> {
         }
         let entry: Value = serde_json::from_str(line)
             .with_context(|| format!("{}:{}: not JSON", path.display(), i + 1))?;
-        for key in ["fn", "args", "actual"] {
+        if let Some(when) = entry.get("when") {
             anyhow::ensure!(
-                entry.get(key).is_some(),
-                "{}:{}: an entry needs `{key}`",
+                entry.get("fn").is_some(),
+                "{}:{}: an entry needs `fn`",
                 path.display(),
                 i + 1
             );
+            anyhow::ensure!(
+                when.as_str() == Some(INT_BEYOND_I64),
+                "{}:{}: `when` can only be \"{INT_BEYOND_I64}\"",
+                path.display(),
+                i + 1
+            );
+            anyhow::ensure!(
+                entry.get("args").is_none() && entry.get("actual").is_none(),
+                "{}:{}: an entry with `when` covers a class of inputs: drop its `args` and `actual`",
+                path.display(),
+                i + 1
+            );
+        } else {
+            for key in ["fn", "args", "actual"] {
+                anyhow::ensure!(
+                    entry.get(key).is_some(),
+                    "{}:{}: an entry needs `{key}`",
+                    path.display(),
+                    i + 1
+                );
+            }
         }
         anyhow::ensure!(
             entry["reason"]
@@ -911,9 +998,63 @@ pub fn known_diffs(crate_dir: &Path) -> Result<Vec<Value>> {
     Ok(entries)
 }
 
+/// How an entry is named in a message: `f(args)`, or `f when int-beyond-i64`. A stale entry as
+/// `--redact` leaves it has a `case` hash in place of its arguments.
+pub fn entry_label(entry: &Value) -> String {
+    let name = entry["fn"].as_str().unwrap_or("?");
+    match entry.get("when").and_then(Value::as_str) {
+        Some(when) => format!("{name} when {when}"),
+        None => format!("{name}({})", entry.get("args").unwrap_or(&entry["case"])),
+    }
+}
+
+/// Whether `v` holds an int outside the `i64` range, which a Python result writes as
+/// `{"$int": "digits"}` (ints beyond 2**53 cross that way, so one that fits in `i64` does not count).
+fn holds_int_beyond_i64(v: &Value) -> bool {
+    match v {
+        Value::Object(o) if o.len() == 1 && o.contains_key("$int") => {
+            o["$int"].as_str().is_some_and(|digits| {
+                let n = digits.strip_prefix('-').unwrap_or(digits);
+                !n.is_empty()
+                    && n.bytes().all(|b| b.is_ascii_digit())
+                    && digits.parse::<i64>().is_err()
+            })
+        }
+        Value::Object(o) => o.values().any(holds_int_beyond_i64),
+        Value::Array(a) => a.iter().any(holds_int_beyond_i64),
+        _ => false,
+    }
+}
+
+/// The keys the Python harness adds next to `ok`/`error` for a call's effects on its arguments and
+/// output. They are not the call's result, so an int in them does not excuse a mismatch.
+const EFFECT_KEYS: [&str; 3] = ["args_after", "kwargs_after", "stdout"];
+
+fn result_holds_int_beyond_i64(expected: &Value) -> bool {
+    match expected {
+        Value::Array(calls) => calls.iter().any(result_holds_int_beyond_i64),
+        Value::Object(o) if !o.contains_key("$int") => o
+            .iter()
+            .any(|(k, v)| !EFFECT_KEYS.contains(&k.as_str()) && holds_int_beyond_i64(v)),
+        other => holds_int_beyond_i64(other),
+    }
+}
+
+fn explains(entry: &Value, mismatch: &Value) -> bool {
+    if entry["fn"] != mismatch["fn"] {
+        return false;
+    }
+    if entry.get("when").is_some() {
+        return result_holds_int_beyond_i64(&mismatch["expected"]);
+    }
+    entry["args"] == mismatch["args"] && entry["actual"] == mismatch["actual"]
+}
+
 /// Counts the mismatches a known-diffs entry explains as passed (in `accepted`), and records the
 /// entries no mismatch matched (in `stale_known`). A mismatch is explained only when the port
-/// gives exactly the entry's `actual`: a different wrong result still fails. `accepted` counts
+/// gives exactly the entry's `actual`: a different wrong result still fails. An entry with `when`
+/// explains every mismatch of its function, whatever the arguments, whose expected result (the
+/// `ok`/`error` part, not `args_after`, `kwargs_after` or `stdout`) holds an int beyond `i64`; one whose expected result fits still fails. `accepted` counts
 /// cases, not entries: one entry explains every recorded copy of its case, and every entry that
 /// matches a mismatch is in use.
 pub fn apply_known(mut outcome: DiffOutcome, entries: &[Value]) -> DiffOutcome {
@@ -925,7 +1066,7 @@ pub fn apply_known(mut outcome: DiffOutcome, entries: &[Value]) -> DiffOutcome {
     outcome.mismatches.retain(|m| {
         let mut explained = false;
         for (e, u) in entries.iter().zip(used.iter_mut()) {
-            if e["fn"] == m["fn"] && e["args"] == m["args"] && e["actual"] == m["actual"] {
+            if explains(e, m) {
                 *u = true;
                 explained = true;
             }
@@ -940,9 +1081,17 @@ pub fn apply_known(mut outcome: DiffOutcome, entries: &[Value]) -> DiffOutcome {
         .iter()
         .zip(&used)
         .filter(|(_, u)| !**u)
-        .map(|(e, _)| json!({ "fn": e["fn"], "args": e["args"], "reason": e["reason"] }))
+        .map(|(e, _)| listed(e))
         .collect();
     outcome
+}
+
+/// An entry as `stale_known` lists it: without its `actual`.
+pub fn listed(entry: &Value) -> Value {
+    match entry.get("when") {
+        Some(when) => json!({ "fn": entry["fn"], "when": when, "reason": entry["reason"] }),
+        None => json!({ "fn": entry["fn"], "args": entry["args"], "reason": entry["reason"] }),
+    }
 }
 
 #[cfg(test)]
@@ -1083,6 +1232,108 @@ mod tests {
     }
 
     #[test]
+    fn an_int_beyond_i64_entry_explains_a_mismatch_whose_expected_result_holds_such_an_int() {
+        let entry = json!({"fn": "add", "when": "int-beyond-i64", "reason": "i64 is enough"});
+        let mismatch = |expected: Value| json!({"fn": "add", "args": [9223372036854775807i64, 41], "expected": expected, "actual": {"ok": -9223372036854775768i64}});
+        let outcome = |mismatches: Vec<Value>| DiffOutcome {
+            total: 4,
+            passed: 4 - mismatches.len(),
+            failed: mismatches.len(),
+            mismatches,
+            ..DiffOutcome::default()
+        };
+        let beyond = |digits: &str| json!({"$int": digits});
+        for expected in [
+            beyond("9223372036854775848"),
+            json!({"ok": beyond("9223372036854775848")}),
+            json!({"ok": [1, {"n": beyond("-9223372036854775809")}]}),
+            json!({"error": beyond("9223372036854775848")}),
+            json!({"ok": beyond("9223372036854775848"), "args_after": [1]}),
+            json!({"ok": {"stdout": beyond("9223372036854775848")}}),
+            json!([{"ok": true}, {"ok": beyond("9223372036854775848")}]),
+        ] {
+            let out = apply_known(
+                outcome(vec![mismatch(expected.clone())]),
+                std::slice::from_ref(&entry),
+            );
+            assert_eq!(
+                (out.passed, out.failed, out.accepted),
+                (4, 0, 1),
+                "{expected}"
+            );
+            assert!(out.stale_known.is_empty(), "{expected}");
+        }
+        for expected in [
+            json!(5),
+            json!({"ok": 5}),
+            json!({"ok": beyond("9223372036854775807")}),
+            json!({"ok": beyond("-9223372036854775808")}),
+            json!({"ok": "9223372036854775848"}),
+            json!({"ok": {"$int": "9223372036854775848", "other": 1}}),
+            json!({"ok": 5, "args_after": [beyond("9223372036854775848")]}),
+            json!({"ok": 5, "kwargs_after": {"n": beyond("9223372036854775848")}}),
+            json!({"ok": 5, "stdout": beyond("9223372036854775848")}),
+            json!([{"ok": true}, {"ok": 5}]),
+        ] {
+            let out = apply_known(
+                outcome(vec![mismatch(expected.clone())]),
+                std::slice::from_ref(&entry),
+            );
+            assert_eq!(
+                (out.passed, out.failed, out.accepted),
+                (3, 1, 0),
+                "{expected}"
+            );
+            assert_eq!(out.stale_known.len(), 1, "{expected}");
+        }
+        let other_fn = json!({"fn": "sub", "args": [], "expected": beyond("9223372036854775848"), "actual": 1});
+        let out = apply_known(outcome(vec![other_fn]), std::slice::from_ref(&entry));
+        assert_eq!((out.failed, out.accepted), (1, 0));
+    }
+
+    #[test]
+    fn an_entry_with_a_when_needs_a_known_class_and_no_args() {
+        let dir = std::env::temp_dir().join(format!("ra-known-when-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |line: &str| {
+            std::fs::write(dir.join(KNOWN_DIFFS), line).unwrap();
+            known_diffs(&dir)
+        };
+        let ok = read("{\"fn\": \"add\", \"when\": \"int-beyond-i64\", \"reason\": \"r\"}\n");
+        let unknown = read("{\"fn\": \"add\", \"when\": \"big\", \"reason\": \"r\"}\n");
+        let mixed = read(
+            "{\"fn\": \"add\", \"when\": \"int-beyond-i64\", \"args\": [1], \"reason\": \"r\"}\n",
+        );
+        let reasonless = read("{\"fn\": \"add\", \"when\": \"int-beyond-i64\"}\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(ok.unwrap().len(), 1);
+        let unknown = format!("{:#}", unknown.unwrap_err());
+        assert!(unknown.contains("int-beyond-i64"), "{unknown}");
+        let mixed = format!("{:#}", mixed.unwrap_err());
+        assert!(
+            mixed.contains("`when`") && mixed.contains("`args`"),
+            "{mixed}"
+        );
+        let reasonless = format!("{:#}", reasonless.unwrap_err());
+        assert!(reasonless.contains("reason"), "{reasonless}");
+    }
+
+    #[test]
+    fn an_unused_when_entry_is_stale_and_keeps_its_name_through_redact() {
+        let entry = json!({"fn": "add", "when": "int-beyond-i64", "reason": "i64 is enough"});
+        let out = apply_known(outcome(), std::slice::from_ref(&entry));
+        assert_eq!(out.stale_known.len(), 1);
+        assert_eq!(entry_label(&out.stale_known[0]), "add when int-beyond-i64");
+        let mut redacted = out;
+        crate::mismatch::redact_diff(&mut redacted);
+        assert_eq!(redacted.stale_known[0]["when"], "int-beyond-i64");
+        assert_eq!(
+            entry_label(&redacted.stale_known[0]),
+            "add when int-beyond-i64"
+        );
+    }
+
+    #[test]
     fn a_port_stalls_after_changes_that_gain_nothing() {
         assert!(!trend(vec![10, 12, 15], 20).stalled);
         assert!(!trend(vec![10, 12, 12, 12], 20).stalled);
@@ -1131,6 +1382,32 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0]["fn"], "f");
+    }
+
+    #[test]
+    fn a_known_diffs_file_that_is_not_utf8_is_refused_by_name() {
+        // Windows PowerShell 5's `>` and `Out-File` save UTF-16 LE with a byte-order mark.
+        let dir = std::env::temp_dir().join(format!("ra-known-utf16-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = "{\"fn\": \"f\", \"args\": [1], \"actual\": 2, \"reason\": \"intended\"}\n";
+        let utf16: Vec<u8> = format!("\u{feff}{entry}")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        std::fs::write(dir.join(KNOWN_DIFFS), utf16).unwrap();
+        let err = known_diffs(&dir).unwrap_err().to_string();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(err.contains(KNOWN_DIFFS), "{err}");
+        assert!(err.contains("not UTF-8"), "{err}");
+    }
+
+    #[test]
+    fn a_missing_known_diffs_file_has_no_entries() {
+        let dir = std::env::temp_dir().join(format!("ra-known-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let found = known_diffs(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(found.is_empty());
     }
 }
 
@@ -1494,5 +1771,52 @@ mod verify_tests {
             .contains("float tolerance 0.5")
         );
         assert_eq!(Loosening::default().line(), "comparison: exact");
+    }
+
+    #[test]
+    fn turning_messages_off_after_record_fails_the_recording() {
+        let (dir, mut m) = recorded("verify-messages");
+        m.messages = true;
+        save_fingerprint(&dir, &m, None).unwrap();
+        assert!(verify(&dir, &m, per_export()).ok());
+        m.messages = false;
+        let v = verify(&dir, &m, per_export());
+        assert!(
+            v.problems
+                .iter()
+                .any(|p| p.contains("error messages were compared")),
+            "{:?}",
+            v.problems
+        );
+        // Turning them on after `record` only holds the port to more.
+        save_fingerprint(&dir, &m, None).unwrap();
+        m.messages = true;
+        assert!(verify(&dir, &m, per_export()).ok());
+    }
+
+    #[test]
+    fn recorded_errors_are_counted_where_only_their_class_is_compared() {
+        let (dir, mut m) = recorded("loosening-messages");
+        std::fs::write(
+            dir.join(crate::harness::CASES),
+            "{\"fn\":\"f\",\"args\":[1],\"ok\":1}\n\
+             {\"fn\":\"f\",\"args\":[2],\"error\":\"bad\",\"error_type\":\"RangeError\"}\n\
+             {\"class\":\"C\",\"ctor\":[],\"calls\":[],\"results\":[{\"ok\":true},{\"error\":\"x\"}]}\n",
+        )
+        .unwrap();
+        m.save(&dir).unwrap();
+        let read = Loosening::read(&dir);
+        assert_eq!((read.messages, read.unchecked_messages), (false, 2));
+        assert!(read.messages_line().unwrap().contains("2 recorded errors"));
+        assert_eq!(read.line(), "comparison: exact");
+        m.messages = true;
+        m.save(&dir).unwrap();
+        let read = Loosening::read(&dir);
+        assert_eq!((read.messages, read.messages_line()), (true, None));
+        // Go, C and Swift compare an error's text already: nothing to say.
+        m.messages = false;
+        m.language = crate::lang::Lang::Go;
+        m.save(&dir).unwrap();
+        assert_eq!(Loosening::read(&dir).messages_line(), None);
     }
 }

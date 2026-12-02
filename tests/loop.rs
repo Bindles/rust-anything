@@ -215,8 +215,7 @@ fn record_rejects_a_device_on_host_before_saving_settings() {
     assert_eq!(before, after, "record changed the manifest");
 }
 
-/// #1050: after its summary, `record` says which functions decode a parameter, since generated
-/// strings rarely get past the decode.
+/// #1050: after its summary, `record` points functions that decode a parameter at real inputs.
 #[test]
 fn record_points_a_decoded_parameter_at_inputs() {
     if !common::have("node") {
@@ -276,8 +275,8 @@ fn record_points_a_decoded_parameter_at_inputs() {
     assert_eq!(
         lines,
         [
-            "Decoded inside: payloadDate (`raw`): most generated values fail the decode; give real \
-          payloads with `--inputs`"
+            "Decoded inside: payloadDate (`raw`): generated strings may miss cases that depend \
+             on the decoded content. Record real payloads with `--inputs`."
         ],
         "{stdout}"
     );
@@ -3885,6 +3884,120 @@ fn php_static_methods_bridge_record_and_diff() {
     .unwrap();
     assert_eq!(diff.failed, 0, "{:?}", diff.mismatches);
     assert!(diff.passed > 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn php_static_methods_with_same_name_bridge_record_and_diff() {
+    if !common::have_with(
+        "php",
+        &[
+            "-d",
+            "ffi.enable=1",
+            "-r",
+            "exit(class_exists('FFI') ? 0 : 1);",
+        ],
+        "is missing or has no FFI extension",
+    ) {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/php-static-clash");
+    let dir = std::env::temp_dir().join(format!(
+        "rust-anything-php-static-clash-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let outcome = bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "src/",
+        kind: None,
+        out: Some(dir.clone()),
+        name: Some("clash-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: None,
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    assert_eq!(outcome.kind, Kind::Ffi);
+    assert_eq!(outcome.exports, ["Arr::length", "Str::length"]);
+
+    let inputs = dir.join("inputs.jsonl");
+    std::fs::write(
+        &inputs,
+        "{\"fn\": \"Str::length\", \"args\": [\"hello world\"]}\n\
+         {\"fn\": \"Arr::length\", \"args\": [\"hello world\"]}\n",
+    )
+    .unwrap();
+    let recorded = harness::record(&RecordOptions {
+        crate_dir: &dir,
+        count: 10,
+        inputs: Some(&inputs),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    assert!(recorded.cases > 0, "{recorded:?}");
+    let cases = std::fs::read_to_string(dir.join("cases.jsonl"))
+        .unwrap()
+        .replace(r#","post":true"#, "");
+    assert!(
+        cases.contains("{\"fn\":\"Str::length\",\"args\":[\"hello world\"],\"ok\":11}"),
+        "{cases}"
+    );
+    assert!(
+        cases.contains("{\"fn\":\"Arr::length\",\"args\":[\"hello world\"],\"ok\":2}"),
+        "{cases}"
+    );
+
+    let port_template = std::fs::read_to_string(dir.join("src/port.rs")).unwrap();
+    let str_stub = "unimplemented!(\"port `Str::length` from src/Str.php\")";
+    let arr_stub = "unimplemented!(\"port `Arr::length` from src/Arr.php\")";
+    assert!(port_template.contains(str_stub), "{port_template}");
+    assert!(port_template.contains(arr_stub), "{port_template}");
+    let write_port = |str_body: &str, arr_body: &str| {
+        let port = port_template
+            .replace(str_stub, str_body)
+            .replace(arr_stub, arr_body);
+        std::fs::write(dir.join("src/port.rs"), port).unwrap();
+    };
+
+    // Correct bodies pass.
+    write_port(
+        "Ok(s.len() as i64)",
+        "Ok(s.split(' ').filter(|w| !w.is_empty()).count() as i64)",
+    );
+    harness::build(&dir).unwrap();
+    let diff = harness::diff(&DiffOptions {
+        crate_dir: &dir,
+        module: None,
+        ignore_key_order: false,
+        float_tolerance: None,
+        node_args: &[],
+    })
+    .unwrap();
+    assert_eq!(diff.failed, 0, "{:?}", diff.mismatches);
+    assert!(diff.passed > 0);
+
+    // Swapped bodies fail.
+    write_port(
+        "Ok(s.split(' ').filter(|w| !w.is_empty()).count() as i64)",
+        "Ok(s.len() as i64)",
+    );
+    harness::build(&dir).unwrap();
+    let swapped = harness::diff(&DiffOptions {
+        crate_dir: &dir,
+        module: None,
+        ignore_key_order: false,
+        float_tolerance: None,
+        node_args: &[],
+    })
+    .unwrap();
+    assert!(swapped.failed > 0, "expected swapped bodies to fail");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

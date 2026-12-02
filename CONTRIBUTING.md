@@ -93,10 +93,13 @@ paths in what you commit. CI runs it on every file.
     fallback).
   - `tests/tools.rs`: the MCP tools and the CLI expose the same options, and `docs/tools.md`
     matches the tool list.
+  - `tests/cli_help.rs`: `website/content/cli-help.json` (the site's CLI reference) matches every
+    command's `--help`. `UPDATE_CLI_HELP=1 cargo test --test cli_help` rewrites it.
   - `tests/types_doc.rs`: every row of `docs/types.md` matches what the type mappings give. Update
     the table there when a mapping changes.
   - `tests/plugin.rs`: the plugin ships the same skill and MCP server, at the crate version.
-  - `tests/skill.rs`: every command the skill names exists in the CLI.
+  - `tests/skill.rs`: every command the skill names exists in the CLI, and this guide names every
+    file in `tests/`.
   - `tests/rules.rs`: `rules --add` appends to `rust/RULES.md` once per rule, a crate folder stands
     for its original's repository, and the agent prompt `go` writes carries the rules.
   - `tests/recording.rs`, `tests/record_cwd.rs` and `tests/record_timeout.rs`: `record` flags a
@@ -125,6 +128,40 @@ paths in what you commit. CI runs it on every file.
     that is missing (e.g. `diff` not suggesting `record` when the crate folder has no manifest,
     and `disable`, `report` and `shadow` on a non-existent crate folder naming the folder and
     suggesting `bridge` first).
+  - `tests/error_messages.rs`: recorded exception messages and the comparison verdict.
+  - `tests/go_shadow.rs`: the Go shadow wrapper running a port once per call.
+  - `tests/held_out.rs`: fresh gate inputs and ports that only match their recordings.
+  - `tests/json_output.rs`: the CLI's JSON schemas, metadata and errors.
+  - `tests/obligations.rs`: the obligation ledger built from the original's source.
+  - `tests/obligations_blocking.rs`: open obligations, attestations and waivers that control lift.
+  - `tests/obligations_core_closure.rs`: import resolution, aliases and package closure.
+  - `tests/obligations_core_packages.rs`: unclassified packages and linked source files.
+  - `tests/obligations_core_stack.rs`: deep source trees and their diagnostic messages.
+  - `tests/obligations_evidence.rs`: which recorded cases exercise each obligation.
+  - `tests/obligations_fail_closed.rs`: what the ledger can enumerate and the gaps it reports.
+  - `tests/obligations_fallbacks.rs`: fallback journals, stored decisions and the lift check.
+  - `tests/obligations_fallbacks_door.rs`: journals from a built front door.
+  - `tests/obligations_python.rs`: Python commands, flags, routes and environment variables.
+  - `tests/obligations_python_entries.rs`: entry points declared in Python manifests.
+  - `tests/obligations_python_leaks.rs`: Python tracked objects that cross file boundaries.
+  - `tests/obligations_reach.rs`: the files and directories the ledger reads.
+  - `tests/obligations_surface.rs`: surface detection across modules and routing styles.
+  - `tests/obligations_ts.rs`: TypeScript and JavaScript commands, flags, routes and environment
+    variables.
+  - `tests/obligations_ts_leaks.rs`: TypeScript and JavaScript tracked objects that cross file
+    boundaries.
+  - `tests/obligations_undocumented.rs`: unrecorded options and routes that block lift.
+  - `tests/post_call_state.rs`: recorded argument mutation and stdout across languages.
+  - `tests/pyo3_name.rs`: PyO3 crates whose name matches one of their exports.
+  - `tests/recording_races.rs`: concurrent recording and the state left after a failed record.
+  - `tests/risks_doc.rs`: risk titles and severities in the guide matched against the code.
+  - `tests/ruby_unsigned.rs`: Ruby results above the signed 64-bit range.
+  - `tests/security_regressions.rs`: regression checks for generated code and validation.
+  - `tests/selftest.rs`: the planted wrong-port cases each check is expected to catch.
+  - `tests/silent_skips.rs`: unreadable source surfaced by analyze and bridge.
+  - `tests/spec.rs`: approval and replay of cases for new apps.
+  - `tests/unobserved_effects.rs`: exports kept in the original when record cannot observe an
+    effect.
   - Unit tests live next to the code.
 - **Fixtures** are small apps under `tests/fixtures/`. The CLI and HTTP fixtures implement the same
   commands and routes in every language (`tcli upper|len|div|words|copy|now`, `/hello`, `/upper`,
@@ -198,13 +235,14 @@ cargo test
 - Keep it to one change: two fixes are easier to review as two pull requests.
 
 CI runs on Ubuntu, macOS and Windows. The Ubuntu `check` job has Node and cargo
-(`RUST_ANYTHING_REQUIRE=node,cargo`); macOS adds Python, Go, Ruby, Java and the wasm-bindgen CLI.
+(`RUST_ANYTHING_REQUIRE=node,cargo`); macOS also requires Python, Go, Ruby, Java, `cc`, `pwsh`,
+`swiftc`, PHP, .NET and Kotlin, and installs the wasm-bindgen CLI for the demo gate.
 Windows runs only `cargo test --lib app::tests::shell_words`, the `analyze`, `diff_missing_folder` and
 `doctor` suites (the debug CLI on Windows' 1 MB main-thread stack) and the `native` bridge suite; the
 rest of `cargo test` runs only on Ubuntu and macOS, so check a change to CLI code on Windows yourself
 if you can. The `powershell` job runs the PowerShell tests on
-Ubuntu and Windows, and the Ubuntu and macOS images have `pwsh` too. PHP, .NET and Kotlin are installed nowhere, so their
-tests skip there: run `cargo test` locally with those on `PATH` before a change that touches them
+Ubuntu and Windows, and the Ubuntu and macOS images have `pwsh` too. PHP, .NET and Kotlin are installed only on macOS, so their
+tests run there and skip on Ubuntu and Windows
 (`docs/STATUS.md`, "Where the tests run", has the same split). For a first-time contributor, GitHub
 waits for a maintainer to approve the CI run, so expect a short delay before the checks start.
 

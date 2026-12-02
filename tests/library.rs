@@ -78,6 +78,7 @@ fn door(repo: &Path, library: bool) -> front_door::FrontDoorOutcome {
         repo,
         library,
         check: true,
+        commands: &[],
     })
     .unwrap()
 }
@@ -310,6 +311,21 @@ fn a_c_library_lifts_to_one_pure_rust_crate() {
     let replay = wired.replay.unwrap();
     assert_eq!(replay.passed, replay.total, "{:?}", replay.failures);
     assert_eq!(replay.fallback.unwrap().cases, 0);
+
+    // The port replays, but what the original offers is still to be decided: refusal for that
+    // reason alone.
+    let undecided = lift::lift(&LiftOptions { repo: &repo }).unwrap();
+    assert!(!undecided.lifted);
+    assert!(
+        !undecided.blockers.is_empty()
+            && undecided
+                .blockers
+                .iter()
+                .all(|b| b.contains("rust-anything obligations")),
+        "{:?}",
+        undecided.blockers
+    );
+    common::decide_obligations(&repo);
 
     let lifted = lift::lift(&LiftOptions { repo: &repo }).unwrap();
     assert!(lifted.lifted, "{:?}", lifted.blockers);

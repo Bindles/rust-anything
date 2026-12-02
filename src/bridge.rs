@@ -160,6 +160,9 @@ pub struct Manifest {
     /// Objects match regardless of key order (`record --ignore-key-order`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ignore_key_order: bool,
+    /// Errors match on their message as well as their class (`record --messages`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub messages: bool,
     /// What the bindings are for once the port is done (`bridge --end-state`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_state: Option<EndState>,
@@ -755,8 +758,15 @@ impl Manifest {
                 path.display()
             )
         })?;
+        Self::parse(&text, crate_dir)
+    }
+
+    /// The manifest written in `text`, as found in `crate_dir`: `load` without the reading, for a
+    /// caller that opens the file itself.
+    pub fn parse(text: &str, crate_dir: &Path) -> Result<Self> {
+        let path = crate_dir.join(MANIFEST);
         let mut manifest: Self =
-            serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+            serde_json::from_str(text).with_context(|| format!("parsing {}", path.display()))?;
         if manifest.root.is_relative() {
             let resolved = crate_dir.join(&manifest.root);
             let resolved = resolved.canonical().unwrap_or(resolved);
@@ -990,7 +1000,14 @@ pub fn param_type(p: &crate::ts::exports::Param) -> RType {
 }
 
 pub fn snake_case(name: &str) -> String {
-    let chars: Vec<char> = name.chars().collect();
+    let owned;
+    let src = if name.contains("::") {
+        owned = name.replace("::", "_");
+        owned.as_str()
+    } else {
+        name
+    };
+    let chars: Vec<char> = src.chars().collect();
     let mut out = String::new();
     for (i, &c) in chars.iter().enumerate() {
         if c.is_uppercase() {
@@ -1394,9 +1411,22 @@ fn needs_js(api: &codegen::PortApi) -> bool {
 }
 
 /// The name and the reason of a `--keep name` or `--keep "name: reason"` entry, trimmed.
+/// A `::` in a qualified name (e.g. `Str::length`) stays part of the name.
 fn keep_entry(k: &str) -> (&str, &str) {
-    let (name, reason) = k.split_once(':').unwrap_or((k, ""));
-    (name.trim(), reason.trim())
+    let bytes = k.as_bytes();
+    let split = bytes
+        .iter()
+        .enumerate()
+        .find(|&(i, &b)| {
+            b == b':'
+                && bytes.get(i + 1) != Some(&b':')
+                && i.checked_sub(1).and_then(|j| bytes.get(j)) != Some(&b':')
+        })
+        .map(|(i, _)| i);
+    match split {
+        Some(i) => (k[..i].trim(), k[i + 1..].trim()),
+        None => (k.trim(), ""),
+    }
 }
 
 /// Fails when a `--keep` entry names none of the unit's exports and classes (`names`), so a typo
@@ -1941,6 +1971,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
         crate::lang::csharp::use_shapes(&root);
     }
     let mut foreign = Vec::new();
+    let mut php_functions = Vec::new();
     // The files of a unit share barrels and workspace packages: parse each once.
     let mut type_cache = TypeCache::default();
     for file in &unit.files {
@@ -1951,31 +1982,10 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
             std::fs::read_to_string(root.join(file)).with_context(|| format!("reading {file}"))?;
         if lang != crate::lang::Lang::Ts {
             let (functions, foreign_classes) = crate::lang::exports(lang, file, &text);
-            foreign.extend(functions.iter().cloned());
             if lang == crate::lang::Lang::Php {
-                // A PHP class lives in one file: its methods get their reasons together, so one
-                // method that stays keeps the whole class.
-                let mut planned: Vec<(ExportedFn, Option<String>)> = functions
-                    .into_iter()
-                    .map(|f| {
-                        let reason =
-                            keep_reason(&opts.keep, &f.name).or_else(|| js_only_reason(&f, &[]));
-                        (f, reason)
-                    })
-                    .collect();
-                keep_php_classes_together(&mut planned);
-                for (f, reason) in planned {
-                    match reason {
-                        Some(reason) => js_only.push(JsOnly {
-                            name: f.name,
-                            file: f.file,
-                            line: f.line,
-                            reason,
-                        }),
-                        None => exports.push(f),
-                    }
-                }
+                php_functions.extend(functions);
             } else {
+                foreign.extend(functions.iter().cloned());
                 for f in functions {
                     // The overloads of one name (Java, Kotlin, C#) stay in the original together:
                     // one name in one file, not two exports that would replace each other, whether
@@ -2040,6 +2050,31 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
             substitute_json(&mut f, &opts.as_json);
             let kept = keep_reason(&opts.keep, &f.name);
             match kept.or_else(|| js_only_reason(&f, &types)) {
+                Some(reason) => js_only.push(JsOnly {
+                    name: f.name,
+                    file: f.file,
+                    line: f.line,
+                    reason,
+                }),
+                None => exports.push(f),
+            }
+        }
+    }
+    if lang == crate::lang::Lang::Php {
+        crate::lang::php::qualify_clashing_methods(&mut php_functions);
+        foreign.extend(php_functions.iter().cloned());
+        // A PHP class lives in one file: its methods get their reasons together, so one method
+        // that stays keeps the whole class.
+        let mut planned: Vec<(ExportedFn, Option<String>)> = php_functions
+            .into_iter()
+            .map(|f| {
+                let reason = keep_reason(&opts.keep, &f.name).or_else(|| js_only_reason(&f, &[]));
+                (f, reason)
+            })
+            .collect();
+        keep_php_classes_together(&mut planned);
+        for (f, reason) in planned {
+            match reason {
                 Some(reason) => js_only.push(JsOnly {
                     name: f.name,
                     file: f.file,
@@ -2158,9 +2193,10 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
     if crate_dir.exists() && std::fs::read_dir(&crate_dir)?.next().is_some() {
         bail!(
             "{dir} already exists and is not empty; rust-anything never overwrites a port in \
-             progress. Run `rust-anything refresh {dir}` to regenerate the bindings, pass --out or \
+             progress. Run `rust-anything refresh {arg}` to regenerate the bindings, pass --out or \
              --name for a new crate, or remove the folder to start over",
-            dir = crate_dir.display()
+            dir = crate_dir.display(),
+            arg = crate::app::cli_path(&crate_dir)
         );
     }
 
@@ -2182,6 +2218,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
         allocator: opts.allocator,
         float_tolerance: None,
         ignore_key_order: false,
+        messages: false,
         end_state: None,
     };
     // A crate inside its repository names the root relatively, so the committed manifest is
@@ -2256,7 +2293,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
     format_rust(&crate_dir);
     let mut notes = vec![format!(
         "Port each function in src/port.rs, then: rust-anything record {0} && rust-anything build {0} && rust-anything diff {0}",
-        crate_dir.display()
+        crate::app::cli_path(&crate_dir)
     )];
     if unit.parse_errors > 0 {
         notes.push(parse_warning(unit.parse_errors));
@@ -2497,7 +2534,7 @@ fn bridge_ffi(
     format_wrapper(crate_dir);
     let mut notes = vec![format!(
         "Port each function in src/port.rs, then: rust-anything record {0} && rust-anything build {0} && rust-anything diff {0}",
-        crate_dir.display()
+        crate::app::cli_path(crate_dir)
     )];
     for j in kept {
         notes.push(format!(
@@ -2562,7 +2599,7 @@ fn bridge_c(
     let mut notes = vec![
         format!(
             "Port each function in src/port.rs, then: rust-anything record {0} && rust-anything build {0} && rust-anything diff {0}",
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         ),
         format!(
             "Link target/release/lib{}.a (or the .so) instead of the C objects; include/{}.h has the prototypes.",
@@ -3602,6 +3639,9 @@ mod tests {
         assert_eq!(snake_case("try"), "r#try");
         assert_eq!(snake_case("self"), "self_");
         assert_eq!(snake_case("Super"), "super_");
+        assert_eq!(snake_case("Str::length"), "str_length");
+        assert_eq!(snake_case("Arr::length"), "arr_length");
+        assert_eq!(snake_case("HTTPClient::getURL"), "http_client_get_url");
     }
 
     #[test]
@@ -3736,5 +3776,127 @@ mod tests {
                 "refused --name {bad:?} must not create folder"
             );
         }
+    }
+
+    #[test]
+    fn php_clashing_static_methods_qualify_across_unit_and_keep_collision_guard() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/php-static-clash");
+        let dir = std::env::temp_dir().join(format!("ra-php-clash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let outcome = bridge(&Options {
+            root: &root,
+            unit: "src/",
+            kind: None,
+            out: Some(dir.clone()),
+            name: Some("clash-rs".into()),
+            force: false,
+            keep: Vec::new(),
+            lang: None,
+            batch: Vec::new(),
+            as_json: Vec::new(),
+            allocator: Allocator::default(),
+        })
+        .unwrap();
+        assert_eq!(outcome.exports, ["Arr::length", "Str::length"]);
+        let port = std::fs::read_to_string(dir.join("src/port.rs")).unwrap();
+        assert!(
+            port.contains("pub fn arr_length(s: String) -> Result<i64, String>"),
+            "{port}"
+        );
+        assert!(
+            port.contains("pub fn str_length(s: String) -> Result<i64, String>"),
+            "{port}"
+        );
+        let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
+        assert!(
+            lib.contains("\"Str::length\"") && lib.contains("port::str_length"),
+            "{lib}"
+        );
+        assert!(
+            lib.contains("\"Arr::length\"") && lib.contains("port::arr_length"),
+            "{lib}"
+        );
+        let manifest = Manifest::load(&dir).unwrap();
+        let wrapper =
+            std::fs::read_to_string(dir.join(crate::codegen_php::wrapper_path(&manifest))).unwrap();
+        assert_eq!(
+            wrapper
+                .matches("public static function length(string $s)")
+                .count(),
+            2,
+            "{wrapper}"
+        );
+        assert!(wrapper.contains("call('Arr::length', [$s])"), "{wrapper}");
+        assert!(wrapper.contains("call('Str::length', [$s])"), "{wrapper}");
+
+        // `--keep Str::length` keeps Str in PHP while bridging Arr::length.
+        let kept_dir =
+            std::env::temp_dir().join(format!("ra-php-clash-keep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&kept_dir);
+        let kept = bridge(&Options {
+            root: &root,
+            unit: "src/",
+            kind: None,
+            out: Some(kept_dir.clone()),
+            name: Some("clash-keep-rs".into()),
+            force: false,
+            keep: vec!["Str::length".into()],
+            lang: None,
+            batch: Vec::new(),
+            as_json: Vec::new(),
+            allocator: Allocator::default(),
+        })
+        .unwrap();
+        assert_eq!(kept.exports, ["Arr::length"]);
+        let kept_manifest = Manifest::load(&kept_dir).unwrap();
+        assert_eq!(kept_manifest.js_only.len(), 1);
+        assert_eq!(kept_manifest.js_only[0].name, "Str::length");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&kept_dir);
+
+        // A real Rust-name clash (`Str::length` vs top-level `str_length`) is still refused.
+        let clash_root =
+            std::env::temp_dir().join(format!("ra-php-rust-clash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&clash_root);
+        std::fs::create_dir_all(clash_root.join("src")).unwrap();
+        std::fs::write(
+            clash_root.join("composer.json"),
+            r#"{"name":"acme/clash","autoload":{"files":["src/Str.php","src/Arr.php","src/top.php"]}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            clash_root.join("src/Str.php"),
+            "<?php\nfinal class Str {\n    public static function length(string $s): int { return strlen($s); }\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            clash_root.join("src/Arr.php"),
+            "<?php\nfinal class Arr {\n    public static function length(string $s): int { return str_word_count($s); }\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            clash_root.join("src/top.php"),
+            "<?php\nfunction str_length(string $s): int { return strlen($s); }\n",
+        )
+        .unwrap();
+        let err = bridge(&Options {
+            root: &clash_root,
+            unit: "src/",
+            kind: None,
+            out: Some(clash_root.join("out")),
+            name: Some("rust-clash-rs".into()),
+            force: false,
+            keep: Vec::new(),
+            lang: None,
+            batch: Vec::new(),
+            as_json: Vec::new(),
+            allocator: Allocator::default(),
+        })
+        .unwrap_err();
+        let _ = std::fs::remove_dir_all(&clash_root);
+        assert!(
+            format!("{err:#}").contains("both become `str_length` in Rust"),
+            "{err:#}"
+        );
     }
 }

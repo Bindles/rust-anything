@@ -217,9 +217,10 @@ pub fn package(opts: &Options) -> Result<Outcome> {
     let ported = crate::gate::ported_check(&crate_dir);
     if !ported.passed && !opts.dry_run {
         bail!(
-            "{} is not a port yet: {}. Port it, check it with `rust-anything diff {0}`, then package again",
+            "{} is not a port yet: {}. Port it, check it with `rust-anything diff {2}`, then package again",
             crate_dir.display(),
-            ported.detail
+            ported.detail,
+            crate::app::cli_path(&crate_dir)
         );
     }
     let out = match &opts.out {
@@ -250,8 +251,9 @@ pub fn package(opts: &Options) -> Result<Outcome> {
             let m = python_module(&manifest);
             python_files(&crate_dir, &manifest, &name, &version, &m, &out, &mut files)?;
             notes.push(format!(
-                "pip install {0} builds the wheel locally (maturin, from PyPI); `maturin build \
-                 --release` in {0} writes it to target/wheels. The wheel installs `import {m}`.",
+                "pip install {} builds the wheel locally (maturin, from PyPI); `maturin build \
+                 --release` in {} writes it to target/wheels. The wheel installs `import {m}`.",
+                crate::app::cli_path(&out),
                 out.display()
             ));
             module = Some(m);
@@ -271,7 +273,7 @@ pub fn package(opts: &Options) -> Result<Outcome> {
             wasm_files(&crate_dir, &manifest, &name, &version, &mut files)?;
             notes.push(format!(
                 "npm pack {} gives one tarball that runs on every platform.",
-                out.display()
+                crate::app::cli_path(&out)
             ));
         }
         Kind::CAbi | Kind::Ffi => unreachable!(),
@@ -572,7 +574,7 @@ fn python_files(
         bail!(
             "{} has no __init__.py; run `rust-anything refresh {}`",
             wrapper.display(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     let cargo =
@@ -650,14 +652,14 @@ fn napi_files(
     let index = std::fs::read_to_string(crate_dir.join("index.cjs")).with_context(|| {
         format!(
             "reading index.cjs (run `rust-anything refresh {}`)",
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         )
     })?;
     let load = format!("require('./{lib}.node')");
     if !index.contains(&load) {
         bail!(
             "index.cjs does not load `./{lib}.node`; run `rust-anything refresh {}` to regenerate it",
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     files.push((
@@ -740,19 +742,20 @@ fn napi_files(
                     "{} is older than the crate's sources; run `rust-anything build {}` and \
                      package again",
                     built.display(),
-                    crate_dir.display()
+                    crate::app::cli_path(crate_dir)
                 ));
             }
             notes.push(format!(
-                "This machine's binary is in npm/{key}/. To try it: npm pack {0}/npm/{key} and \
-                 npm pack {0}, then npm install both tarballs.",
-                out.display()
+                "This machine's binary is in npm/{key}/. To try it: npm pack {} and \
+                 npm pack {}, then npm install both tarballs.",
+                crate::app::cli_path(out.join("npm").join(key)),
+                crate::app::cli_path(out)
             ));
         }
         Some(_) => notes.push(format!(
             "No {lib}.node in the crate: run `rust-anything build {}` and package again to try \
              the package on this machine.",
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         )),
         None => {}
     }
@@ -882,8 +885,9 @@ fn smoke_run(crate_dir: &Path, manifest: &Manifest, out: &Path) -> Result<String
     use crate::harness::{DiffOptions, diff_exact};
     if !crate_dir.join(crate::harness::CASES).is_file() {
         return Ok(format!(
-            "Not verified: {0} has no recorded cases, so nothing was run through the package; run `rust-anything record {0}` and package again.",
-            crate_dir.display()
+            "Not verified: {0} has no recorded cases, so nothing was run through the package; run `rust-anything record {1}` and package again.",
+            crate_dir.display(),
+            crate::app::cli_path(crate_dir)
         ));
     }
     if manifest.kind == Kind::Napi {
@@ -893,7 +897,7 @@ fn smoke_run(crate_dir: &Path, manifest: &Manifest, out: &Path) -> Result<String
         if !has_binary {
             return Ok(format!(
                 "Not verified: the package holds no binary for this machine, so the recorded cases were not run through it; `rust-anything build {}` and package again.",
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             ));
         }
     }
@@ -926,8 +930,8 @@ fn smoke_run(crate_dir: &Path, manifest: &Manifest, out: &Path) -> Result<String
             } else {
                 format!(" and lacks {}", outcome.missing.join(", "))
             },
-            crate_dir.display(),
-            module.display()
+            crate::app::cli_path(crate_dir),
+            crate::app::cli_path(module)
         );
     }
     Ok(format!(
@@ -954,7 +958,7 @@ fn wasm_files(
         bail!(
             "no wasm build in {}; run `rust-anything build {}` first",
             pkg.display(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     files.push((

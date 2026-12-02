@@ -74,6 +74,7 @@ fn powershell_wrapper_avoids_args_variable_collision_and_sanitizes_unit() {
         batches: Vec::new(),
         float_tolerance: None,
         ignore_key_order: false,
+        messages: false,
         allocator: Default::default(),
         end_state: None,
     };
@@ -269,6 +270,7 @@ fn generated_go_java_python_templates_include_safety_guards() {
         batches: Vec::new(),
         float_tolerance: None,
         ignore_key_order: false,
+        messages: false,
         allocator: Default::default(),
         end_state: None,
     };

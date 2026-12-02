@@ -1305,3 +1305,40 @@ fn a_bad_generator_line_or_exit_fails_fuzz_with_the_line_and_leaves_the_recordin
 
     std::fs::remove_dir_all(&repo).unwrap();
 }
+
+#[test]
+fn a_generator_that_prints_nothing_fails_with_the_command_and_seed() {
+    if !common::have("node") {
+        return;
+    }
+    let (repo, dir) = bridged(
+        "fuzz-generator-empty",
+        "tag.ts",
+        TAG_SOURCE,
+        "pub fn tag(s: String) -> Result<f64, String> {\n    \
+         Ok(s.encode_utf16().count() as f64)\n}\n",
+    );
+    record(&dir, 2);
+    harness::build(&dir).unwrap();
+    let before = std::fs::read_to_string(dir.join(harness::CASES)).unwrap();
+    let path = repo.join("gen.mjs");
+    std::fs::write(&path, "// prints nothing\n").unwrap();
+    let command = format!("node '{}'", path.display());
+    let out = common::cli()
+        .args(["fuzz", "--seed", "1", "--generator"])
+        .arg(&command)
+        .arg(&dir)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(2), "an error, not a pass: {stderr}");
+    assert!(stderr.contains("printed no inputs"), "{stderr}");
+    assert!(stderr.contains(&command), "{stderr}");
+    assert!(stderr.contains("seed 1"), "{stderr}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join(harness::CASES)).unwrap(),
+        before
+    );
+
+    std::fs::remove_dir_all(&repo).unwrap();
+}

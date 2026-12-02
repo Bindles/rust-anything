@@ -2464,6 +2464,7 @@ func Json(raw uint64) uint64 { return raw }"#,
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&manifest));
@@ -2541,6 +2542,7 @@ func Lookup(id int) (string, error) {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&manifest));
@@ -2636,6 +2638,7 @@ func Lookup(id int) (string, error) {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let drv = driver(&manifest, "example.com/app/store");
@@ -2713,6 +2716,7 @@ func Echo(s string) (string, error) { return s, nil }
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let mut api = crate::codegen::parse_port(
@@ -2812,6 +2816,7 @@ func Sum32(xs []float32) float64 {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         std::fs::write(

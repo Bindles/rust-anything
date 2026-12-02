@@ -411,7 +411,8 @@ function RustAnythingSame($Expected, $Got) {
     $go = if ($Got.Contains('output')) { $Got['output'] } else { '""' }
     if ($eo -cne $go) { return $false }
     if ($Expected.Contains('error')) {
-        return $Got.Contains('error') -and $Expected['error_type'] -ceq $Got['error_type']
+        return $Got.Contains('error') -and $Expected['error_type'] -ceq $Got['error_type'] -and
+            ($env:RUST_ANYTHING_MESSAGES -ne '1' -or $Expected['error'] -ceq $Got['error'])
     }
     -not $Got.Contains('error') -and $Expected['ok'] -ceq $Got['ok']
 }
@@ -518,6 +519,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         }
     }

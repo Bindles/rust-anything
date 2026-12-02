@@ -192,7 +192,7 @@ pub fn diff(crate_dir: &Path, manifest: &Manifest, ignore_key_order: bool) -> Re
         bail!(
             "no built library in {} (run `rust-anything build {}` first)",
             dir.display(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     let driver = driver(crate_dir)?;
@@ -208,6 +208,7 @@ pub fn diff(crate_dir: &Path, manifest: &Manifest, ignore_key_order: bool) -> Re
         .arg(name)
         .arg(if ignore_key_order { "sort" } else { "keep" })
         .arg(&sources.0)
+        .arg(crate::harness::error_text(crate_dir))
         .env("PYTHONHASHSEED", "0")
         // Recording must not leave `__pycache__` folders in the source tree.
         .env("PYTHONDONTWRITEBYTECODE", "1");
@@ -231,7 +232,7 @@ pub fn bench(crate_dir: &Path, manifest: &Manifest, min_ms: u64) -> Result<Vec<B
         bail!(
             "no built library in {} (run `rust-anything build {}` first)",
             dir.display(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     let driver = driver(crate_dir)?;
@@ -817,14 +818,17 @@ def error_type(text):
     return text.split(":", 1)[0]
 
 
-def same(expected, actual, sort):
-    """Exception types are part of a Python contract and must match. The one allowance: the
-    bindings refusing an argument of the wrong type (PyO3 raises `TypeError: argument 'x': ...`)
-    agrees with any error of the original, which was handed the same wrong value."""
+def same(expected, actual, sort, messages=False):
+    """Exception types are part of a Python contract and must match, and with `record --messages`
+    the whole `Type: message` text. The one allowance: the bindings refusing an argument of the
+    wrong type (PyO3 raises `TypeError: argument 'x': ...`) agrees with any error of the
+    original, which was handed the same wrong value."""
     if "error" in expected or "error" in actual:
         if not ("error" in expected and "error" in actual):
             return False
-        if error_type(actual["error"]) == error_type(expected["error"]):
+        if messages and actual["error"] == expected["error"]:
+            return True
+        if not messages and error_type(actual["error"]) == error_type(expected["error"]):
             return True
         return actual["error"].startswith("TypeError: argument '")
     return canon(expected.get("ok"), sort) == canon(actual.get("ok"), sort)
@@ -838,7 +842,7 @@ def same_effects(expected, actual, sort):
     return expected.get("stdout", "") == actual.get("stdout", "")
 
 
-def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None):
+def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, error_text="classes"):
     mod = native(package_dir, name)
     # The original's packages stay importable, as they are in the app: a port raises the
     # original's own exception classes by importing them (`Err("pkg.errors.Bad: ...")`).
@@ -848,6 +852,7 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None):
         if directory not in sys.path:
             sys.path.insert(0, directory)
     sort = key_order == "sort"
+    messages = error_text == "messages"
     summary = {"total": 0, "passed": 0, "failed": 0, "missing": [], "mismatches": [], "legacy_cases": 0}
     for index, line in enumerate(open(cases_path, encoding="utf-8")):
         if not line.strip():
@@ -865,13 +870,13 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None):
         got = run_case(mod, c, binding_name)
         if c.get("class"):
             want, have = c["results"], got["results"]
-            ok = len(want) == len(have) and all(same(w, h, sort) for w, h in zip(want, have))
+            ok = len(want) == len(have) and all(same(w, h, sort, messages) for w, h in zip(want, have))
             expected, actual = want, have
         else:
             expected = {"error": c["error"]} if "error" in c else {"ok": c.get("ok")}
             fx = got.pop("fx", {})
             now = got.pop("now", {})
-            ok = same(expected, got, sort)
+            ok = same(expected, got, sort, messages)
             actual = got
             if c.get("post"):
                 wanted = {k: c[k] for k in ("args_after", "kwargs_after", "stdout") if k in c}
@@ -994,6 +999,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         }
     }
@@ -1056,6 +1062,10 @@ out["same_value_same_encoding"] = m.enc(decimal.Decimal("1.10")) == m.enc(decima
 out["wrong_type_rejected"] = not m.same({"error": "ValueError: x"}, {"error": "TypeError: whatever"}, False)
 out["same_type_accepted"] = m.same({"error": "ValueError: x"}, {"error": "ValueError: y"}, False)
 out["argument_refusal_accepted"] = m.same({"error": "ValueError: x"}, {"error": "TypeError: argument 's': bad"}, False)
+out["other_message_rejected_with_messages"] = not m.same({"error": "ValueError: x"}, {"error": "ValueError: y"}, False, True)
+out["same_message_accepted_with_messages"] = m.same({"error": "ValueError: x"}, {"error": "ValueError: x"}, False, True)
+out["other_type_rejected_with_messages"] = not m.same({"error": "ValueError: x"}, {"error": "KeyError: x"}, False, True)
+out["argument_refusal_accepted_with_messages"] = m.same({"error": "ValueError: x"}, {"error": "TypeError: argument 's': bad"}, False, True)
 surr = b"a\xe9\xf0\x9f\x98\x80".decode("utf-8", "surrogateescape")
 encoded = m.enc(surr)
 out["surrogate_encoded_as_utf16"] = encoded == {"$utf16": [97, 56553, 55357, 56832]}

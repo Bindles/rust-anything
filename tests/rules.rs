@@ -154,11 +154,14 @@ fn a_crate_folder_adds_to_its_repository_and_task_md_carries_the_rules() {
 
 #[test]
 fn empty_rules_hint_includes_passed_folder_unless_dot() {
-    let repo = temp("empty-hint");
+    let repo = temp("empty hint");
     let shown = common::cli().arg("rules").arg(&repo).output().unwrap();
     assert!(shown.status.success());
     let stdout = String::from_utf8_lossy(&shown.stdout);
-    let expected = format!("rust-anything rules {} --add", repo.display());
+    let expected = format!(
+        "rust-anything rules {} --add",
+        rust_anything::app::cli_path(&repo)
+    );
     assert!(stdout.contains(&expected), "{stdout}");
 
     let dot = common::cli()
@@ -173,4 +176,55 @@ fn empty_rules_hint_includes_passed_folder_unless_dot() {
         "{dot_out}"
     );
     std::fs::remove_dir_all(&repo).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn a_native_shell_can_run_the_printed_rule_command() {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    let bin = Path::new(env!("CARGO_BIN_EXE_rust-anything"))
+        .parent()
+        .unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(bin.to_path_buf())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    for shell in ["cmd.exe", "powershell.exe"] {
+        let parent = temp(shell);
+        for relative in [r"base\ notes$team", " notes$team", "O'Brien $team"] {
+            let repo = parent.join(relative);
+            std::fs::create_dir_all(&repo).unwrap();
+            let hint = common::cli()
+                .env_remove("MSYSTEM")
+                .current_dir(&parent)
+                .arg("rules")
+                .arg(relative)
+                .output()
+                .unwrap();
+            let text = String::from_utf8(hint.stdout).unwrap();
+            let (_, command) = text.split_once("Add one with `").unwrap();
+            let (command, _) = command.split_once("`.").unwrap();
+            let mut run = Command::new(shell);
+            if shell == "cmd.exe" {
+                run.args(["/d", "/v:off", "/c"]).raw_arg(command);
+            } else {
+                run.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+            }
+            let output = run
+                .current_dir(&parent)
+                .env("PATH", &path)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(repo.join("rust/RULES.md").is_file(), "{command}");
+        }
+        std::fs::remove_dir_all(parent).unwrap();
+    }
 }

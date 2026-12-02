@@ -302,8 +302,13 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<()> {
 
 /// [`write`] for bytes that need not be text.
 pub(crate) fn write_bytes(path: &Path, text: &[u8]) -> Result<()> {
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    replace_bytes(&path, text)
+}
+
+/// Atomically replace the directory entry without resolving a symlink at `path`.
+pub(crate) fn replace_bytes(path: &Path, text: &[u8]) -> Result<()> {
     static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }

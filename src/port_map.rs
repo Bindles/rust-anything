@@ -467,12 +467,15 @@ fn render(out: &mut String, map: &PortMap, repo: &Path, written: bool) -> std::f
                 if !p.recording_problems.is_empty() {
                     format!(
                         "**cannot be trusted**: `rust-anything record {}`",
-                        p.crate_dir
+                        crate::app::cli_path(&p.crate_dir)
                     )
                 } else if !p.recorded {
                     "not recorded".into()
                 } else if p.changed_upstream.is_some() {
-                    format!("**changed**: `rust-anything record {}`", p.crate_dir)
+                    format!(
+                        "**changed**: `rust-anything record {}`",
+                        crate::app::cli_path(&p.crate_dir)
+                    )
                 } else {
                     "unchanged".into()
                 },
@@ -747,10 +750,16 @@ mod tests {
         );
 
         let written_footer = markdown_with(&map, Path::new("my repo"), true);
+        // Single quotes for POSIX shells, double quotes on Windows, where cmd takes no others.
+        let quoted = if cfg!(windows) && std::env::var_os("MSYSTEM").is_none() {
+            "\"my repo\""
+        } else {
+            "'my repo'"
+        };
         assert!(
-            written_footer.contains(
-                "Regenerate with `rust-anything map 'my repo' --write`. Commit this file:"
-            ),
+            written_footer.contains(&format!(
+                "Regenerate with `rust-anything map {quoted} --write`. Commit this file:"
+            )),
             "{written_footer}"
         );
     }

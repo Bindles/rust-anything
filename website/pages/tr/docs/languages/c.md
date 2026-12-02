@@ -10,7 +10,7 @@ description: Bir C dosyasını, orijinal adlara sahip extern "C" fonksiyonlar ve
 | Birim | bir `.c` dosyası |
 | Köprü | orijinal adlarla `extern "C"` fonksiyonlar ve bir header |
 | Kaydeden ve yeniden oynatan | paylaşımlı kütüphane olarak derlenmiş orijinal, ctypes üzerinden çağrılır, vaka başına bir fork |
-| Gerekenler | bir C derleyicisi ve Python 3.9+ (ctypes) |
+| Gerekenler | Linux veya macOS üzerinde bir C derleyicisi ve Python 3.9+ (ctypes). Her vaka fork ile oluşturulan bir alt süreçte çalışır. Windows'ta fork olmadığı için WSL gerekir. |
 | Durum | Bir cephe arkasında glibc üzerinde doğrulandı: tanımsız davranışlı bir vaka çıkarıldıktan sonra 1,859/1,859, gate geçiyor |
 
 C batch sınıfı almaz.

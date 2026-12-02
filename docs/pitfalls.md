@@ -425,6 +425,245 @@ invariant globalization mode, so a port written against a macOS recording failed
 The original itself differs, so record on the machine the code runs on, and reproduce with
 `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
 
+## Obligations
+
+**Detectors built from lists of known forms stayed silent on the next form.** Five reviews in a
+row found declarations the `obligations` detectors missed (a mount prefix held in a constant,
+`app.get.bind(app)`, `from os import *`, a variable expanded by `execSync`), each behind a
+`_ => {}` or an early return. For every tracked object (a commander program, an express app,
+`process.env`, an argparse parser), a use that no recognised form consumes is a site; write the
+fallback branch first.
+
+**The ledger called a family complete because it had found nothing wrong.** A detector that sees
+no route proves nothing about routes declared another way. Only exports can be `complete`;
+commands, flags, routes and environment variables are `enumerated` or `none-found`, and a person
+attests them. Do not add a state that turns a detector's silence into a guarantee.
+
+**A route was listed without the prefix written two lines below it.** `router.get('/users')`
+followed by `app.use('/api', router)` gave `GET /users` plus a site saying the path was relative,
+in seven frameworks, while Django's `path("api/", include(...))` was already composed. A site
+next to a wrong obligation does not make it right: compose what is readable, and mark in the
+obligation itself what is not. After adding a rule to one framework, run it on the others.
+
+**A prefix join was written from the examples at hand.** fastify adds the leading `/` a plugin
+prefix lacks (`prefix: 'v1'` serves `/v1/b`), and the join listed `GET v1/b`; the fix then joined
+level by level and listed `GET /v1` where fastify, which composes the plugin prefixes first and
+joins the route once, serves `/v1/`. Read the framework's own join functions (`buildRoutePrefix`,
+then `route.js`) before writing ours, check the result against the routes the real framework
+registers (its `onRoute` hook), in every major version in use, and make a case the versions
+resolve differently a site.
+
+**A manifest made `obligations` read files outside the repository.** `setup(scripts=["/usr/bin/x",
+"../other/bin/tool"])` was joined to the root and opened, and the flags of a program on the
+machine entered the ledger. The first fix judged the path after prefixing the package folder
+(`sub//usr/bin/x` passed) and did not look at links: a module folder, a source file and the
+manifest itself, linked to somewhere else, were still opened. Judge a path taken from the analysed
+project as written, before any disk access; resolve links where files are opened (`Reader::read`,
+`read_inside`) and refuse what leaves the root; whatever is refused is a site. Test with a file
+that exists outside the repository and would show if it were read, and watch the opens with
+`strace`.
+
+**A test required the behaviour a later rule forbids.** `a_symlinked_file_that_an_import_reaches_is_read`
+linked to a file in the temp folder and asserted its variable was listed, so closing reads outside
+the repository failed it. When a rule changes, look for the tests that pin the old behaviour and
+split them (link inside: read; link outside: site) instead of loosening the rule.
+
+**Assertions went vacuous when the contract changed.** After `complete` stopped existing for
+surface families, `assert_ne!(family, Completeness::Complete)` could no longer fail. Assert the
+state you expect (`is_open()`, `Enumerated`), and after renaming a state, grep the tests for the
+old one.
+
+**An open-ended review never said yes.** Six adversarial reviews of the detectors each found new
+forms, because the ways of declaring a route or reading the environment have no end. Once the
+contract stopped claiming completeness, the exit test became a targeted review of the fixes and
+of earlier findings; what is still unread goes to Known limits and to the person who attests.
+
+**A `cargo test` filter ran no test and looked green.** `cargo test --lib <filter> --test x`
+applies the filter to the integration binary too and can run 0 tests there. Read the
+`running N tests` line of every binary you meant to run.
+
+**A verification copy built into the same target volume replaced the real build.** A scratch copy
+with reverted fixes had newer files than the working copy, so cargo kept its binary and the next
+full run tested the reverted detector. Same rule as the copied crate above: its own target
+folder, or `touch` the sources before the run that counts.
+
+**An exception to a cautious rule was the hole.** A help or version case credited nothing, unless
+the project declared that spelling as a flag; `-v --version` with a declared `--version` then
+credited `--verbose`, though the program prints its version and stops. A list that takes evidence
+away must never also grant it.
+
+**Evidence rules built from lists of forms failed like the detectors did.** Help was `-h`, then
+`-fh`, then argparse's `--hel`; each fix added the form just found. What held is the closed
+world: a recorded case is read only when the ledger explains every argument (`read_case`), and
+anything else is `uncovered` with the reason. Write the refusal first on this side too.
+
+**Arguments could not tell a run from a usage error.** `build src --fast=1` exits 2 in argparse
+and still credited the command, the flag and the variable. Read the recorded outcome (exit code
+0, a 2xx answer) before the arguments. The probes that showed it were written by hand without a
+`status` and so read as exit 0: record a probe with the real recorder, or write the status the
+program gave.
+
+**A full loader used for a partial read opened what it did not need.** Evidence called the case
+loader `replay` uses, which also opens `.stdin`, `.body` and `fs.base`: files outside the
+repository through a linked folder, and a FIFO that never answered. Read the header with a header
+reader, under the same guard as every other open.
+
+**A guard no test held looked done.** After each fix, break each guard and run the tests: the
+trailing slash among competitors, the folder resolved before it is listed, the scope of an option
+when a command exists in two files all survived once. Look at the mutant's diff before its
+result, too: one applied with `sed` changed nothing, another did not compile, and both read as
+"killed".
+
+**The full run failed on a port while mutants were building.** `tests/http.rs` and the real HTTP
+recorder take ports; run next to other test runs they met `AddrInUse`. Run the pass that counts
+alone, and rerun a port collision before reading it as a regression.
+
+**A sweep with its own copy of a loader missed a field.** The search for `...` lines listed the
+expected files of a case itself and never looked at the `effects` key of the case's `.toml`,
+which `replay` reads first. Whoever compares says where each expected text comes from
+(`app::expected_source`, the field lists next to `replay`), and every other reader calls that.
+
+**An id with a `*` was read as a pattern.** `waive 'route:src/app.js#GET /files/*'` waived
+every route the star matched. Test an argument for equality with a known id before reading it
+as anything looser, and keep a test with such an id that has a case: the guard was right once
+with no test, and a mutant survived.
+
+**The same hole was fixed by form three times.** A positional that takes the rest of the line,
+then an option that does, then the same through `**kwargs` and `prefix_chars="-+"`: each fix
+named the form the review had just found. The rule that held asks nothing about forms: while
+one flag declaration is unread, no flag is linked. After the second fix of one kind, look for
+the closed-world rule instead of the third form.
+
+**A temporary file with a guessable name was written through a link.** A link planted at the
+name `waive` was about to use sent the write elsewhere. Create a temporary file with `create_new` under a
+name that is not predictable, and refuse a target that resolves outside the repository.
+
+**A command wrote what its own reader ignored.** `waive` appended an ADR after an unclosed code
+block; the reader took the heading for code, and the decision just written was invalid. Before
+writing, read the composed text back with the reader that will judge it.
+
+**A test's comment claimed a guard the test does not hold.** "Read by `replay` without being
+in the list fails this test" was false: `replay` names its fields itself, and a mutant that
+read one more file passed. When a test says two things agree, break each side once; write in
+the comment only the direction that failed.
+
+**A writer that swallowed every error still hung.** The fallback journal ignored all failures,
+and a front door given a named pipe as its journal waited on `open` after the original had
+ended; given `/dev/stdout` it added its line to the program's output. An error that is ignored
+is not a call that returns. Code a generated binary runs on the side opens regular files only,
+never the file behind its own stdout or stderr; test it with a FIFO, `/dev/stdout` and the
+output redirected to the same file, under a time limit.
+
+**A writer and its reader each had their own bounds.** The front door wrote the status hyper
+gave it (up to 999) and the reader accepted 100 to 599, so one such line voided the journal.
+A reader takes its constants from the writer's source (`include!` of the one file), and a test
+sends the writer's extremes through the reader.
+
+**A placeholder was identified by its size.** A journal line too long to write became
+`skipped` with a byte count, and the count was its identity: a waiver for one covered the next
+unknown fallback of the same size, without a word. What stands for content that was not kept
+carries a digest of that content, and a test waives one and then reads a different one of the
+same size.
+
+**An output option replaced a source file.** `obligations fallbacks --inputs src/cli.ts` wrote
+its lines over the file and created missing folders on the way. A file a command creates at a
+path the user names is created with `create_new`, in a folder that exists.
+
+**An isolation guard had no test until the other side reported.** Removing `env_remove` for
+the journal variable passed every test, because nothing looked from inside the original. Test
+that a child does not see something with a probe in the child.
+
+**Two guards for one property, and the tested one was not the one that held.** The mutant of
+`check_target` before a write survived because the read just before already refused the link,
+and the mutant of a "target exists" check survived behind `create_new`. When a mutant
+survives behind another guard, say which one holds the property and remove or document the
+other; do not count both.
+
+**New MCP tools broke the tool/CLI parity test and the generated doc.** `obligations_check` and
+`obligations_fallbacks` are not CLI subcommands of those names (`obligations --check`,
+`obligations fallbacks`), and `docs/tools.md` is generated from the tool list. After adding a tool,
+run `cargo test --test tools`, map it in `subcommand` and `cli_only` there, and regenerate the doc
+with `UPDATE_TOOLS_DOC=1`; a tool the CLI cannot do (waive, attest) is not a tool at all.
+
+**A test expected a result the setup could not give.** A unit test of `obligations_fallbacks` called
+it with a valid journal and asserted success, but the tool needs `rust/app/rust-anything.json`
+(`app front-door` first), and an integration test asserted `status = 2` in a case file that writes
+`status.code = 2`. Read what the real command refuses and writes (run it once, `cat` the case file)
+before writing the assertion, and keep the unit test on what it can reach: the call arrives.
+
+**A pinning test by substring passed when the option was renamed.** The skill test asserted
+`contains("--repo")`, and `--repository` contains it: renaming the option and deleting a rule left
+the four tests green. Check an option as a whole word of the command's own `--help`, extract every
+cited command from the text instead of listing a few, and pin each rule on the sentence that
+forbids; break the text once (rename, delete) to see a test fail.
+
+**A rule gave the agent a decision the tool reserves for a person.** The skill let the agent write a
+`[[bind]]`, while a binding closes an obligation with no ADR and no decision entry, even toward a
+case that failed. The list of the user's decisions was written from the subcommands (`waive`,
+`attest`), not from everything that closes an obligation. List the ways out from the code that
+reads them (here `obligations-bindings.toml`), and show what a person closed by hand in the report.
+
+**"Read-only" was written for three tools from intent.** `obligations_fallbacks` writes
+`rust/obligations-fallbacks.jsonl` with `write` and creates the inputs file with `inputs`, while the
+CHANGELOG, the README and a decision said all three only read. Say what each tool writes, from its
+code and its annotation, and write "only reads" for the tools that are tested not to write.
+
+**A rebase added a second spelling of a field, and the reader of the first one read "absent".**
+The fallback check asked whether a recorded request sent a body by reading `request.body`. Upstream
+then let a case hold its body as `body_base64` or `body_file`, the merge was clean, and a case with
+a binary body read as "no body": it explained a fallback that sent none. A reader that takes a
+missing key for a fact lists every key that states that fact, and what it cannot read is a third
+answer (`RecordedBody::Unread`), never "absent". After a rebase, read upstream's changes to every
+format the registry reads (`git diff <old base> <new base> -- src/app.rs src/http.rs`), not only the
+files that conflicted.
+
+**The wildcard sweep kept the old rule after `replay` narrowed it.** The same rebase made a `...`
+line a wildcard only in the fields a recorded case lists in `rust-anything.cases.json` (`wild`),
+and nothing failed: the sweep went on blocking every `...` line, so a program that prints one
+would have needed a waiver for text `replay` compares as written. It erred on the blocking side
+because the sweep called `has_line_wildcard` and `replay` asked a closure of its own. The question
+"does `replay` read a wildcard in this field of this case" has one definition (`app::wild_in`),
+which both call; when upstream changes what a comparison reads, look for the readers that answer
+the same question beside it.
+
+**The registry looked for the cases where `replay` no longer always reads them.** Upstream added
+`app::cases_dir`, which is `spec/cases` for an app started with `rust-anything new`; the registry
+kept `rust/app-cases` in a constant and would have answered "no cases" for a repository `replay`
+finds cases in. `Sources::read` now stops with an error for such a repository. A reader that finds
+nothing must be sure it looked where the command it mirrors looks: after a rebase, grep upstream
+for the function that replaced a constant you use.
+
+**A file whose name is not UTF-8 was skipped in silence.** `list` made names with
+`to_string_lossy`, so the path built from such a name did not exist and the `_ => {}` branch of the
+walk dropped it, while `replay` read the real file and its `...` line. A listing that cannot name
+an entry refuses the folder; it never returns the folder without the entry.
+
+**A blocker placed first hid the refusal two upstream tests name.** `lift` returns as soon as
+anything blocks, and the registry's blockers come before the escape scan and the replay with the
+original hidden; two tests upstream added for those refusals then saw `lifted == false` for the
+registry's reason and failed on the text they look for. A lift fixture decides its obligations
+(`common::decide_obligations`) unless the registry is what it tests. After a rebase, run the
+tests upstream added, not only the ones that conflicted.
+
+**A test pinned a line ending the rebase changed.** `has_line_wildcard("a\r\n...\r\n")` was
+asserted true while upstream's `lines` now keeps the `\r`, so `replay` reads `...\r` as text. The
+test of a definition shared with `replay` asserts what `compare` does on the same bytes, next to
+what the definition says.
+
+**The registry kept a list of skipped folders after discovery turned it into a rule.** Upstream
+stopped skipping `dist`, `build`, `out`, `target` and `coverage` by name alone: TypeScript
+discovery now leaves them out only at the root or beside a `package.json`, so `src/commands/build`
+is code. The registry read the same constant through `lang::skip_dirs`, the merge was clean, and
+the constant no longer held those names: a `packages/x/dist` that discovery skips was no longer
+reported, and four tests failed on a rule nobody had touched. Discovery's walk and the registry now
+ask one function (`ts::discover::skips`, reached through `lang::skips_dir`), which takes the folder
+and where it sits. The first fix stopped at the constant that had failed tests: `target` was also
+in the registry's own `NEVER` lists, so an import into a `src/target` that discovery now reads was
+"not read", and a file of another language there was never seen; a review by reading found it, no
+test did. A list that becomes a rule cannot be mirrored as a list; after a rebase, read upstream's
+changes to what discovery walks (`src/ts/discover.rs`, the `SKIP_DIRS` of `src/lang/*.rs`) beside
+the formats the registry reads, and grep the registry for every name the changed rule mentions.
+
 ## Repository
 
 **A local path reached a committed manifest.** Demo manifests keep a placeholder `root`; check
@@ -440,6 +679,15 @@ command needs between 1.5 and 2 MB of stack, and Windows gives the main thread 1
 `cargo run` and every CLI test crashed with `thread 'main' has overflowed its stack` before parsing
 its arguments, while the release build and Linux (8 MB) were fine. `main` runs `run` on a thread
 with an 8 MB stack, and the Windows CI job runs a few CLI tests to keep it that way.
+
+**A suggested command broke when pasted.** `bridge` printed `rust-anything record <crate>` with
+the crate folder as `display()` shows it, so a folder with a space (`C:\Users\First Last\...`)
+split into two arguments. A path in a command that a message tells the user to run goes through
+`app::cli_path` (POSIX quoting in Unix shells and Git Bash, PowerShell quoting on native
+Windows); the descriptive mention of the same path stays as it is. An otherwise plain Windows
+path containing an internal backtick or typographic double quote keeps its bare spelling in hints
+that previously printed it that way. Paste those hints in cmd, or single-quote the path in
+PowerShell. A path ending in a backtick uses PowerShell's single-quoted form.
 
 **Two sessions edited one checkout.** When another agent is working in the repository, work in
 a separate worktree and bring the change over when its files do not overlap.

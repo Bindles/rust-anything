@@ -484,7 +484,10 @@ end
 
 def same?(expected, got)
   return false if got["error"].to_s.start_with?("Rust panic:")
-  return got.key?("error") && expected["error_type"] == got["error_type"] if expected.key?("error")
+  if expected.key?("error")
+    return got.key?("error") && expected["error_type"] == got["error_type"] &&
+           (ENV["RUST_ANYTHING_MESSAGES"] != "1" || expected["error"] == got["error"])
+  end
 
   !got.key?("error") && JSON.generate(expected["ok"]) == JSON.generate(got["ok"])
 end
@@ -1074,6 +1077,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let rs = lib_rs(&m, &crate::codegen::PortApi::default()).unwrap();
@@ -1109,6 +1113,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let rb = shadow(&m, &format!("{}_native", m.lib_name()));
@@ -1168,6 +1173,7 @@ end)";
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let dir = std::env::temp_dir().join(format!(
@@ -1282,6 +1288,7 @@ end)";
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let api = crate::codegen::parse_port(

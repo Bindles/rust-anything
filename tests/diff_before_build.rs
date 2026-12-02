@@ -53,7 +53,7 @@ fn unbuilt_ts_napi_crate_reports_run_build_first() {
     let expected = format!(
         "no built library in {} (run `rust-anything build {}` first)",
         dir.display(),
-        dir.display()
+        rust_anything::app::cli_path(&dir)
     );
 
     let diff_err = harness::diff(&DiffOptions {
@@ -100,7 +100,7 @@ fn unbuilt_ts_wasm_crate_reports_run_build_first() {
     let expected = format!(
         "no built library in {} (run `rust-anything build {}` first)",
         dir.join("pkg").display(),
-        dir.display()
+        rust_anything::app::cli_path(&dir)
     );
 
     let diff_err = harness::diff(&DiffOptions {
@@ -140,7 +140,7 @@ fn unbuilt_python_crate_reports_run_build_first() {
     let expected = format!(
         "no built library in {} (run `rust-anything build {}` first)",
         dir.join("python").join("test_rs").display(),
-        dir.display()
+        rust_anything::app::cli_path(&dir)
     );
 
     let diff_err = harness::diff(&DiffOptions {
@@ -189,7 +189,7 @@ fn unbuilt_go_crate_reports_run_build_first() {
     let expected = format!(
         "no built library in {} (run `rust-anything build {}` first)",
         dir.join("target/release").display(),
-        dir.display()
+        rust_anything::app::cli_path(&dir)
     );
 
     let diff_err = harness::diff(&DiffOptions {

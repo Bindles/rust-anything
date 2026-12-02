@@ -295,7 +295,7 @@ pub(crate) fn replay_unwritten(
                             "replay",
                             format!(
                                 "{e:#}\n(build it first: rust-anything build {})\n",
-                                crate_dir.display()
+                                crate::app::cli_path(&crate_dir)
                             ),
                         )
                         .at(crate::mismatch::At::new("no response")),

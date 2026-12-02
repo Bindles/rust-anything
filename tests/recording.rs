@@ -1565,3 +1565,50 @@ fn failed_from_tests_spawn_leaves_no_raw_capture_file() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn record_from_tests_reports_capture_byte_cap_from_env() {
+    let Some(py) = common::python() else {
+        return;
+    };
+    let root = project(
+        "cap-env",
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"echo\"\nversion = \"0.1.0\"\n",
+            ),
+            ("echo.py", "def echo(s: str) -> str:\n    return s\n"),
+            (
+                "test_cap.py",
+                "from echo import echo\n\
+                 for i in range(500):\n    echo(f'item-{i:04d}-xxxxxxxxxxxxxxxxxxxx')\n",
+            ),
+        ],
+    );
+    let crate_dir = root.join("port");
+    let bridged = common::cli()
+        .arg("bridge")
+        .arg(&root)
+        .arg("echo.py")
+        .arg("--out")
+        .arg(&crate_dir)
+        .output()
+        .unwrap();
+    assert!(bridged.status.success(), "{bridged:?}");
+
+    let recorded = common::cli()
+        .arg("record")
+        .arg(&crate_dir)
+        .args(["--count", "0", "--from-tests", "--", py, "test_cap.py"])
+        .env(rust_anything::from_tests::MAX_BYTES_ENV, "4096")
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(recorded.status.success(), "{recorded:?}");
+    let stdout = String::from_utf8_lossy(&recorded.stdout);
+    assert!(
+        stdout.contains("capture stopped at 4 KiB: later calls were not sampled"),
+        "{stdout}"
+    );
+}

@@ -356,12 +356,21 @@ struct Acc {
 type Key = (String, String, u32);
 
 pub fn profile(root: &Path, command: &[String], lang: Option<Lang>) -> Result<Report> {
+    profile_for("profile", root, command, lang)
+}
+
+pub fn profile_for(
+    caller: &str,
+    root: &Path,
+    command: &[String],
+    lang: Option<Lang>,
+) -> Result<Report> {
     if command.is_empty() {
         bail!(
-            "give the workload to run after `--`, e.g. `rust-anything profile . -- node bench.mjs`"
+            "give the workload to run after `--`, e.g. `rust-anything {caller} . -- node bench.mjs`"
         );
     }
-    let root = crate::walk::resolve_workload_root(root, "profile")?;
+    let root = crate::walk::resolve_workload_root(root, caller)?;
     let lang = lang.unwrap_or_else(|| Lang::detect(&root));
     let work = work_dir()?;
     let no_waits = |(functions, total_ms)| (functions, 0.0, total_ms);
@@ -371,31 +380,31 @@ pub fn profile(root: &Path, command: &[String], lang: Option<Lang>) -> Result<Re
         Lang::Go => no_waits(go(&root, command, work.path())?),
         Lang::Java => no_waits(java(&root, command, work.path())?),
         Lang::Kotlin => bail!(
-            "`profile` does not run Kotlin workloads yet; use JFR (`jfr print --stack-depth 256`) \
+            "`{caller}` does not run Kotlin workloads yet; use JFR (`jfr print --stack-depth 256`) \
              and port the hot loops it shows"
         ),
         Lang::Ruby => no_waits(ruby(&root, command, work.path())?),
         Lang::C => bail!(
-            "`profile` runs TS/JS, Python, Go, Java and Ruby workloads; for C, use `perf record -g` \
+            "`{caller}` runs TS/JS, Python, Go, Java and Ruby workloads; for C, use `perf record -g` \
              and port the hot loops it shows"
         ),
         Lang::Php => bail!(
-            "`profile` does not run PHP workloads yet; use SPX or Xdebug's profiler and port the \
+            "`{caller}` does not run PHP workloads yet; use SPX or Xdebug's profiler and port the \
              hot loops it shows"
         ),
         Lang::Csharp => bail!(
-            "`profile` does not run C# workloads yet; use `dotnet-trace` or your IDE's profiler and \
+            "`{caller}` does not run C# workloads yet; use `dotnet-trace` or your IDE's profiler and \
              port the hot loops it shows"
         ),
         Lang::Powershell => bail!(
-            "`profile` does not run PowerShell workloads yet. Time one `pwsh` start first \
+            "`{caller}` does not run PowerShell workloads yet. Time one `pwsh` start first \
              (`Measure-Command {{ pwsh -NoProfile -c 1 }}`): when a tool starts a shell per \
              command, start-up is the slow part and no port fixes it; keep one shell open. For a \
              script whose own logic is slow, time its functions with `Measure-Command` and port \
              those"
         ),
         Lang::Swift => bail!(
-            "`profile` does not run Swift workloads yet; use Instruments' Time Profiler (or \
+            "`{caller}` does not run Swift workloads yet; use Instruments' Time Profiler (or \
              `perf record -g` on Linux) and port the hot functions it shows"
         ),
     };
@@ -1912,18 +1921,21 @@ fn report(
             let handed_off = a.hands_off && a.self_ms < 0.5 * a.total_ms;
             let mut batch_spec = None;
             let port_it = |u: &str| {
+                let bridge = format!(
+                    "rust-anything bridge {} {}",
+                    crate::app::cli_path(root),
+                    crate::app::cli_arg(u)
+                );
                 // A run of 31 ms, or a function under 5% of the run, is noise: the shares of a
                 // run this short move by tens of points between runs.
                 if total_ms < MIN_RUN_MS || total_pct < MIN_SHARE_PCT {
                     return format!(
                         "Too little to call hot: {total_pct:.0}% of a {total_ms:.0} ms run. Profile a longer workload (loop it, or give it a bigger input) \
-                         before porting `{name}`; if it still stands out, `rust-anything bridge {} {u}`.",
-                        root.display()
+                         before porting `{name}`; if it still stands out, `{bridge}`."
                     );
                 }
                 format!(
-                    "Hot and exported by `{u}`: port it (`rust-anything bridge {} {u}`), then check `rust-anything bench`.",
-                    root.display()
+                    "Hot and exported by `{u}`: port it (`{bridge}`), then check `rust-anything bench`."
                 )
             };
             let advice = match (&unit, &export) {
@@ -1959,12 +1971,13 @@ fn report(
                         Some(param) => format!(
                             "Called in a loop by `{}` ({}:{}{calls}): a call per item would cost more than the work. \
                              Batch it, keeping the items in Rust and using all cores: \
-                             `rust-anything bridge {} {u} --batch {name}:{param}`, then prepare the items once in a \
+                             `rust-anything bridge {} {} --batch {name}:{param}`, then prepare the items once in a \
                              `{}Index` in port.rs.{}",
                             c.name,
                             c.file,
                             c.line,
-                            root.display(),
+                            crate::app::cli_path(root),
+                            crate::app::cli_arg(u),
                             crate::codegen_batch::pascal(&name),
                             if portable_caller {
                                 format!(" Better still, port `{}` with it.", c.name)

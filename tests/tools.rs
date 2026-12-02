@@ -15,6 +15,10 @@ fn cli_only(tool: &str, option: &str) -> bool {
     matches!(option, "json" | "json_events")
         || (tool == "analyze" && option == "out")
         || (tool == "map" && matches!(option, "write" | "check"))
+        // The MCP server only reads: writing the registry is the person's decision.
+        || (tool == "obligations" && matches!(option, "write" | "check"))
+        || (tool == "obligations_check"
+            && matches!(option, "write" | "check" | "lang" | "evidence"))
 }
 
 fn tools() -> Vec<Value> {
@@ -46,6 +50,12 @@ fn tools() -> Vec<Value> {
 fn subcommand(tool: &str) -> Vec<String> {
     if let Some(rest) = tool.strip_prefix("spec_") {
         return vec!["spec".into(), rest.replace('_', "-")];
+    }
+    // `obligations_check` is `obligations --check`; `obligations_fallbacks` is a subcommand of it.
+    match tool {
+        "obligations_check" => return vec!["obligations".into()],
+        "obligations_fallbacks" => return vec!["obligations".into(), "fallbacks".into()],
+        _ => {}
     }
     match tool.strip_prefix("app_") {
         Some(rest) => vec!["app".into(), rest.replace('_', "-")],
@@ -187,6 +197,37 @@ fn doc(tools: &[Value]) -> String {
         }
     }
     out
+}
+
+#[test]
+fn bridge_help_names_the_bindings_and_accepts_a_source_file() {
+    let bridge = tools()
+        .into_iter()
+        .find(|tool| tool["name"] == "bridge")
+        .unwrap();
+    let description = bridge["description"].as_str().unwrap();
+    for binding in [
+        "napi-rs",
+        "wasm-bindgen",
+        "PyO3",
+        "C ABI",
+        "cgo",
+        "magnus",
+        "JNI",
+        "JSON dispatcher",
+    ] {
+        assert!(description.contains(binding), "{description}");
+    }
+    assert!(description.contains("UTF-16"), "{description}");
+    let unit = bridge["inputSchema"]["properties"]["unit"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(unit.contains("source file"), "{unit}");
+
+    let out = common::cli().args(["bridge", "--help"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let help = String::from_utf8(out.stdout).unwrap();
+    assert!(help.contains("a source file inside a unit"), "{help}");
 }
 
 #[test]

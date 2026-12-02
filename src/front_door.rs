@@ -196,23 +196,62 @@ pub(crate) fn ident(name: &str) -> String {
     out
 }
 
-/// The commands (first arguments of cases the original ran successfully) and the flags seen with
-/// each; the key `""` holds the flags of an app without commands. A successful case whose first
+type CommandFlags = BTreeMap<String, BTreeMap<String, Flag>>;
+
+/// The commands (first arguments of cases the original ran successfully, or an explicit list) and
+/// the flags seen with each; the key `""` holds root flags (for an app without commands, or cases
+/// whose first argument is not a command). When inference is active, a successful case whose first
 /// argument is neither a word nor a flag (`foo.bar[0]`, `./x.json`) shows that the first argument
-/// is the app's own free text, so the words there are values too and the app has no commands.
+/// may be free text, so word candidates are dropped and explained in a note unless overridden.
 fn infer_cli(
     cases: &[(Vec<String>, bool)],
-) -> (Vec<String>, BTreeMap<String, BTreeMap<String, Flag>>) {
-    let free_first = cases.iter().any(|(args, ok)| {
-        *ok && args
-            .first()
-            .is_some_and(|a| !app::is_word(a) && !a.starts_with('-'))
-    });
-    let commands: BTreeSet<String> = cases
-        .iter()
-        .filter(|(args, ok)| !free_first && *ok && args.first().is_some_and(|a| app::is_word(a)))
-        .map(|(args, _)| args[0].clone())
-        .collect();
+    explicit: &[String],
+) -> (Vec<String>, CommandFlags, Option<String>) {
+    let mut note = None;
+    let commands: BTreeSet<String> = if !explicit.is_empty() {
+        explicit.iter().cloned().collect()
+    } else {
+        let free_first = cases.iter().find_map(|(args, ok)| {
+            (*ok)
+                .then(|| args.first())
+                .flatten()
+                .filter(|a| !app::is_word(a) && !a.starts_with('-'))
+                .cloned()
+        });
+        let word_candidates: BTreeSet<String> = cases
+            .iter()
+            .filter(|(args, ok)| *ok && args.first().is_some_and(|a| app::is_word(a)))
+            .map(|(args, _)| args[0].clone())
+            .collect();
+        if let Some(trigger) = free_first {
+            if !word_candidates.is_empty() {
+                let listed: String = word_candidates
+                    .iter()
+                    .map(|w| format!("`{w}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let flags: String = word_candidates
+                    .iter()
+                    .map(|w| format!("--command {w}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                note = Some(if word_candidates.len() == 1 {
+                    format!(
+                        "`{trigger}` is a free first argument, so {listed} is not treated as a \
+                         command; pass `{flags}` if it is."
+                    )
+                } else {
+                    format!(
+                        "`{trigger}` is a free first argument, so {listed} are not treated as \
+                         commands; pass `{flags}` if they are."
+                    )
+                });
+            }
+            BTreeSet::new()
+        } else {
+            word_candidates
+        }
+    };
     let mut flags: BTreeMap<String, BTreeMap<String, Flag>> = BTreeMap::new();
     for (args, ok) in cases {
         if !ok {
@@ -220,8 +259,7 @@ fn infer_cli(
         }
         let (key, rest) = match args.split_first() {
             Some((first, rest)) if commands.contains(first) => (first.clone(), rest),
-            _ if commands.is_empty() => (String::new(), args.as_slice()),
-            _ => continue,
+            _ => (String::new(), args.as_slice()),
         };
         let entry = flags.entry(key).or_default();
         for arg in rest {
@@ -253,7 +291,7 @@ fn infer_cli(
             }
         }
     }
-    (commands.into_iter().collect(), flags)
+    (commands.into_iter().collect(), flags, note)
 }
 
 fn arg_lines(flags: Option<&BTreeMap<String, Flag>>, indent: &str) -> String {
@@ -311,7 +349,8 @@ fn cli_rs(
     if commands.is_empty() {
         out += &arg_lines(flags.get(""), "        ");
     } else {
-        out += "        .disable_help_subcommand(true)\n        .args_conflicts_with_subcommands(true)\n        .arg(rest())\n";
+        out += "        .disable_help_subcommand(true)\n        .args_conflicts_with_subcommands(true)\n";
+        out += &arg_lines(flags.get(""), "        ");
         for command in commands {
             out += &format!(
                 "        .subcommand(\n            Command::new({command:?})\n                .disable_help_flag(true)\n"
@@ -346,6 +385,9 @@ fn main() -> ExitCode {
     original::run(&argv[1..])
 }
 ";
+
+/// The writer of the fallback journal, shared with the HTTP front door and with the tests.
+pub(crate) const JOURNAL_RS: &str = include_str!("front_door_journal.rs.in");
 
 fn original_rs(run: &[String]) -> String {
     let words: Vec<String> = run.iter().map(|w| format!("{w:?}")).collect();
@@ -436,11 +478,19 @@ fn run_with(args: &[OsString], input: Option<&[u8]>) -> ExitCode {{
             .collect();
         let _ = writeln!(file, \"{{}}\", line.join(\" \"));
     }}
+    let code = run_original(args, input);
+    journal::record_cli(args, input, code);
+    ExitCode::from(code)
+}}
+
+fn run_original(args: &[OsString], input: Option<&[u8]>) -> u8 {{
     let Some((program, rest)) = RUN.split_first() else {{
-        return ExitCode::from(127);
+        return 127;
     }};
     let mut command = Command::new(resolve(program));
     command.args(rest.iter().map(|w| resolve(w))).args(args);
+    // The original never sees the variable the front door consumed: it could journal into the same file.
+    command.env_remove(journal::ENV);
     #[cfg(windows)]
     if Path::new(program)
         .file_stem()
@@ -465,10 +515,10 @@ fn run_with(args: &[OsString], input: Option<&[u8]>) -> ExitCode {{
             }}),
     }};
     match status {{
-        Ok(status) => ExitCode::from(exit_code(status)),
+        Ok(status) => exit_code(status),
         Err(e) => {{
             eprintln!(\"front door: cannot run the original `{{}}`: {{e}}\", RUN.join(\" \"));
-            ExitCode::from(127)
+            127
         }}
     }}
 }}
@@ -486,9 +536,14 @@ fn exit_code(status: ExitStatus) -> u8 {{
     }}
     1
 }}
+
+#[allow(dead_code)]
+mod journal {{
+{}}}
 ",
         words.join(", "),
-        app::FALLBACK_ENV
+        app::FALLBACK_ENV,
+        JOURNAL_RS
     )
 }
 
@@ -772,6 +827,8 @@ pub struct FrontDoorOptions<'a> {
     pub library: bool,
     /// Build the front door and replay the recorded cases against it.
     pub check: bool,
+    /// Explicit CLI subcommands; skips command inference from recorded cases when non-empty.
+    pub commands: &'a [String],
 }
 
 #[derive(Debug, Serialize)]
@@ -785,6 +842,8 @@ pub struct FrontDoorOutcome {
     pub api: Vec<crate::library::ApiUnit>,
     pub flags: BTreeMap<String, BTreeMap<String, Flag>>,
     pub files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     pub replay: Option<ReplayOutcome>,
 }
 
@@ -799,10 +858,20 @@ pub fn front_door(opts: &FrontDoorOptions) -> Result<FrontDoorOutcome> {
         "{} already exists; the front door is yours once scaffolded (remove it to scaffold again)",
         dir.display()
     );
+    for command in opts.commands {
+        ensure!(
+            app::is_word(command),
+            "`--command` `{command}` must be a word (letters, digits, `-`, `_`)"
+        );
+    }
     let config = app::Config::load(&repo)?;
     let config = match config {
         Some(c) if !opts.library => c,
         _ => {
+            ensure!(
+                opts.commands.is_empty(),
+                "`--command` only applies to CLI front doors, not libraries"
+            );
             let report = crate::analyze::analyze(&repo)?;
             let shape = crate::whole_app::whole_app(&repo, &report).shape;
             ensure!(
@@ -815,6 +884,10 @@ pub fn front_door(opts: &FrontDoorOptions) -> Result<FrontDoorOutcome> {
     };
     let binary = package_name(&config.name);
     if let Some(http) = &config.http {
+        ensure!(
+            opts.commands.is_empty(),
+            "`--command` only applies to CLI front doors, not HTTP servers"
+        );
         ensure!(
             http.port.is_none(),
             "the front door starts the original on a port of its own: make the original take its port from PORT or `{{port}}` in its command, then record again without --port"
@@ -854,9 +927,10 @@ pub fn front_door(opts: &FrontDoorOptions) -> Result<FrontDoorOutcome> {
             Vec::new(),
             BTreeMap::new(),
             routes,
+            Vec::new(),
         );
     }
-    let (commands, flags) = infer_cli(&app::recorded_args(&repo)?);
+    let (commands, flags, note) = infer_cli(&app::recorded_args(&repo)?, opts.commands);
     let description = toml_edit::Value::from(format!(
         "Front door for `{}`, generated by rust-anything: Rust owns the entry point, the original answers what is not ported yet",
         config.name
@@ -889,6 +963,7 @@ pub fn front_door(opts: &FrontDoorOptions) -> Result<FrontDoorOutcome> {
     };
     let mut files = files;
     files.push(("src/units/mod.rs", units_rs(&state)));
+    let notes = note.into_iter().collect();
     finish_front_door(
         &repo,
         opts,
@@ -898,6 +973,7 @@ pub fn front_door(opts: &FrontDoorOptions) -> Result<FrontDoorOutcome> {
         commands,
         flags,
         Vec::new(),
+        notes,
     )
 }
 
@@ -911,6 +987,7 @@ fn finish_front_door(
     commands: Vec<String>,
     flags: BTreeMap<String, BTreeMap<String, Flag>>,
     routes: Vec<String>,
+    notes: Vec<String>,
 ) -> Result<FrontDoorOutcome> {
     let repo = repo.to_path_buf();
     let dir = repo.join(APP_DIR);
@@ -943,6 +1020,7 @@ fn finish_front_door(
         api: state_api,
         flags,
         files: written,
+        notes,
         replay,
     })
 }
@@ -972,7 +1050,12 @@ fn library_front_door(
     };
     ensure!(
         !state.api.is_empty(),
-        "no exported function or class found to make a public API from"
+        "read {} as a library and found no exported function or class. \
+         For a CLI, first run `rust-anything app record {} -- <command>`. \
+         For a server, add `--http <requests.jsonl>` before `--`. \
+         For a library, check that this folder is its root.",
+        repo.display(),
+        app::cli_path(repo)
     );
     let files: Vec<(&str, String)> = vec![
         ("Cargo.toml", crate::library::cargo_toml(&package, &name)),
@@ -987,6 +1070,7 @@ fn library_front_door(
         package,
         Vec::new(),
         BTreeMap::new(),
+        Vec::new(),
         Vec::new(),
     )
 }
@@ -1217,7 +1301,7 @@ fn wire_unit(opts: &WireOptions) -> Result<WireOutcome> {
             bail!(
                 "{crate_name} does not pass gate ({}): run `rust-anything gate {}` and fix it before wiring",
                 failed.join(", "),
-                crate_dir.display()
+                crate::app::cli_path(&crate_dir)
             );
         }
         Some(true)
@@ -1447,20 +1531,25 @@ mod tests {
 
     #[test]
     fn commands_and_flags_come_from_successful_cases() {
-        let (commands, flags) = infer_cli(&[
-            case(&["div", "7", "2"], true),
-            case(&["show", "--json", "-v", "x"], true),
-            case(&["show", "--width=3"], true),
-            case(&["nope"], false),
-            case(&["--help"], true),
-        ]);
+        let (commands, flags, note) = infer_cli(
+            &[
+                case(&["div", "7", "2"], true),
+                case(&["show", "--json", "-v", "x"], true),
+                case(&["show", "--width=3"], true),
+                case(&["nope"], false),
+                case(&["--help"], true),
+            ],
+            &[],
+        );
+        assert!(note.is_none(), "{note:?}");
         assert_eq!(commands, ["div", "show"]);
         let show = &flags["show"];
         assert!(!show["json"].takes_value);
         assert!(show["width"].takes_value);
         assert_eq!(show["short-v"].short, Some('v'));
         assert!(!flags.contains_key("div") || flags["div"].is_empty());
-        let (none, root) = infer_cli(&[case(&["-n", "5", "file.txt"], true)]);
+        let (none, root, note) = infer_cli(&[case(&["-n", "5", "file.txt"], true)], &[]);
+        assert!(note.is_none(), "{note:?}");
         assert!(none.is_empty());
         assert!(root[""].contains_key("short-n"));
     }
@@ -1468,16 +1557,78 @@ mod tests {
     #[test]
     fn a_free_text_first_argument_is_not_a_command() {
         // `jp.py <expression>`: some expressions look like words, others do not.
-        let (commands, flags) = infer_cli(&[
-            case(&["foo"], true),
-            case(&["bar"], true),
-            case(&["foo.bar[0]"], true),
-            case(&["--ast", "foo"], true),
-            case(&["-f", "data.json", "a"], true),
-        ]);
+        let (commands, flags, note) = infer_cli(
+            &[
+                case(&["foo"], true),
+                case(&["bar"], true),
+                case(&["foo.bar[0]"], true),
+                case(&["--ast", "foo"], true),
+                case(&["-f", "data.json", "a"], true),
+            ],
+            &[],
+        );
         assert!(commands.is_empty(), "{commands:?}");
         assert!(flags[""].contains_key("ast"));
         assert!(flags[""].contains_key("short-f"));
+        let note = note.expect("expected note when free_first drops word candidates");
+        assert!(
+            note.contains("`foo.bar[0]` is a free first argument"),
+            "{note}"
+        );
+        assert!(note.contains("`bar`, `foo`"), "{note}");
+        assert!(note.contains("--command bar --command foo"), "{note}");
+    }
+
+    #[test]
+    fn explicit_commands_keep_subcommands_and_root_flags() {
+        let explicit = vec!["check".to_string(), "fmt".to_string()];
+        let (commands, flags, note) = infer_cli(
+            &[
+                case(&["data.csv", "--raw"], true),
+                case(&["check", "--strict", "x"], true),
+                case(&["fmt"], true),
+            ],
+            &explicit,
+        );
+        assert!(note.is_none(), "{note:?}");
+        assert_eq!(commands, ["check", "fmt"]);
+        assert!(flags[""].contains_key("raw"));
+        assert!(flags["check"].contains_key("strict"));
+        let cli = cli_rs("tool", &commands, &flags);
+        assert!(cli.contains(".long(\"raw\")"), "{cli}");
+        assert!(cli.contains("Command::new(\"check\")"), "{cli}");
+        assert!(cli.contains("Command::new(\"fmt\")"), "{cli}");
+    }
+
+    #[test]
+    fn free_first_argument_note_names_dropped_words() {
+        let (commands, _, note) = infer_cli(
+            &[
+                case(&["data.csv"], true),
+                case(&["check", "x"], true),
+                case(&["fmt"], true),
+            ],
+            &[],
+        );
+        assert!(commands.is_empty(), "{commands:?}");
+        assert_eq!(
+            note.as_deref(),
+            Some(
+                "`data.csv` is a free first argument, so `check`, `fmt` are not treated as \
+                 commands; pass `--command check --command fmt` if they are."
+            )
+        );
+        let (_, _, singular) = infer_cli(
+            &[case(&["data.csv"], true), case(&["check", "x"], true)],
+            &[],
+        );
+        assert_eq!(
+            singular.as_deref(),
+            Some(
+                "`data.csv` is a free first argument, so `check` is not treated as a command; \
+                 pass `--command check` if it is."
+            )
+        );
     }
 
     fn wire_repo(tag: &str, commands: &[&str], crates: &[&str]) -> PathBuf {
@@ -1681,5 +1832,68 @@ mod tests {
             ),
             "{code}"
         );
+    }
+
+    #[test]
+    fn front_door_saves_explicit_commands_and_emits_free_first_note() {
+        let setup = |tag: &str| {
+            let repo = crate::app::temp_dir(tag).unwrap();
+            let cases = app::cases_dir(&repo);
+            std::fs::create_dir_all(&cases).unwrap();
+            let config = app::Config::new("tool");
+            std::fs::write(
+                cases.join(app::CONFIG_FILE),
+                serde_json::to_string_pretty(&config).unwrap(),
+            )
+            .unwrap();
+            for (i, args) in [&["data.csv"][..], &["check", "x"][..], &["fmt"][..]]
+                .into_iter()
+                .enumerate()
+            {
+                let mut doc = toml_edit::DocumentMut::new();
+                doc["bin"]["name"] = toml_edit::value("tool");
+                let mut arr = toml_edit::Array::new();
+                for a in args {
+                    arr.push(*a);
+                }
+                doc["args"] = toml_edit::value(arr);
+                doc["status"] = toml_edit::value("success");
+                std::fs::write(cases.join(format!("case-{i}.toml")), doc.to_string()).unwrap();
+            }
+            repo
+        };
+
+        let inferred_repo = setup("fd-free-note");
+        let inferred = front_door(&FrontDoorOptions {
+            repo: &inferred_repo,
+            library: false,
+            check: false,
+            commands: &[],
+        })
+        .unwrap();
+        assert!(inferred.commands.is_empty());
+        assert_eq!(
+            inferred.notes,
+            vec![
+                "`data.csv` is a free first argument, so `check`, `fmt` are not treated as \
+                 commands; pass `--command check --command fmt` if they are."
+                    .to_string()
+            ]
+        );
+        std::fs::remove_dir_all(&inferred_repo).unwrap();
+
+        let explicit_repo = setup("fd-explicit-cmds");
+        let explicit = front_door(&FrontDoorOptions {
+            repo: &explicit_repo,
+            library: false,
+            check: false,
+            commands: &["check".to_string(), "fmt".to_string()],
+        })
+        .unwrap();
+        assert!(explicit.notes.is_empty(), "{:?}", explicit.notes);
+        assert_eq!(explicit.commands, ["check", "fmt"]);
+        let saved = State::load(&explicit_repo).unwrap();
+        assert_eq!(saved.commands, ["check", "fmt"]);
+        std::fs::remove_dir_all(&explicit_repo).unwrap();
     }
 }

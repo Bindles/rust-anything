@@ -422,6 +422,7 @@ impl Original {{
                 .args(std::env::args_os().skip(1))
                 {cwd}.env(\"PORT\", port.to_string())
                 .env_remove(FALLBACK_LOG)
+                .env_remove(journal::ENV)
                 .stdin(Stdio::null());
             #[cfg(unix)]
             std::os::unix::process::CommandExt::process_group(&mut command, 0);
@@ -517,6 +518,23 @@ impl Original {{
     }}
 }}
 
+/// Writes the journal line off the async workers (the file system may be slow) and waits for it
+/// before the answer goes out, so a client that has its answer finds the line written.
+async fn journal_http(
+    method: &str,
+    target: &str,
+    sent: &Option<axum::body::Bytes>,
+    status: Option<u16>,
+) {{
+    if let Some(sent) = sent {{
+        let (method, target, sent) = (method.to_string(), target.to_string(), sent.clone());
+        let _ = tokio::task::spawn_blocking(move || {{
+            journal::record_http(&method, &target, &sent, status);
+        }})
+        .await;
+    }}
+}}
+
 /// Sends the request to the original and passes its answer through. Each call is one fallback.
 pub async fn proxy(State(original): State<Original>, req: Request) -> Response {{
     let (parts, body) = req.into_parts();
@@ -531,6 +549,8 @@ pub async fn proxy(State(original): State<Original>, req: Request) -> Response {
     let Ok(body) = axum::body::to_bytes(body, 64 * 1024 * 1024).await else {{
         return (StatusCode::PAYLOAD_TOO_LARGE, \"front door: request body too large or unreadable\").into_response();
     }};
+    let method = parts.method.to_string();
+    let sent = journal::enabled().then(|| body.clone());
     let mut request = original
         .client
         .request(parts.method, format!(\"{{}}{{target}}\", original.base))
@@ -565,26 +585,38 @@ pub async fn proxy(State(original): State<Original>, req: Request) -> Response {
     }}
     match request.send().await {{
         Ok(answer) => {{
-            let mut response = Response::builder().status(answer.status());
+            let status = answer.status();
+            let mut response = Response::builder().status(status);
             for (name, value) in answer.headers() {{
                 if name != header::TRANSFER_ENCODING && name != header::CONNECTION {{
                     response = response.header(name, value);
                 }}
             }}
+            // The body is streamed through, so the journal notes the status the original
+            // announced: a body that breaks off later reaches the client under that status too.
+            journal_http(&method, &target, &sent, Some(status.as_u16())).await;
             response
                 .body(Body::new(reqwest::Body::from(answer)))
                 .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
         }}
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            format!(\"front door: the original did not answer: {{e}}\"),
-        )
-            .into_response(),
+        Err(e) => {{
+            journal_http(&method, &target, &sent, None).await;
+            (
+                StatusCode::BAD_GATEWAY,
+                format!(\"front door: the original did not answer: {{e}}\"),
+            )
+                .into_response()
+        }}
     }}
 }}
+
+#[allow(dead_code)]
+mod journal {{
+{journal}}}
 {SHUTDOWN}",
         words = words.join(", "),
-        log = app::FALLBACK_ENV
+        log = app::FALLBACK_ENV,
+        journal = crate::front_door::JOURNAL_RS
     )
 }
 

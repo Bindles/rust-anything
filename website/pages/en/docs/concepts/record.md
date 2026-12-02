@@ -50,3 +50,13 @@ C inputs outside a function's contract can crash the original. The C driver runs
 ## Numeric code
 
 For code where floats rarely match bit for bit, record with `--float-tolerance`. See [Float tolerance](/docs/concepts/float-tolerance).
+
+## Error messages
+
+A recorded error is matched on its class: a port that throws the same class with other text passes. Where the message is part of the contract (callers show it or test it), record with `--messages`:
+
+```sh
+rust-anything record <crate> --messages
+```
+
+It is saved with the crate, and `diff` and `gate` then compare the message too: the text after `TypeName: ` in the port's `Err("TypeName: message")`, which is the message the caller sees. `--no-messages` goes back to the class alone. Without the flag, a recording that holds errors makes `diff` and `gate` say `error messages not compared: N recorded errors checked by class only`. Go, C and Swift compare an error's text always.

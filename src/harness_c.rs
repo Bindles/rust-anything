@@ -244,7 +244,7 @@ pub fn built_library(crate_dir: &Path, manifest: &Manifest) -> Result<PathBuf> {
         format!(
             "no built library in {} (run `rust-anything build {}` first)",
             release.display(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         )
     })
 }

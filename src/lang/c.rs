@@ -18,7 +18,7 @@ fn language() -> tree_sitter::Language {
     tree_sitter_c::LANGUAGE.into()
 }
 
-const SKIP_DIRS: &[&str] = &[
+pub(crate) const SKIP_DIRS: &[&str] = &[
     "build",
     "dist",
     "target",

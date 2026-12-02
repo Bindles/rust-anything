@@ -401,7 +401,17 @@ fn python_package_is_a_maturin_project_named_like_the_original() {
     );
     let dir = bridged(&root, "src/shout/words.py", Kind::Pyo3);
     pretend_ported(&dir);
-    let outcome = package::package(&options(&dir)).unwrap();
+    let out_dir = root.join("wheel output");
+    let outcome = package::package(&Options {
+        out: Some(out_dir.clone()),
+        ..options(&dir)
+    })
+    .unwrap();
+    let install = format!(
+        "pip install {} builds",
+        rust_anything::app::cli_path(&out_dir)
+    );
+    assert!(outcome.notes.iter().any(|note| note.starts_with(&install)));
     assert_eq!(outcome.module.as_deref(), Some("shout.words"));
     assert_eq!(outcome.version, "1.5.0");
     let out = &outcome.out;

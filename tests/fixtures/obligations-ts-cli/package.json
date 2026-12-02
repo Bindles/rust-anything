@@ -1,0 +1,5 @@
+{
+  "name": "obligations-ts-cli",
+  "version": "1.0.0",
+  "bin": { "tool": "src/cli.ts" }
+}

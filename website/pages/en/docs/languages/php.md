@@ -25,4 +25,4 @@ rust-anything app front-door .
 
 Top-level functions with scalar, string, list and assoc-array parameters bridge through PHP's FFI; static methods, classes, objects, references, variadics, callables and generators stay in PHP with the reason.
 
-CI does not install PHP, so the PHP tests run only on a machine that has it.
+CI installs PHP only on macOS, so the PHP tests run in CI there and skip on Linux and Windows.

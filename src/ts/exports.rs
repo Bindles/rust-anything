@@ -458,30 +458,37 @@ fn functions(path: &str, source: &str, declarations: bool) -> Vec<ExportedFn> {
     out
 }
 
+fn is_module_exports(e: &Expression) -> bool {
+    matches!(e, Expression::StaticMemberExpression(m)
+        if m.property.name == "exports"
+            && matches!(&m.object, Expression::Identifier(o) if o.name == "module"))
+}
+
+/// What a CommonJS assignment targets: `Some(None)` for `module.exports = ...`,
+/// `Some(Some(name))` for `exports.name = ...`, `None` when it is not one.
+fn commonjs_target(left: &oxc_ast::ast::AssignmentTarget) -> Option<Option<String>> {
+    let oxc_ast::ast::AssignmentTarget::StaticMemberExpression(m) = left else {
+        return None;
+    };
+    if m.property.name == "exports"
+        && matches!(&m.object, Expression::Identifier(o) if o.name == "module")
+    {
+        Some(None)
+    } else if is_module_exports(&m.object)
+        || matches!(&m.object, Expression::Identifier(o) if o.name == "exports")
+    {
+        Some(Some(m.property.name.to_string()))
+    } else {
+        None
+    }
+}
+
 fn commonjs_exports(expression: &Expression) -> Vec<(String, String)> {
     let Expression::AssignmentExpression(assign) = expression else {
         return Vec::new();
     };
-    let is_module_exports = |e: &Expression| {
-        matches!(e, Expression::StaticMemberExpression(m)
-            if m.property.name == "exports"
-                && matches!(&m.object, Expression::Identifier(o) if o.name == "module"))
-    };
-    let target = match &assign.left {
-        oxc_ast::ast::AssignmentTarget::StaticMemberExpression(m) => {
-            if m.property.name == "exports"
-                && matches!(&m.object, Expression::Identifier(o) if o.name == "module")
-            {
-                None
-            } else if is_module_exports(&m.object)
-                || matches!(&m.object, Expression::Identifier(o) if o.name == "exports")
-            {
-                Some(m.property.name.to_string())
-            } else {
-                return Vec::new();
-            }
-        }
-        _ => return Vec::new(),
+    let Some(target) = commonjs_target(&assign.left) else {
+        return Vec::new();
     };
     match (target, &assign.right) {
         (Some(exported), Expression::Identifier(local)) => {

@@ -10,7 +10,7 @@ description: Portez un fichier C en Rust derrière des fonctions extern "C" port
 | Unité | un fichier `.c` |
 | Bridge | fonctions `extern "C"` avec les noms d'origine et un en-tête |
 | Enregistré et rejoué par | l'original compilé en bibliothèque partagée, appelé via ctypes, un fork par cas |
-| Prérequis | un compilateur C et Python 3.9+ (ctypes) |
+| Prérequis | un compilateur C et Python 3.9+ (ctypes) sous Linux ou macOS (WSL sous Windows). Chaque cas s’exécute dans un processus enfant créé par fork. Windows ne fournit pas fork. |
 | État | Vérifié sur la glibc derrière une façade : 1,859/1,859 après retrait d'un cas de comportement indéfini, le gate passe |
 
 C n'a pas de classes de lot.

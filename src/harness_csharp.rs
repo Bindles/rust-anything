@@ -176,7 +176,7 @@ fn driver_command(
             format!(
                 "no built library in {} (run `rust-anything build {}` first)",
                 crate_dir.join("cs").display(),
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             )
         })?;
         cmd.arg(m.lib_name()).arg(lib.canonicalize()?);
@@ -249,13 +249,14 @@ pub fn diff(crate_dir: &Path, m: &Manifest) -> Result<DiffOutcome> {
         bail!(
             "no built library in {} (run `rust-anything build {}` first)",
             crate_dir.join("cs").display(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     let _lock = crate::harness_c::driver_lock(crate_dir)?;
     let driver = prepare(crate_dir, m, true)?;
     let out = crate::harness::fresh_result(crate_dir, "diff")?;
     let mut cmd = driver_command(crate_dir, m, &driver, "diff", &cases, &out, 0)?;
+    crate::harness::pass_error_text(&mut cmd, m);
     run(&mut cmd, "C# driver (diff)")?;
     crate::harness::read_result(crate_dir, &out, "C# driver (diff)")
 }
@@ -321,6 +322,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         }
     }

@@ -37,6 +37,10 @@ Copy `fn`, `args` and `actual` from `diff --json`. That case then passes only wi
 
 `diff` tracks progress across builds. When it says the port is stalled (its `trend.stalled`: three changes to `port.rs` in a row gained no matching case), stop editing. The remaining mismatches may need a rule only the user knows, or those functions may stay in the original for now.
 
+## Errors
+
+Both sides throwing counts as a match when the error classes agree; a Rust panic never matches a recorded error. The message is compared too only for a crate recorded with `--messages`, and otherwise `diff` says how many recorded errors were checked by class only. See [Record](/docs/concepts/record#error-messages).
+
 ## Float tolerance
 
 If the crate was recorded with `--float-tolerance`, `diff` uses it; `--float-tolerance` on `diff` overrides it for one run. See [Float tolerance](/docs/concepts/float-tolerance).

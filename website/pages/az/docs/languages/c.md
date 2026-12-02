@@ -10,7 +10,7 @@ description: C faylını orijinal adlı extern "C" funksiyaları və header arxa
 | Vahid | `.c` faylı |
 | Körpü | orijinal adlarla `extern "C"` funksiyaları və header |
 | Qeydə alan və təkrar oynadan | paylaşılan kitabxana kimi kompilyasiya olunmuş orijinal, ctypes ilə çağırılır, hər hal üçün bir fork |
-| Tələb olunur | C kompilyatoru və Python 3.9+ (ctypes) |
+| Tələb olunur | Linux və ya macOS-da (Windows-da WSL daxilində) C kompilyatoru və Python 3.9+ (ctypes). Hər hal fork ilə yaradılan ayrıca prosesdə işləyir. Windows-da fork yoxdur. |
 | Vəziyyət | Fasad arxasında glibc üzərində yoxlanılıb: bir qeyri-müəyyən davranış halı çıxarıldıqdan sonra 1,859/1,859, gate keçir |
 
 C batch sinifləri almır.

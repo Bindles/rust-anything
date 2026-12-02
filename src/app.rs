@@ -23,6 +23,9 @@ pub const CASES_DIR: &str = "rust/app-cases";
 pub const CONFIG_FILE: &str = "rust-anything.json";
 pub const REPORT_FILE: &str = "replay-report.md";
 pub const FALLBACK_ENV: &str = "RUST_ANYTHING_FALLBACK_LOG";
+/// The variable that makes a generated front door journal its fallbacks (`obligations fallbacks`
+/// reads the file). The writer is `front_door_journal.rs.in`, which spells the same name.
+pub const JOURNAL_ENV: &str = "RUST_ANYTHING_FALLBACK_JOURNAL";
 pub const BUILTIN_NORMALIZERS: [&str; 3] = ["timestamps", "uuids", "key-order"];
 pub(crate) const SCHEMA: &str = "rust-anything/app-cases@1";
 pub(crate) const MAX_TRAPS: usize = 300;
@@ -105,6 +108,11 @@ pub struct Config {
     /// match in any order.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unordered: BTreeMap<String, Vec<String>>,
+    /// With a normalizer that can match a line break saved: the outputs in which one did, by case
+    /// (`stdout`, `stderr`, `file <path>`), so the lifted `cargo test` skips only those cases.
+    /// Absent in a recording made before it was kept: every case with a `[..]` is skipped then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub across_lines: Option<BTreeMap<String, Vec<String>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<crate::effects::EffectsConfig>,
     /// CLIs: repository paths copied (from the snapshot in `files/`) into the working directory
@@ -142,6 +150,7 @@ impl Config {
             float_tolerance: None,
             float_files: BTreeMap::new(),
             unordered: BTreeMap::new(),
+            across_lines: None,
             effects: None,
             fresh: Vec::new(),
             recorded: Vec::new(),
@@ -205,12 +214,18 @@ impl CaseMeta {
         }
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
-        Ok(Some(serde_json::from_str(&text).with_context(|| {
+        Ok(Some(Self::parse(&text).with_context(|| {
             format!(
                 "parsing {}: record again with `rust-anything app record`",
                 path.display()
             )
         })?))
+    }
+
+    /// The file's text as `load` reads it, for a caller that opens the file itself (the
+    /// obligations' wildcard sweep, under its own guard).
+    pub(crate) fn parse(text: &str) -> serde_json::Result<CaseMeta> {
+        serde_json::from_str(text)
     }
 
     pub(crate) fn save(&mut self, dir: &Path) -> Result<()> {
@@ -221,6 +236,19 @@ impl CaseMeta {
         )
         .with_context(|| format!("writing {}", dir.join(META_FILE).display()))
     }
+}
+
+/// Whether `replay` reads `[..]` and `...` lines as wildcards in `field` of a case, given what
+/// `app record` kept of it: a case it wrote reads them only where it made them, and a legacy or
+/// hand-written case (no entry) reads them everywhere, as it always did. The one definition:
+/// `check` compares with it, and the obligations' wildcard sweep asks it which fields to examine.
+pub(crate) fn wild_in(entry: Option<&CaseEntry>, field: &str) -> bool {
+    entry.is_none_or(|e| e.wild.iter().any(|f| f == field))
+}
+
+/// The name of a written file's field, as `check` compares it and as a case's `wild` list holds it.
+pub(crate) fn file_field(path: &Path) -> String {
+    format!("file {}", path.display())
 }
 
 /// A fingerprint of everything that makes up one case: its `.toml`, input and expected output.
@@ -396,6 +424,12 @@ impl Normalizers {
         })
     }
 
+    /// Whether `path` (relative to the case's `.out` folder) is a float file: it is compared as
+    /// floats of this width, never as text.
+    pub(crate) fn float_file(&self, path: &Path) -> Option<usize> {
+        self.float_files.get(path).copied()
+    }
+
     /// Whether the original's runs disagreed on the line order of this case's `field`.
     pub(crate) fn unordered(&self, case: &str, field: &str) -> bool {
         self.unordered
@@ -404,11 +438,30 @@ impl Normalizers {
     }
 
     pub(crate) fn apply(&self, text: &str) -> String {
+        self.apply_tracked(text).0
+    }
+
+    /// `apply`, and whether a pattern replaced a match that holds a line break.
+    fn apply_tracked(&self, text: &str) -> (String, bool) {
         let mut out = text.to_string();
+        let mut across = false;
         for p in &self.patterns {
-            out = p.replace_all(&out, "[..]").into_owned();
+            out = p
+                .replace_all(&out, |caps: &regex::Captures| {
+                    across |= caps[0].contains('\n');
+                    "[..]"
+                })
+                .into_owned();
         }
-        out
+        (out, across)
+    }
+
+    /// Whether a normalizer folded a line break into a `[..]` in either run of `a` and `b`.
+    fn crosses_lines(&self, a: &[u8], b: &[u8]) -> bool {
+        [a, b]
+            .iter()
+            .filter_map(|bytes| std::str::from_utf8(bytes).ok())
+            .any(|text| self.apply_tracked(text).1)
     }
 
     /// Which file of `actual` each file of `expected` is: the one at the same path, or else one
@@ -642,6 +695,9 @@ fn run_in(
         // is piped. UTF-8 keeps generated Unicode traps recordable; a case can still override it.
         cmd.env("PYTHONIOENCODING", "utf-8");
     }
+    // The fallback journal belongs to a front door started by hand: a variable exported in the
+    // shell must not make replays (or the original) write to a journal.
+    cmd.env_remove(JOURNAL_ENV);
     for key in &case.env_remove {
         cmd.env_remove(key);
     }
@@ -690,11 +746,8 @@ fn run_in(
     let start = Instant::now();
     let status = loop {
         if let Some(s) = child.try_wait()? {
-            #[cfg(unix)]
             let pipes_done =
                 writer.is_finished() && out_reader.is_finished() && err_reader.is_finished();
-            #[cfg(not(unix))]
-            let pipes_done = true;
             if pipes_done {
                 break s.code().map_or(Status::Killed, Status::Code);
             }
@@ -962,12 +1015,126 @@ pub(crate) fn shell_quote(word: &str) -> String {
     }
 }
 
+/// Format a path for a suggested command. Keep a cmd-compatible spelling for simple Windows
+/// paths with backticks or typographic quotes when the hint previously printed them bare.
+pub fn cli_path(path: impl AsRef<Path>) -> String {
+    format_cli_word(&path.as_ref().to_string_lossy(), HintWord::BarePath)
+}
+
+pub(crate) fn quoted_cli_path(path: &Path) -> String {
+    format_cli_word(&path.to_string_lossy(), HintWord::QuotedPath)
+}
+
+pub(crate) fn cli_arg(word: &str) -> String {
+    format_cli_word(word, HintWord::Argument)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum HintWord {
+    BarePath,
+    QuotedPath,
+    Argument,
+}
+
+fn format_cli_word(word: &str, kind: HintWord) -> String {
+    let native_windows = cfg!(windows) && std::env::var_os("MSYSTEM").is_none();
+    cli_word(word, native_windows, kind)
+}
+
+/// Native Windows hints use PowerShell syntax. Prefer double quotes for ordinary paths with
+/// spaces so the same hint also works in cmd. Git Bash uses the POSIX form.
+fn cli_word(word: &str, native_windows: bool, kind: HintWord) -> String {
+    if !native_windows {
+        return shell_quote(word);
+    }
+    // A terminal separator describes a directory. The dot keeps the closing quote away from
+    // the backslash in the native argument parser (notably in Windows PowerShell 5.1).
+    if kind != HintWord::Argument && word.ends_with('\\') && !word.starts_with(r"\\?\") {
+        return cli_word(&format!("{word}."), true, kind);
+    }
+    let bare = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_alphanumeric() || "/:.-_+=".contains(c));
+    if bare {
+        word.to_string()
+    } else if word.contains(['"', '“', '”', '„', '`']) || word.ends_with('\\') {
+        // cmd reads PowerShell's single quotes literally. Preserve a previously bare argument
+        // only if it contains no whitespace, interpolation or command operators.
+        if kind == HintWord::BarePath
+            && !word.ends_with('`')
+            && word
+                .chars()
+                .all(|c| c.is_alphanumeric() || r"\/:._-+=“”„`".contains(c))
+        {
+            return word.to_owned();
+        }
+        powershell_literal(word)
+    } else if word.contains('$') {
+        // PowerShell expands $name inside double quotes. Leave each dollar just outside a
+        // quoted segment, where it cannot start a variable. cmd joins the same segments.
+        // Start with an unquoted prefix so PowerShell keeps all the pieces in one argument.
+        let plain = word
+            .find(|c: char| !c.is_alphanumeric() && !r"\/:._-".contains(c))
+            .unwrap_or(word.len());
+        // A backslash immediately before an opening quote escapes that quote in native argv.
+        let first = if word[plain..].starts_with('$') {
+            plain
+        } else {
+            word[..plain].trim_end_matches('\\').len()
+        };
+        let mut out = if first == 0 && !word.starts_with('$') {
+            if kind == HintWord::Argument || plain > 1 {
+                // A literal ID cannot gain a path prefix. Keep UNC and device prefixes intact.
+                return powershell_literal(word);
+            }
+            if plain == 1 {
+                // The quoted segment starts with the single root separator. A rooted dot
+                // anchors it without putting a backslash directly before the opening quote.
+                String::from(r"\.")
+            } else {
+                String::from("./")
+            }
+        } else {
+            word[..first].to_owned()
+        };
+        for (i, part) in word[first..].split('$').enumerate() {
+            if i != 0 {
+                out.push('$');
+            }
+            if i == 0 && part.is_empty() {
+                continue;
+            }
+            let body = part.trim_end_matches('\\');
+            out.push('"');
+            out.push_str(body);
+            out.push('"');
+            out.push_str(&part[body.len()..]);
+        }
+        out
+    } else {
+        format!("\"{word}\"")
+    }
+}
+
+fn powershell_literal(word: &str) -> String {
+    let mut literal = String::from("'");
+    for c in word.chars() {
+        if matches!(c, '\'' | '‘' | '’' | '‚' | '‛') {
+            literal.push('\'');
+        }
+        literal.push(c);
+    }
+    literal.push('\'');
+    literal
+}
+
 /// Format a repository path argument for CLI hints, omitted when the caller passed `.`.
 pub fn cli_root_arg(root: &Path) -> String {
     if root == Path::new(".") {
         String::new()
     } else {
-        format!(" {}", shell_quote(&root.display().to_string()))
+        format!(" {}", quoted_cli_path(root))
     }
 }
 
@@ -1177,6 +1344,30 @@ fn line_matches_within(expected: &str, actual: &str, tol: Option<f64>) -> bool {
         })
 }
 
+/// The expected line that stands for any number of lines (trycmd's `...`). The one definition:
+/// `text_matches` reads it, and the obligations' standing asks `has_line_wildcard` which recorded
+/// files hold one.
+const LINE_WILDCARD: &str = "...";
+
+/// Whether an expected line is the any-number-of-lines wildcard.
+fn is_line_wildcard(line: &str) -> bool {
+    line == LINE_WILDCARD
+}
+
+/// Whether expected text holds a line `text_matches` takes for any number of lines.
+pub(crate) fn has_line_wildcard(text: &str) -> bool {
+    lines(text).into_iter().any(is_line_wildcard)
+}
+
+/// Whether `compare` reads `...` lines as wildcards in an expected file, given what the recording
+/// says of that file: `binary` text is compared as bytes, and a file whose line order the
+/// original's own runs disagreed on (`unordered`) is compared line against line. A float file is
+/// compared by value and never reaches `compare`, so the caller leaves it out. Content that is
+/// not UTF-8 is compared as bytes too; the caller checks that, since it holds the bytes.
+pub(crate) fn reads_line_wildcards(binary: bool, unordered: bool) -> bool {
+    !binary && !unordered
+}
+
 /// trycmd's matching: `[..]` is any text within a line, a `...` line is any number of lines.
 fn text_matches(expected: &str, actual: &str, tol: Option<f64>) -> bool {
     // The final newline is part of the output, and `lines` leaves it out.
@@ -1190,7 +1381,7 @@ fn text_matches(expected: &str, actual: &str, tol: Option<f64>) -> bool {
     for line in e.iter().rev() {
         let mut cur = vec![false; m + 1];
         for j in (0..=m).rev() {
-            cur[j] = if *line == "..." {
+            cur[j] = if is_line_wildcard(line) {
                 next[j] || (j < m && cur[j + 1])
             } else {
                 j < m && line_matches_within(line, a[j], tol) && next[j + 1]
@@ -1886,6 +2077,9 @@ fn is_zero(n: &usize) -> bool {
 
 #[derive(Debug, Serialize)]
 pub struct RecordOutcome {
+    /// How the trycmd test in a lifted app was refreshed, or what to change by hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trycmd_test: Option<String>,
     pub dir: PathBuf,
     pub run: Vec<String>,
     pub cases: usize,
@@ -2049,6 +2243,8 @@ struct Recorded {
     removed: Vec<PathBuf>,
     binary: bool,
     noise: Vec<(String, NoiseKind)>,
+    /// The outputs in which a normalizer replaced a match that holds a line break.
+    across: Vec<String>,
     unstable: bool,
 }
 
@@ -2162,10 +2358,21 @@ fn settle(norm: &Normalizers, case: &Case, one: &Run, two: &Run) -> Recorded {
     .into_iter()
     .filter_map(|(f, k)| Some((f.to_string(), k?)))
     .collect();
+    let mut across: Vec<String> = [
+        ("stdout", &one.stdout, &two.stdout),
+        ("stderr", &one.stderr, &two.stderr),
+    ]
+    .into_iter()
+    .filter(|(_, a, b)| !binary && norm.crosses_lines(a, b))
+    .map(|(field, _, _)| field.to_string())
+    .collect();
     let mut written = BTreeMap::new();
     for (path, a) in &w1 {
         let b = pairs.get(path).and_then(|other| w2.get(other)).unwrap_or(a);
         let (bytes, file_noise, file_bin) = settle_text(norm, a, b);
+        if !file_bin && norm.crosses_lines(a, b) {
+            across.push(format!("file {}", path.display()));
+        }
         unstable |= file_bin && file_noise.is_some();
         if let Some(kind) = file_noise {
             noise.push((format!("file {}", path.display()), kind));
@@ -2181,6 +2388,7 @@ fn settle(norm: &Normalizers, case: &Case, one: &Run, two: &Run) -> Recorded {
         removed: one.removed.clone(),
         binary,
         noise,
+        across,
         unstable,
     }
 }
@@ -2367,9 +2575,15 @@ thread_local! {
 
 impl AppRecordLock {
     fn take(repo: &Path) -> Result<Self> {
-        let lock_dir = repo.join("target").join("rust-anything");
+        // Keep one lock even when two recorders have different temporary directories.
+        let lock_dir = repo.join("rust/.app-record");
         std::fs::create_dir_all(&lock_dir)
             .with_context(|| format!("creating {}", lock_dir.display()))?;
+        ensure!(
+            std::fs::symlink_metadata(&lock_dir)?.is_dir(),
+            "{} must be a directory",
+            lock_dir.display()
+        );
         let path = lock_dir.join("app-record.lock");
         if APP_RECORD_HELD.with(|held| held.borrow().iter().any(|p| p == &path)) {
             return Ok(Self(None));
@@ -2392,8 +2606,49 @@ impl AppRecordLock {
                 Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
             }
         }
+        Self::ignore_files(&lock_dir.join(".gitignore"))?;
         APP_RECORD_HELD.with(|held| held.borrow_mut().push(path.clone()));
         Ok(Self(Some((file, path))))
+    }
+
+    // The recording lock serializes repairs if a previous write stopped halfway.
+    fn ignore_files(path: &Path) -> Result<()> {
+        // replace_bytes stages the repair beside .gitignore using its process ID and sequence.
+        const RULES: &str =
+            "/.gitignore\n/app-record.lock\n/.gitignore.rust-anything.[0-9]*.[0-9]*.tmp\n";
+        match std::fs::File::create_new(path) {
+            Ok(mut file) => {
+                return file
+                    .write_all(RULES.as_bytes())
+                    .with_context(|| format!("writing {}", path.display()));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e).with_context(|| format!("creating {}", path.display())),
+        }
+        ensure!(
+            std::fs::symlink_metadata(path)?.is_file(),
+            "{} must be a regular file",
+            path.display()
+        );
+        let mut content = std::fs::read(path)?;
+        let original_len = content.len();
+        for rule in RULES.lines().map(str::as_bytes) {
+            if content
+                .split(|&b| b == b'\n')
+                .any(|line| line.strip_suffix(b"\r").unwrap_or(line) == rule)
+            {
+                continue;
+            }
+            if !content.is_empty() && !content.ends_with(b"\n") {
+                content.push(b'\n');
+            }
+            content.extend_from_slice(rule);
+            content.push(b'\n');
+        }
+        if content.len() != original_len {
+            crate::setup::replace_bytes(path, &content)?;
+        }
+        Ok(())
     }
 }
 
@@ -2411,20 +2666,40 @@ impl Drop for AppRecordLock {
     }
 }
 
+/// Split a `--normalize name=regex` into its name and pattern, refusing one that would save a
+/// broken recording; `None` for a built-in name.
+fn custom_normalizer(spec: &str) -> Result<Option<(&str, &str)>> {
+    let Some((name, pattern)) = spec.split_once('=') else {
+        return Ok(None);
+    };
+    ensure!(
+        !name.is_empty(),
+        "--normalize `{spec}` has no name: give it as `name=regex`"
+    );
+    ensure!(
+        !BUILTIN_NORMALIZERS.contains(&name),
+        "--normalize `{spec}`: `{name}` is a built-in normalizer; pass `--normalize {name}` for it, or give your pattern another name"
+    );
+    let re = Regex::new(pattern).with_context(|| format!("normalizer `{name}`: {pattern}"))?;
+    ensure!(
+        !re.is_match(""),
+        "normalizer `{name}` matches the empty string, so it would match everywhere and put `[..]` between every character: give a pattern that matches at least one character (e.g. `\\d+`, not `\\d*`)"
+    );
+    Ok(Some((name, pattern)))
+}
+
 pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     check_timeout(opts.timeout_secs)?;
+    for n in opts.normalize {
+        custom_normalizer(n)?;
+    }
     let repo = opts
         .repo
         .canonical()
         .with_context(|| format!("no folder {}", opts.repo.display()))?;
     let _record_lock = AppRecordLock::take(&repo)?;
     let existing = Config::load(&repo)?;
-    // The names the last recording wrote, and whether it wrote them to `http/` or to the CLI
-    // folder: they are a recording's only in that folder.
-    let (previous, previous_http) = existing
-        .as_ref()
-        .map(|c| (c.recorded.clone(), c.http.is_some()))
-        .unwrap_or_default();
+    let previous_skips = crate::lift::previous_cases_test_skips(&repo, existing.as_ref());
     let run = if !opts.run.is_empty() {
         opts.run.to_vec()
     } else if let Some(c) = &existing {
@@ -2443,7 +2718,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         .map(|c| c.normalizers.clone())
         .unwrap_or_default();
     for n in opts.normalize {
-        if let Some((name, pattern)) = n.split_once('=') {
+        if let Some((name, pattern)) = custom_normalizer(n)? {
             normalizers.insert(name.to_string(), pattern.to_string());
         } else if !normalize.contains(n) {
             normalize.push(n.clone());
@@ -2502,6 +2777,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
                 .collect::<Result<_>>()?
         },
         unordered: BTreeMap::new(),
+        across_lines: None,
         effects: crate::effects::EffectsConfig::merge(
             existing.as_ref().and_then(|c| c.effects.clone()),
             opts.effects.clone(),
@@ -2519,6 +2795,11 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         config.fresh = c.fresh.clone();
     }
     let norm = Normalizers::new(&config)?;
+    // Even a partial recording publishes its new name and unordered cases. Refresh the lifted
+    // test at the same point for CLI and HTTP, before a timeout or snapshot error is returned.
+    let save_config = |config: &Config| {
+        crate::lift::save_record_config(&repo, config, existing.as_ref(), &previous_skips)
+    };
     if let Some(http) = &config.http {
         let snapshot = PendingSnapshot::take(
             &repo,
@@ -2528,29 +2809,10 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
                 .join(crate::http::FILES_DIR),
         )?;
         let mut outcome = crate::http::record(&repo, &config, &norm, opts, snapshot.path())?;
-        config.unordered = unordered_of(&outcome.noise);
-        let dropped = recording_dropped(&outcome);
-        let kept_before = if previous_http { &previous[..] } else { &[] };
-        drop_stale(
-            &mut outcome,
-            if dropped.is_some() { &[] } else { kept_before },
-        )?;
-        config.recorded = outcome.recorded.clone();
-        if dropped.is_some() {
-            for name in kept_before {
-                if !config.recorded.contains(name) {
-                    config.recorded.push(name.clone());
-                }
-            }
-        }
-        std::fs::write(
-            cases_dir(&repo).join(CONFIG_FILE),
-            serde_json::to_string_pretty(&config)? + "\n",
-        )?;
+        let dropped = update_recorded_cases(&mut config, existing.as_ref(), &mut outcome)?;
+        outcome.trycmd_test = save_config(&config)?;
         snapshot.commit()?;
-        if let Some(message) = dropped {
-            bail!("{message}");
-        }
+        check_recording_complete(dropped, outcome.trycmd_test.as_deref())?;
         if config.http.as_ref().is_some_and(|h| h.fresh.is_empty()) {
             let _ = std::fs::remove_dir_all(
                 cases_dir(&repo)
@@ -2672,6 +2934,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     let dir = cases_dir(&repo);
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut outcome = RecordOutcome {
+        trycmd_test: None,
         dir: dir.clone(),
         run: config.run.clone(),
         cases: 0,
@@ -2738,8 +3001,12 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     outcome.same_failure = same_failure(settled.iter().map(|(_, _, rec)| rec));
     let mut meta = CaseMeta::load(&dir).unwrap_or_default().unwrap_or_default();
     meta.original = original_runtime(&repo, &config.run);
+    let mut across_lines: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, case, rec) in settled {
         write_case(&dir, &config.name, name, case, &rec)?;
+        if !rec.across.is_empty() {
+            across_lines.insert(name.clone(), rec.across.clone());
+        }
         meta.cases.insert(
             name.clone(),
             CaseEntry {
@@ -2771,37 +3038,17 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
             outcome.unstable.push(name.clone());
         }
     }
-    config.unordered = unordered_of(&outcome.noise);
-    // A recording that lost cases (one timed out, or none was written) must not also lose the
-    // ones recorded before: they stay, and the command fails so nobody reads it as complete.
-    let dropped = recording_dropped(&outcome);
-    let kept_before = if previous_http { &[] } else { &previous[..] };
-    drop_stale(
-        &mut outcome,
-        if dropped.is_some() { &[] } else { kept_before },
-    )?;
-    config.recorded = outcome.recorded.clone();
-    if dropped.is_some() {
-        for name in kept_before {
-            if !config.recorded.contains(name) && dir.join(format!("{name}.toml")).is_file() {
-                config.recorded.push(name.clone());
-            }
-        }
-    }
+    let dropped = update_recorded_cases(&mut config, existing.as_ref(), &mut outcome)?;
+    keep_across_lines(&mut config, existing.as_ref(), &outcome, across_lines);
     for name in &outcome.stale {
         meta.cases.remove(name);
     }
     meta.cases
         .retain(|name, _| dir.join(format!("{name}.toml")).is_file());
-    std::fs::write(
-        dir.join(CONFIG_FILE),
-        serde_json::to_string_pretty(&config)? + "\n",
-    )?;
+    outcome.trycmd_test = save_config(&config)?;
     snapshot.commit()?;
     meta.save(&dir)?;
-    if let Some(message) = dropped {
-        bail!("{message}");
-    }
+    check_recording_complete(dropped, outcome.trycmd_test.as_deref())?;
     if config.fresh.is_empty() {
         let fresh_dir = dir.join(FRESH_DIR);
         let retained_reads = bases_read(&dir, &BTreeSet::new());
@@ -2963,6 +3210,72 @@ pub(crate) fn recording_dropped(outcome: &RecordOutcome) -> Option<String> {
     ))
 }
 
+fn check_recording_complete(dropped: Option<String>, note: Option<&str>) -> Result<()> {
+    match (dropped, note) {
+        (Some(message), Some(note)) => bail!("{message}\n{note}"),
+        (Some(message), None) => bail!("{message}"),
+        (None, _) => Ok(()),
+    }
+}
+
+/// When a partial recording retains an earlier case file, keep the comparison rules that
+/// belong to that file. Re-recorded cases take their rules only from this run.
+fn update_recorded_cases(
+    config: &mut Config,
+    previous: Option<&Config>,
+    outcome: &mut RecordOutcome,
+) -> Result<Option<String>> {
+    let previous = previous.filter(|old| old.http.is_some() == config.http.is_some());
+    let dropped = recording_dropped(outcome);
+    let stale_from = previous.filter(|_| dropped.is_none());
+    drop_stale(
+        outcome,
+        stale_from.map_or(&[], |old| old.recorded.as_slice()),
+    )?;
+    config.recorded.clone_from(&outcome.recorded);
+    config.unordered = unordered_of(&outcome.noise);
+    if dropped.is_some()
+        && let Some(old) = previous
+    {
+        let mut kept: BTreeSet<_> = outcome.kept.iter().collect();
+        for name in &old.recorded {
+            if kept.remove(name) && outcome.dir.join(format!("{name}.toml")).is_file() {
+                config.recorded.push(name.clone());
+                if let Some(fields) = old.unordered.get(name) {
+                    config.unordered.insert(name.clone(), fields.clone());
+                }
+            }
+        }
+    }
+    Ok(dropped)
+}
+
+/// Save which recorded cases a line-spanning normalizer folded across a line break. A case that
+/// an interrupted recording kept from before keeps its entry, and without an earlier list the
+/// field stays unset, so `cases_normalized_across_lines` scans for `[..]` as it did.
+fn keep_across_lines(
+    config: &mut Config,
+    previous: Option<&Config>,
+    outcome: &RecordOutcome,
+    mut found: BTreeMap<String, Vec<String>>,
+) {
+    config.across_lines = None;
+    if !config.normalizers.values().any(|p| spans_lines(p)) {
+        return;
+    }
+    let fresh: BTreeSet<&String> = outcome.recorded.iter().collect();
+    let kept = config.recorded.iter().filter(|name| !fresh.contains(name));
+    for name in kept {
+        let Some(old) = previous.and_then(|c| c.across_lines.as_ref()) else {
+            return;
+        };
+        if let Some(fields) = old.get(name) {
+            found.insert(name.clone(), fields.clone());
+        }
+    }
+    config.across_lines = Some(found);
+}
+
 fn unordered_of(noise: &[Noise]) -> BTreeMap<String, Vec<String>> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for n in noise.iter().filter(|n| n.kind == NoiseKind::Order) {
@@ -2981,9 +3294,8 @@ enum Expect {
 struct Spec {
     name: String,
     case: Case,
-    stdout: Option<Vec<u8>>,
-    stderr: Option<Vec<u8>>,
-    effects: Option<Vec<u8>>,
+    /// The expected texts `replay` compares, by field (`CLI_TEXT_FIELDS`).
+    texts: BTreeMap<&'static str, Vec<u8>>,
     status: Expect,
     out_dir: Option<PathBuf>,
     removed: Option<Vec<PathBuf>>,
@@ -3055,44 +3367,52 @@ pub(crate) fn spans_lines(pattern: &str) -> bool {
     regex_syntax::parse(pattern).is_ok_and(|hir| walk(&hir))
 }
 
-/// The cases trycmd cannot check because a saved normalizer that spans lines may have rewritten
-/// what they print or write: with such a normalizer, every case whose standard output or error
-/// (in its `.stdout`/`.stderr` file or inline in its `.toml`) or a file it wrote holds a `[..]`.
+/// The cases trycmd cannot check because a saved normalizer that spans lines rewrote what they
+/// print or write: its `[..]` stands for several lines, and trycmd matches one line. A case
+/// `app record` wrote is listed when the recording saw a normalizer match across a line break
+/// in it (`across_lines`). Every other case, and every case of a recording that kept no such
+/// list, counts when its standard output or error (in its `.stdout`/`.stderr` file or inline in
+/// its `.toml`) or a file it wrote holds a `[..]`.
 pub(crate) fn cases_normalized_across_lines(repo: &Path, config: &Config) -> Vec<String> {
     if !config.normalizers.values().any(|p| spans_lines(p)) {
         return Vec::new();
     }
-    let wild = |bytes: &Option<Vec<u8>>| {
-        bytes
-            .as_deref()
-            .is_some_and(|b| String::from_utf8_lossy(b).contains("[..]"))
+    let wild = |bytes: Option<&Vec<u8>>| {
+        bytes.is_some_and(|b| String::from_utf8_lossy(b).contains("[..]"))
     };
+    let recorded: BTreeSet<&String> = config.recorded.iter().collect();
     load_specs(&cases_dir(repo))
         .unwrap_or_default()
         .into_iter()
-        .filter(|spec| {
-            wild(&spec.stdout)
-                || wild(&spec.stderr)
-                || spec.out_dir.as_deref().is_some_and(|dir| {
-                    read_files(dir)
-                        .values()
-                        .any(|bytes| String::from_utf8_lossy(bytes).contains("[..]"))
-                })
+        .filter(|spec| match &config.across_lines {
+            Some(listed) if recorded.contains(&spec.name) => listed.contains_key(&spec.name),
+            _ => {
+                wild(spec.texts.get("stdout"))
+                    || wild(spec.texts.get("stderr"))
+                    || spec.out_dir.as_deref().is_some_and(|dir| {
+                        read_files(dir)
+                            .values()
+                            .any(|bytes| String::from_utf8_lossy(bytes).contains("[..]"))
+                    })
+            }
         })
         .map(|spec| spec.name)
         .collect()
 }
 
-fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
-    let name = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let text =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let doc: DocumentMut = text
-        .parse()
-        .with_context(|| format!("parsing {}", path.display()))?;
+/// What the top of a case's `.toml` says: the arguments, the environment and the expected exit.
+/// The one reader of these keys, for `replay` (through `load_spec`) and for the obligation
+/// evidence, which reads nothing else of a case.
+struct CaseHeader {
+    args: Vec<String>,
+    /// `env.add`; a value that is not a string reads as empty, as `replay` runs it.
+    env: BTreeMap<String, String>,
+    env_remove: Vec<String>,
+    inherit_env: bool,
+    status: Expect,
+}
+
+fn case_header(doc: &DocumentMut, path: &Path) -> Result<CaseHeader> {
     let args = match doc.get("args") {
         Some(item) if item.as_array().is_some() => item
             .as_array()
@@ -3107,34 +3427,74 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
         Some(item) => shell_split(item.as_str().unwrap_or_default())?,
         None => Vec::new(),
     };
-    let mut case = Case::new(args);
-    let side = |key: &str| -> Result<Option<Vec<u8>>> {
-        if let Some(s) = doc.get(key).and_then(Item::as_str) {
-            return Ok(Some(s.as_bytes().to_vec()));
-        }
-        let file = dir.join(format!("{name}.{key}"));
-        Ok(if file.exists() {
-            Some(std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?)
-        } else {
-            None
-        })
+    let mut header = CaseHeader {
+        args,
+        env: BTreeMap::new(),
+        env_remove: Vec::new(),
+        inherit_env: true,
+        status: Expect::Code(0),
     };
-    case.stdin = side("stdin")?;
     if let Some(env) = doc.get("env") {
-        case.inherit_env = env.get("inherit").and_then(Item::as_bool).unwrap_or(true);
+        header.inherit_env = env.get("inherit").and_then(Item::as_bool).unwrap_or(true);
         if let Some(add) = env.get("add").and_then(Item::as_table_like) {
             for (k, v) in add.iter() {
-                case.env
+                header
+                    .env
                     .insert(k.to_string(), v.as_str().unwrap_or_default().to_string());
             }
         }
         if let Some(remove) = env.get("remove").and_then(Item::as_array) {
-            case.env_remove = remove
+            header.env_remove = remove
                 .iter()
                 .filter_map(|v| v.as_str().map(str::to_string))
                 .collect();
         }
     }
+    if let Some(item) = doc.get("status") {
+        header.status = match (item.as_str(), item.get("code").and_then(Item::as_integer)) {
+            (Some("success"), _) => Expect::Code(0),
+            (Some("failed"), _) => Expect::Failed,
+            (Some("interrupted"), _) => Expect::Killed,
+            (Some("skipped"), _) => Expect::Skip,
+            (_, Some(code)) => Expect::Code(i32::try_from(code).unwrap_or(i32::MAX)),
+            _ => bail!("{}: unknown `status`", path.display()),
+        };
+    }
+    Ok(header)
+}
+
+fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
+    let name = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let doc: DocumentMut = text
+        .parse()
+        .with_context(|| format!("parsing {}", path.display()))?;
+    let header = case_header(&doc, path)?;
+    let mut case = Case::new(header.args);
+    let side = |key: &str| -> Result<Option<Vec<u8>>> {
+        match expected_source(&doc, &name, key) {
+            ExpectedSource::Inline(s) => Ok(Some(s.into_bytes())),
+            ExpectedSource::File(file) => {
+                let file = dir.join(file);
+                Ok(if file.exists() {
+                    Some(
+                        std::fs::read(&file)
+                            .with_context(|| format!("reading {}", file.display()))?,
+                    )
+                } else {
+                    None
+                })
+            }
+        }
+    };
+    case.stdin = side("stdin")?;
+    case.inherit_env = header.inherit_env;
+    case.env = header.env;
+    case.env_remove = header.env_remove;
     let base = if let Some(b) = doc
         .get("fs")
         .and_then(|f| f.get("base"))
@@ -3181,22 +3541,16 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
         }
         case.remove = paths;
     }
-    let status = match doc.get("status") {
-        None => Expect::Code(0),
-        Some(item) => match (item.as_str(), item.get("code").and_then(Item::as_integer)) {
-            (Some("success"), _) => Expect::Code(0),
-            (Some("failed"), _) => Expect::Failed,
-            (Some("interrupted"), _) => Expect::Killed,
-            (Some("skipped"), _) => Expect::Skip,
-            (_, Some(code)) => Expect::Code(i32::try_from(code).unwrap_or(i32::MAX)),
-            _ => bail!("{}: unknown `status`", path.display()),
-        },
-    };
-    let out_dir = dir.join(format!("{name}.out"));
+    let status = header.status;
+    let out_dir = dir.join(out_dir_name(&name));
+    let mut texts = BTreeMap::new();
+    for field in CLI_TEXT_FIELDS {
+        if let Some(bytes) = side(field)? {
+            texts.insert(field, bytes);
+        }
+    }
     Ok(Spec {
-        stdout: side("stdout")?,
-        stderr: side("stderr")?,
-        effects: side(crate::effects::EXT)?,
+        texts,
         status,
         out_dir: out_dir.is_dir().then_some(out_dir),
         removed: side(REMOVED_EXT)?.map(|bytes| {
@@ -3206,10 +3560,44 @@ fn load_spec(dir: &Path, path: &Path) -> Result<Spec> {
                 .map(PathBuf::from)
                 .collect()
         }),
-        binary: doc.get("binary").and_then(Item::as_bool).unwrap_or(false),
+        binary: case_is_binary(&doc),
         name,
         case,
     })
+}
+
+/// The expected texts of a CLI case that `replay` compares with `compare`, so with the `...`
+/// line wildcard. The one list: `load_spec` reads these, `replay` compares these, and the
+/// obligations' standing sweeps these for a wildcard. A field compared anywhere else must be
+/// added here, or the sweep would miss it.
+pub(crate) const CLI_TEXT_FIELDS: [&str; 3] = ["stdout", "stderr", crate::effects::EXT];
+
+/// Where `replay` reads one expected value of a CLI case.
+pub(crate) enum ExpectedSource {
+    /// The text is the value of the key in the case's `.toml`; the neighbouring file is not read.
+    Inline(String),
+    /// No text key: the file `<name>.<key>` next to the `.toml`, when it exists.
+    File(String),
+}
+
+/// Where `replay` reads the expected `key` of the case `name` from. The one place that says it.
+pub(crate) fn expected_source(doc: &DocumentMut, name: &str, key: &str) -> ExpectedSource {
+    match doc.get(key).and_then(Item::as_str) {
+        Some(text) => ExpectedSource::Inline(text.to_string()),
+        None => ExpectedSource::File(format!("{name}.{key}")),
+    }
+}
+
+/// The folder of files a CLI case expects the run to write, next to its `.toml`. `replay` reads
+/// it only when it is a folder (a link to one counts).
+pub(crate) fn out_dir_name(name: &str) -> String {
+    format!("{name}.out")
+}
+
+/// Whether a CLI case marks its streams as bytes (`binary = true`): they are then compared
+/// without the wildcard.
+pub(crate) fn case_is_binary(doc: &DocumentMut) -> bool {
+    doc.get("binary").and_then(Item::as_bool).unwrap_or(false)
 }
 
 fn float_width(format: &str) -> Result<usize> {
@@ -3596,7 +3984,7 @@ fn check(
     let run = run_case(command, repo, &spec.case, timeout, effects, base, false)?;
     // A case `app record` wrote reads wildcards only where it made them; a legacy or hand-written
     // case reads them everywhere, as it always did.
-    let wild_in = |field: &str| entry.is_none_or(|e| e.wild.iter().any(|f| f == field));
+    let wild_in = |field: &str| wild_in(entry, field);
     let mut problems = Vec::new();
     let status_ok = match (&spec.status, &run.status) {
         (Expect::Code(e), Status::Code(a)) => e == a,
@@ -3631,18 +4019,16 @@ fn check(
         );
     }
     let no_effects = Vec::new();
-    for (field, expected, actual) in [
-        ("stdout", &spec.stdout, &run.stdout),
-        ("stderr", &spec.stderr, &run.stderr),
-        (
-            crate::effects::EXT,
-            &spec.effects,
-            run.effects.as_ref().unwrap_or(&no_effects),
-        ),
-    ] {
+    for field in CLI_TEXT_FIELDS {
+        let actual = match field {
+            "stdout" => &run.stdout,
+            "stderr" => &run.stderr,
+            crate::effects::EXT => run.effects.as_ref().unwrap_or(&no_effects),
+            other => bail!("no run output named `{other}` to compare"),
+        };
         let unordered = norm.unordered(&spec.name, field);
         let wild = wild_in(field);
-        if let Some(expected) = expected
+        if let Some(expected) = spec.texts.get(field)
             && let Some(detail) = compare_with(norm, expected, actual, spec.binary, unordered, wild)
         {
             problems.push(Problem::new(field, detail).at(locate_with(
@@ -3717,7 +4103,7 @@ fn check(
         let recorded = read_files(out_dir);
         let pairs = norm.pair_files(recorded.keys(), run.files.keys());
         for (path, expected) in recorded {
-            let field = format!("file {}", path.display());
+            let field = file_field(&path);
             if let Some(other) = pairs.get(&path) {
                 paired.insert(other.clone());
             }
@@ -3728,7 +4114,7 @@ fn check(
                 ),
                 Some(actual) => {
                     let unordered = norm.unordered(&spec.name, &field);
-                    let width = norm.float_files.get(&path).copied();
+                    let width = norm.float_file(&path);
                     let detail = match width {
                         Some(width) => {
                             compare_floats(&expected, actual, width, norm.float_tolerance)
@@ -3909,10 +4295,10 @@ pub(crate) fn case_previews(dir: &Path) -> Result<Vec<CasePreview>> {
     paths
         .iter()
         .map(|p| {
-            load_spec(dir, p).map(|s| CasePreview {
+            load_spec(dir, p).map(|mut s| CasePreview {
+                stdout: s.texts.remove("stdout"),
                 name: s.name,
                 args: s.case.args,
-                stdout: s.stdout,
             })
         })
         .collect()
@@ -3923,6 +4309,76 @@ pub(crate) fn recorded_args(repo: &Path) -> Result<Vec<(Vec<String>, bool)>> {
     Ok(load_specs(&cases_dir(repo))?
         .into_iter()
         .map(|s| (s.case.args, matches!(s.status, Expect::Code(0))))
+        .collect())
+}
+
+/// What a recorded CLI case expects of the exit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RecordedStatus {
+    Code(i32),
+    Failed,
+    Interrupted,
+    Skipped,
+}
+
+/// A recorded CLI case, as much as the obligation ledger reads of it: the top of its `.toml`,
+/// nothing else (no `fs.base`, no `.stdin`, no `.out` folder).
+#[derive(Debug, Clone)]
+pub(crate) struct RecordedCase {
+    pub name: String,
+    pub args: Vec<String>,
+    /// The variables the case adds to the environment (`env.add`), with their values; a value
+    /// that is not a string is empty.
+    pub env_add: BTreeMap<String, String>,
+    pub status: RecordedStatus,
+    /// Where the case's stdin is: the text in the `.toml` or the file `<name>.stdin`. The file is
+    /// read by whoever needs it, under the repository's guard.
+    pub stdin: RecordedStdin,
+}
+
+/// The stdin of a recorded CLI case, as `replay` finds it (`expected_source`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RecordedStdin {
+    Inline(String),
+    /// The file `<name>.stdin` next to the `.toml`, when it exists; the name is the file's name.
+    File(String),
+}
+
+/// The case `name` from the text of its `.toml`; an error when the text is not a case.
+pub(crate) fn recorded_case(name: &str, text: &str) -> Result<RecordedCase> {
+    let label = Path::new(name);
+    let doc: DocumentMut = text
+        .parse()
+        .with_context(|| format!("parsing {}", label.display()))?;
+    let header = case_header(&doc, label)?;
+    Ok(RecordedCase {
+        name: name.to_string(),
+        args: header.args,
+        env_add: header.env,
+        status: match header.status {
+            Expect::Code(c) => RecordedStatus::Code(c),
+            Expect::Failed => RecordedStatus::Failed,
+            Expect::Killed => RecordedStatus::Interrupted,
+            Expect::Skip => RecordedStatus::Skipped,
+        },
+        stdin: match expected_source(&doc, name, "stdin") {
+            ExpectedSource::Inline(text) => RecordedStdin::Inline(text),
+            ExpectedSource::File(file) => RecordedStdin::File(file),
+        },
+    })
+}
+
+/// A line of `--inputs` as the tests read it: name, arguments, stdin.
+#[cfg(test)]
+pub(crate) type TestInput = (Option<String>, Vec<String>, Option<Vec<u8>>);
+
+/// `read_inputs` for the tests of the fallback journal: the lines it writes must be ones
+/// `app record --inputs` reads. Each is the name, the arguments and the stdin.
+#[cfg(test)]
+pub(crate) fn read_inputs_for_test(path: &Path) -> Result<Vec<TestInput>> {
+    Ok(read_inputs(path)?
+        .into_iter()
+        .map(|(name, case)| (name, case.args, case.stdin))
         .collect())
 }
 
@@ -4034,16 +4490,15 @@ fn replay_cases(opts: &ReplayOptions) -> Result<ReplayOutcome> {
                 }
             }
             None => {
-                let texts = [&spec.stdout, &spec.stderr, &spec.effects];
                 let in_files = spec.out_dir.as_deref().is_some_and(|d| {
                     read_files(d)
                         .values()
                         .any(|b| has_wildcard_text(&String::from_utf8_lossy(b)))
                 });
                 if in_files
-                    || texts
-                        .iter()
-                        .filter_map(|t| t.as_deref())
+                    || spec
+                        .texts
+                        .values()
                         .any(|t| has_wildcard_text(&String::from_utf8_lossy(t)))
                 {
                     legacy += 1;
@@ -4202,6 +4657,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recording_lock_repairs_missing_ignore_rules_on_retry() {
+        let repo = temp_dir("record-lock-ignore").unwrap();
+        let ignore = repo.join("rust/.app-record/.gitignore");
+        let rules = b"/.gitignore\n/app-record.lock\n/.gitignore.rust-anything.[0-9]*.[0-9]*.tmp\n";
+        drop(AppRecordLock::take(&repo).unwrap());
+        assert_eq!(std::fs::read(&ignore).unwrap(), rules);
+        for (before, after) in [
+            (&b""[..], &rules[..]),
+            (b"/app-record.lock", b"/app-record.lock\n/.gitignore\n/.gitignore.rust-anything.[0-9]*.[0-9]*.tmp\n"),
+            (
+                b"# mine\r\n/.gitignore.rust-anything.[0-9]*.[0-9]*.tmp\r\n/app-record.lock\r\n/.gitignore",
+                b"# mine\r\n/.gitignore.rust-anything.[0-9]*.[0-9]*.tmp\r\n/app-record.lock\r\n/.gitignore",
+            ),
+        ] {
+            std::fs::write(&ignore, before).unwrap();
+            drop(AppRecordLock::take(&repo).unwrap());
+            assert_eq!(std::fs::read(&ignore).unwrap(), after);
+        }
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn recording_lock_leaves_a_symlinked_ignore_file_alone() {
+        let repo = temp_dir("record-lock-symlink").unwrap();
+        let dir = repo.join("rust/.app-record");
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = repo.join("custom");
+        std::fs::write(&target, "custom\n").unwrap();
+        std::os::unix::fs::symlink(&target, dir.join(".gitignore")).unwrap();
+        assert!(AppRecordLock::take(&repo).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"custom\n");
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
     fn a_snapshot_that_cannot_be_put_in_place_keeps_the_last_one() {
         let dir = temp_dir("snapshot-commit").unwrap();
         let dest = dir.join("files");
@@ -4257,6 +4748,11 @@ mod tests {
         assert_eq!(shell_quote("$HOME"), "'$HOME'");
         assert_eq!(shell_quote("*.rs"), "'*.rs'");
         assert_eq!(shell_quote("a;b"), "'a;b'");
+        assert_eq!(
+            shell_quote("--node-arg=--import=tsx"),
+            "--node-arg=--import=tsx"
+        );
+        assert_eq!(shell_quote("$(x)"), "'$(x)'");
     }
 
     #[test]
@@ -4315,6 +4811,71 @@ mod tests {
     }
 
     #[test]
+    fn a_path_in_a_hint_survives_being_pasted() {
+        let cli_word = |word, windows| super::cli_word(word, windows, HintWord::BarePath);
+        // Linux and macOS: `shell_quote`.
+        assert_eq!(cli_word("rust/slug-rs", false), "rust/slug-rs");
+        assert_eq!(
+            cli_word("/home/me/my project/rust/slug-rs", false),
+            "'/home/me/my project/rust/slug-rs'"
+        );
+        // Native Windows: ordinary drive paths use double quotes. A PowerShell interpolation
+        // or a trailing backslash in a quoted path needs a literal string.
+        assert_eq!(
+            cli_word(r"C:\Users\me\AppData\Local\Temp\x-rs", true),
+            r#""C:\Users\me\AppData\Local\Temp\x-rs""#
+        );
+        assert_eq!(cli_word("rust/slug-rs", true), "rust/slug-rs");
+        assert_eq!(
+            cli_word(r"C:\Users\First Last\My Projects\rust\slug-rs", true),
+            r#""C:\Users\First Last\My Projects\rust\slug-rs""#
+        );
+        assert_eq!(cli_word(r"C:\pay$\x", true), r#"C:\pay$"\x""#);
+        assert_eq!(cli_word(r"C:\100%\x", true), r#""C:\100%\x""#);
+        assert_eq!(cli_word(r"C:\it's $tax\x", true), r#"C:\it"'s "$"tax\x""#);
+        assert_eq!(cli_word(r"C:\ notes$team", true), r#"C:"\ notes"$"team""#);
+        assert_eq!(cli_word(r"\ notes$team", true), r#"\."\ notes"$"team""#);
+        assert_eq!(
+            super::cli_word("$math.ts", true, HintWord::Argument),
+            r#"$"math.ts""#
+        );
+        assert_eq!(
+            super::cli_word(" math$team.ts", true, HintWord::Argument),
+            "' math$team.ts'"
+        );
+        assert_eq!(cli_word(r"C:\Projects\demo", false), r"'C:\Projects\demo'");
+        assert_eq!(cli_word(r"\\server\share", false), r"'\\server\share'");
+        assert_eq!(cli_word(r"C:\my dir\", true), r#""C:\my dir\.""#);
+        assert_eq!(cli_word(r"C:\it's here\x", true), r#""C:\it's here\x""#);
+        for plain in [r"C:\repo\version`2", r"C:\repo\“Beta”"] {
+            assert_eq!(cli_word(plain, true), plain);
+            assert_eq!(
+                super::cli_word(plain, true, HintWord::QuotedPath),
+                format!("'{plain}'")
+            );
+        }
+        for quoted in [
+            r"C:\my docs\version`2",
+            r"C:\docs&notes\“Beta”",
+            r"C:\$repo\“Beta”",
+        ] {
+            assert_eq!(cli_word(quoted, true), format!("'{quoted}'"));
+        }
+        // A pasted hint is split the way `app record` splits a command line.
+        for windows in [false, true] {
+            let hint = format!(
+                "rust-anything record {}",
+                cli_word("/home/me/my project/rust/x", windows)
+            );
+            assert_eq!(
+                shell_split(&hint).unwrap(),
+                ["rust-anything", "record", "/home/me/my project/rust/x"],
+                "{hint}"
+            );
+        }
+    }
+
+    #[test]
     fn reports_do_not_carry_sandbox_paths() {
         let tmp = std::env::temp_dir();
         let line = format!(
@@ -4349,6 +4910,7 @@ mod tests {
             float_tolerance: tol,
             float_files: BTreeMap::new(),
             unordered: BTreeMap::new(),
+            across_lines: None,
             effects: None,
             fresh: Vec::new(),
             recorded: Vec::new(),
@@ -4543,6 +5105,34 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(3), "{script}");
             assert!(run.status == Status::Timeout, "{script}: {}", run.status);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_descendant_closing_stdout_after_the_child_is_captured() {
+        let command = [
+            "/bin/sh".into(),
+            "-c".into(),
+            "(sleep 0.7; echo late) & exit 0".into(),
+        ];
+        let start = Instant::now();
+        let run = run_case(
+            &command,
+            Path::new("."),
+            &Case::new(Vec::new()),
+            Duration::from_secs(5),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_eq!(run.status, Status::Code(0));
+        assert_eq!(run.stdout, b"late\n");
     }
 
     #[cfg(unix)]
@@ -4745,6 +5335,7 @@ mod tests {
             float_tolerance: None,
             float_files: BTreeMap::new(),
             unordered: BTreeMap::new(),
+            across_lines: None,
             effects: None,
             fresh: Vec::new(),
             recorded: Vec::new(),
@@ -4772,6 +5363,7 @@ mod tests {
             float_tolerance: None,
             float_files: BTreeMap::new(),
             unordered: BTreeMap::from([("c".to_string(), vec!["stdout".to_string()])]),
+            across_lines: None,
             effects: None,
             fresh: Vec::new(),
             recorded: Vec::new(),
@@ -4784,6 +5376,37 @@ mod tests {
         assert!(compare(&norm, e, b"y=2\nx=2\n", false, true).is_some());
         assert!(compare(&norm, e, b"x=1\n", false, true).is_some());
         assert!(compare(&norm, e, b"y=2\nx=1\n", false, false).is_some());
+    }
+
+    #[test]
+    fn the_wildcard_definition_agrees_with_what_compare_does() {
+        let norm = norm_with_tolerance(None);
+        let expected = b"first\n...\nlast\n";
+        let actual = b"first\nmiddle one\nmiddle two\nlast\n";
+        // The definition says `compare` reads the `...` line, and it does: the lines in between
+        // are not the same, and the text still matches.
+        assert!(has_line_wildcard("first\n...\nlast\n"));
+        assert!(reads_line_wildcards(false, false));
+        assert!(compare(&norm, expected, actual, false, false).is_none());
+        // Binary text and unordered lines are compared without it, and the definition says so.
+        assert!(!reads_line_wildcards(true, false));
+        assert!(compare(&norm, expected, actual, true, false).is_some());
+        assert!(!reads_line_wildcards(false, true));
+        assert!(compare(&norm, expected, actual, false, true).is_some());
+        // Only a line that is exactly `...` is one; `[..]` and longer lines are not.
+        assert!(!has_line_wildcard("a ...\n....\n [..]\n"));
+        // A `\r` is part of the line since `lines` keeps it, so `...\r` is text, for both.
+        assert!(!has_line_wildcard("a\r\n...\r\n"));
+        assert!(
+            compare(
+                &norm,
+                b"a\r\n...\r\nz\r\n",
+                b"a\r\nb\r\nz\r\n",
+                false,
+                false
+            )
+            .is_some()
+        );
     }
 
     #[test]
@@ -4835,6 +5458,7 @@ mod tests {
             float_tolerance: None,
             float_files: BTreeMap::new(),
             unordered: BTreeMap::new(),
+            across_lines: None,
             effects: None,
             fresh: Vec::new(),
             recorded: Vec::new(),
@@ -4883,6 +5507,48 @@ mod tests {
     }
 
     #[test]
+    fn record_refuses_a_normalizer_that_would_match_everywhere() {
+        let refused = |spec: &str| custom_normalizer(spec).unwrap_err().to_string();
+        for spec in ["id=", r"id=\d*"] {
+            let e = refused(spec);
+            assert!(e.contains("normalizer `id`"), "{e}");
+            assert!(e.contains("match everywhere"), "{e}");
+        }
+        assert!(refused("=abc").contains("has no name"));
+        assert!(refused("timestamps=x").contains("`timestamps` is a built-in normalizer"));
+        assert_eq!(custom_normalizer(r"id=\d+").unwrap(), Some(("id", r"\d+")));
+        assert_eq!(custom_normalizer("uuids").unwrap(), None);
+        // The check runs before the app does, so nothing is written.
+        let repo = temp_dir("normalize-empty-match").unwrap();
+        let err = record(&RecordOptions {
+            repo: &repo,
+            run: &["no-such-program-rust-anything".to_string()],
+            inputs: None,
+            normalize: &["id=".into()],
+            name: None,
+            traps: false,
+            timeout_secs: None,
+            http: None,
+            server_args: None,
+            fresh: None,
+            pace_ms: None,
+            port: None,
+            float_tolerance: None,
+            float_files: &[],
+            effects: None,
+            ready_secs: None,
+            ready_request: None,
+            sandbox: false,
+        })
+        .unwrap_err()
+        .to_string();
+        let wrote = repo.join("rust").exists();
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(err.contains("matches the empty string"), "{err}");
+        assert!(!wrote);
+    }
+
+    #[test]
     fn a_normalizer_across_lines_leaves_its_cases_to_replay() {
         assert!(spans_lines(
             r"Traceback \(most recent call last\):\n(?:  [^\n]*\n)*"
@@ -4927,6 +5593,7 @@ mod tests {
             float_tolerance: None,
             float_files: BTreeMap::new(),
             unordered: BTreeMap::new(),
+            across_lines: None,
             effects: None,
             fresh: Vec::new(),
             recorded: Vec::new(),
@@ -4936,9 +5603,142 @@ mod tests {
             "traceback".into(),
             r"Traceback \(most recent call last\):\n(?:  [^\n]*\n)*".into(),
         );
-        let found = cases_normalized_across_lines(&repo, &config);
+        // A recording made before the list was kept: every case with a `[..]` is skipped.
+        let old = cases_normalized_across_lines(&repo, &config);
+        // A new one names the outputs a match crossed a line break in: `noise` stays in trycmd.
+        config.recorded = ["crash", "noise", "plain", "report"]
+            .map(String::from)
+            .to_vec();
+        config.across_lines = Some(BTreeMap::from([
+            ("crash".to_string(), vec!["stderr".to_string()]),
+            ("report".to_string(), vec!["file log.txt".to_string()]),
+        ]));
+        let listed = cases_normalized_across_lines(&repo, &config);
         std::fs::remove_dir_all(&repo).unwrap();
-        assert_eq!(found, ["crash", "inline", "noise", "report"]);
+        assert_eq!(old, ["crash", "inline", "noise", "report"]);
+        // `inline` was written by hand, so it keeps the scan.
+        assert_eq!(listed, ["crash", "inline", "report"]);
+    }
+
+    #[test]
+    fn a_match_that_holds_a_line_break_is_tracked_per_output() {
+        let config = |normalizers: &[(&str, &str)]| Config {
+            normalizers: normalizers
+                .iter()
+                .map(|(n, p)| (n.to_string(), p.to_string()))
+                .collect(),
+            normalize: vec!["timestamps".to_string()],
+            ..Config::new("app")
+        };
+        let norm = Normalizers::new(&config(&[("id", "id=[^ ]+")])).unwrap();
+        assert_eq!(
+            norm.apply_tracked("id=abc done\n"),
+            ("[..] done\n".into(), false)
+        );
+        assert_eq!(
+            norm.apply_tracked("id=abc\nnext x\n"),
+            ("[..] x\n".into(), true)
+        );
+        assert!(!norm.crosses_lines(b"id=a b\n", b"id=c d\n"));
+        assert!(norm.crosses_lines(b"id=a b\n", b"id=c\nd e\n"));
+        assert!(!norm.crosses_lines(&[0xff, b'\n'], b"2024-01-02T03:04:05Z\n"));
+        let builtin = Normalizers::new(&config(&[])).unwrap();
+        assert!(!builtin.crosses_lines(b"at 2024-01-02T03:04:05Z\n", b"x\n"));
+    }
+
+    #[test]
+    fn a_written_file_that_is_binary_in_one_run_is_not_tracked_across_lines() {
+        let norm = Normalizers::new(&Config {
+            normalizers: [("id".to_string(), "id=[^ ]+".to_string())]
+                .into_iter()
+                .collect(),
+            ..Config::new("app")
+        })
+        .unwrap();
+        let run = |file: &[u8]| Run {
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+            status: Status::Code(0),
+            files: [(PathBuf::from("out.txt"), file.to_vec())]
+                .into_iter()
+                .collect(),
+            removed: Vec::new(),
+            fallback: None,
+            effects: None,
+        };
+        let case = Case::new(Vec::new());
+        let text = run(b"id=abc\nnext x\n");
+        let other = run(b"id=def\nnext x\n");
+        let binary = run(&[0xff, b'\n']);
+        assert_eq!(settle(&norm, &case, &text, &other).across, ["file out.txt"]);
+        assert!(settle(&norm, &case, &text, &binary).across.is_empty());
+        assert!(settle(&norm, &case, &binary, &text).across.is_empty());
+    }
+
+    #[test]
+    fn a_partial_recording_keeps_the_list_of_the_cases_it_kept() {
+        let spanning = [("id".to_string(), "id=[^ ]+".to_string())];
+        let list = |names: &[&str]| {
+            Some(
+                names
+                    .iter()
+                    .map(|n| (n.to_string(), vec!["stdout".to_string()]))
+                    .collect::<BTreeMap<_, _>>(),
+            )
+        };
+        let previous = |across: Option<BTreeMap<String, Vec<String>>>| Config {
+            normalizers: spanning.iter().cloned().collect(),
+            recorded: vec!["old".to_string(), "gone".to_string()],
+            across_lines: across,
+            ..Config::new("app")
+        };
+        let mut outcome = RecordOutcome {
+            trycmd_test: None,
+            dir: PathBuf::new(),
+            run: Vec::new(),
+            cases: 1,
+            examples: 0,
+            inputs: 0,
+            duplicate_inputs: Vec::new(),
+            no_args: 0,
+            traps: 0,
+            traps_dropped: 0,
+            noisy: Vec::new(),
+            noise: Vec::new(),
+            unstable: Vec::new(),
+            same_failure: None,
+            timed_out: Vec::new(),
+            recorded: vec!["new".to_string()],
+            skipped_examples: Vec::new(),
+            stale: Vec::new(),
+            kept: Vec::new(),
+        };
+        let found = || BTreeMap::from([("new".to_string(), vec!["stderr".to_string()])]);
+        let keep = |before: &Config, recorded: &[&str]| {
+            let mut now = Config {
+                recorded: recorded.iter().map(|n| n.to_string()).collect(),
+                ..previous(None)
+            };
+            keep_across_lines(&mut now, Some(before), &outcome, found());
+            now.across_lines
+        };
+
+        let mut expected = list(&["old"]).unwrap();
+        expected.insert("new".to_string(), vec!["stderr".to_string()]);
+        // `old` came from the earlier recording and answered before: its entry stays.
+        assert_eq!(
+            keep(&previous(list(&["old"])), &["new", "old"]),
+            Some(expected)
+        );
+        // `old` came from a recording with no list: nothing says what it holds.
+        assert_eq!(keep(&previous(None), &["new", "old"]), None);
+        // A full recording needs nothing from the old list.
+        assert_eq!(keep(&previous(None), &["new"]), Some(found()));
+        outcome.recorded.clear();
+        // Without a normalizer that spans lines the list is not kept.
+        let mut plain = Config::new("app");
+        keep_across_lines(&mut plain, None, &outcome, found());
+        assert_eq!(plain.across_lines, None);
     }
 
     #[test]

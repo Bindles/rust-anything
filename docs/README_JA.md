@@ -125,6 +125,8 @@ rust-anything doctor          # オリジナルに必要なランタイムを確
 
 **副作用も数えます。** webhook やメールを送り忘れる移植は失敗しなければなりません。`app record --effects http,smtp`（または `--effect-env WEBHOOK_URL=http-url`）はアプリを、外向きの呼び出しとメールをすべて記録するローカルの代役に向け、`--db-dump "sqlite3 app.db .dump"` はリクエストごとにデータベースを記録します。replay は移植版が同じことをするかを確認します。
 
+**`app lift` が待つもの。** `rust-anything obligations <repo>` はオリジナルが提供するもの（エクスポート、コマンド、フラグ、ルート、環境変数、意図的に失敗する箇所）を一覧にし、`--evidence` は各項目を、それを実行する記録したケースに結び付けます。`obligations --check` は、まだ `app lift` を止めているものを示します。どのケースも実行していない項目、誰も承認していないファミリー、`...` 行を含む期待ファイル、フロントドアが行ったのにどのケースでも説明できないフォールバックです。すべてを一覧にできるのはエクスポートだけです。残りは検出器が認識したもので、人がそれを承認する（`obligations attest`）か、理由を付けて項目を免除します（`obligations waive`）。判断ごとに ADR が書かれます。MCP サーバーは `obligations`、`obligations_check`、`obligations_fallbacks` を提供します。最初の 2 つは読むだけで、3 つ目は `write` か `inputs` を渡されたときだけ書き込み、どれも免除や承認、ケースと義務の結び付けは行いません。判断はあなたに任されています。以前のリリースで作った移植は、`obligations <repo> --check` が何も挙げなくなるまで、次の `app lift` で止まります。
+
 **オリジナルが変わり続ける？** `app drift` はオリジナルをその記録に対して再実行し、今は異なる応答を返すものを一覧にします。また [GitHub Action](install.md#in-ci) はプッシュのたびに `gate` を実行します。
 
 **判断するのはあなたです。** 移植版の振る舞いを直したら、`rules --add "<rule>"` がそれを保存し、以降のすべてのエージェントプロンプトに含めます。rust-anything が書くものはすべて `<repo>/rust/` にあります。

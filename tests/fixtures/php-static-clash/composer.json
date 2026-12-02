@@ -1,0 +1,9 @@
+{
+    "name": "acme/clash",
+    "autoload": {
+        "files": [
+            "src/Str.php",
+            "src/Arr.php"
+        ]
+    }
+}

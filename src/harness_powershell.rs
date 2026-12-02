@@ -90,6 +90,7 @@ fn driver(
     rust: bool,
 ) -> Result<()> {
     let mut cmd = driver_command(crate_dir, m, mode, cases, out, min_ms, rust)?;
+    crate::harness::pass_error_text(&mut cmd, m);
     run(&mut cmd, &format!("pwsh driver ({mode})"))
 }
 
@@ -156,7 +157,7 @@ pub fn diff(crate_dir: &Path, m: &Manifest) -> Result<DiffOutcome> {
         bail!(
             "no built library in {} (run `rust-anything build {}` first)",
             crate_dir.join("ps").display(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     let out = crate::harness::fresh_result(crate_dir, "diff")?;
@@ -221,6 +222,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         }
     }

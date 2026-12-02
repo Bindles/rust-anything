@@ -10,7 +10,7 @@ description: "original பெயர்கள் கொண்ட extern \"C\" fun
 | Unit | ஒரு `.c` file |
 | Bridge | original பெயர்களோட `extern "C"` functions மற்றும் ஒரு header |
 | Record மற்றும் replay செய்றது | shared library-ஆ compile பண்ணப்பட்ட original, ctypes வழியா call பண்ணப்பட்டு, ஒரு case-க்கு ஒரு fork |
-| தேவைப்படுவது | ஒரு C compiler மற்றும் Python 3.9+ (ctypes) |
+| தேவைப்படுவது | Linux அல்லது macOS-ல் ஒரு C compiler மற்றும் Python 3.9+ (ctypes). ஒவ்வொரு case-ம் fork மூலம் உருவாக்கிய child process-ல் ஓடும். Windows-ல் fork இல்லாததால் WSL பயன்படுத்தணும். |
 | நிலை | ஒரு facade-க்கு பின்னாடி glibc-ல verify செய்யப்பட்டது: ஒரு undefined-behavior case-ஐ நீக்கின பிறகு 1,859/1,859, gate pass ஆகுது |
 
 C-க்கு batch classes கிடைக்காது.

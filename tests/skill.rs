@@ -72,6 +72,37 @@ fn skill_files() -> Vec<(String, String)> {
 }
 
 #[test]
+fn contributing_lists_every_integration_test_suite() {
+    let guide = include_str!("../CONTRIBUTING.md");
+    let (_, after_heading) = guide
+        .split_once("- **Where tests go:**")
+        .expect("CONTRIBUTING.md has a Where tests go section");
+    let (listed, _) = after_heading
+        .split_once("- **Fixtures**")
+        .expect("Where tests go ends before Fixtures");
+    let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut missing = Vec::new();
+
+    for entry in std::fs::read_dir(tests).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.is_file() || path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let suite = format!("tests/{name}");
+        if !listed.contains(&format!("`{suite}`")) {
+            missing.push(suite);
+        }
+    }
+    missing.sort();
+    assert!(
+        missing.is_empty(),
+        "Add these integration suites under Where tests go in CONTRIBUTING.md.\n{}",
+        missing.join("\n")
+    );
+}
+
+#[test]
 fn skill_front_matter_names_the_folder_and_describes_when_to_use_it() {
     let text = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
     let rest = text.strip_prefix("---\n").expect("front matter");

@@ -10,7 +10,7 @@ description: C faylini asl nomlar va header bilan extern "C" funksiyalar ortida 
 | Birlik | `.c` fayl |
 | Ko'prik | asl nomlar bilan `extern "C"` funksiyalar va header |
 | Yozib oluvchi va qayta ijro etuvchi | umumiy kutubxona sifatida kompilyatsiya qilingan asl nusxa, ctypes orqali chaqiriladi, har bir holat uchun bitta fork |
-| Talablar | C kompilyatori va Python 3.9+ (ctypes) |
+| Talablar | Linux yoki macOS tizimida (Windows'da WSL ichida) C kompilyatori va Python 3.9+ (ctypes). Har bir holat fork orqali yaratilgan alohida jarayonda bajariladi. Windows'da fork yo'q. |
 | Holat | Fasad ortidagi glibc'da tekshirilgan: bitta aniqlanmagan xatti-harakat holati olib tashlangandan keyin 1,859/1,859, gate o'tadi |
 
 C batch klasslarini olmaydi.

@@ -58,6 +58,15 @@ pub(crate) const SOURCE_EXTS: &[&str] = &["ts", "mts", "cts", "js", "mjs", "cjs"
 pub(crate) const UI_EXTS: &[&str] = &["tsx", "jsx", "vue", "svelte", "astro"];
 const TEST_DIRS: &[&str] = &["test", "tests", "__tests__", "e2e"];
 
+/// Whether discovery skips the folder named `name` under `parent`, in the repository `top`,
+/// because of that name. The obligation registry asks here too, so the folders it calls skipped
+/// are the ones the walk below leaves out.
+pub(crate) fn skips(top: &Path, parent: Option<&Path>, name: &str) -> bool {
+    SKIP_DIRS.contains(&name)
+        || (OUTPUT_DIRS.contains(&name)
+            && parent.is_some_and(|parent| parent == top || parent.join("package.json").is_file()))
+}
+
 pub fn discover(root: &Path) -> Result<Workspace> {
     let mut manifests = Vec::new();
     let mut candidates = Vec::new();
@@ -65,11 +74,7 @@ pub fn discover(root: &Path) -> Result<Workspace> {
     let walker = crate::walk::filtered(root, move |entry| {
         let name = entry.file_name().to_string_lossy();
         !(entry.file_type().is_some_and(|t| t.is_dir())
-            && (SKIP_DIRS.contains(&name.as_ref())
-                || (OUTPUT_DIRS.contains(&name.as_ref())
-                    && entry.path().parent().is_some_and(|parent| {
-                        parent == top || parent.join("package.json").is_file()
-                    }))))
+            && skips(&top, entry.path().parent(), &name))
     })
     .hidden(true)
     .require_git(false)

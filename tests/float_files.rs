@@ -31,7 +31,8 @@ fn float_files_match_within_the_tolerance_and_report_real_differences() {
             "inputs.jsonl",
             "--no-traps",
         ])
-        .args(["--float-tolerance", "1e-4", "--float-file", "out.f32=f32le"])
+        .args(["--float-tolerance", "1e-4", "--allow-large-tolerance"])
+        .args(["--float-file", "out.f32=f32le"])
         .args(["--", python, "wave.py"])
         .current_dir(&repo)
         .output()

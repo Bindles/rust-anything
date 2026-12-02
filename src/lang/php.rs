@@ -20,7 +20,7 @@ fn language() -> tree_sitter::Language {
     tree_sitter_php::LANGUAGE_PHP.into()
 }
 
-const SKIP_DIRS: &[&str] = &[
+pub(crate) const SKIP_DIRS: &[&str] = &[
     "vendor",
     "node_modules",
     "var",
@@ -1295,7 +1295,39 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
         }
     }
     out.sort_by_key(|f| f.line);
+    qualify_clashing_methods(&mut out);
     out
+}
+
+/// Qualify static method names as `Class::method` when multiple exports in a unit share the bare
+/// method name; unique methods keep their bare name so existing recordings stay valid.
+pub fn qualify_clashing_methods(exports: &mut [ExportedFn]) {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for f in exports.iter() {
+        let bare = f.name.rsplit_once("::").map_or(f.name.as_str(), |(_, m)| m);
+        *counts.entry(bare.to_string()).or_insert(0) += 1;
+    }
+    for f in exports.iter_mut() {
+        let bare = f.name.rsplit_once("::").map_or(f.name.as_str(), |(_, m)| m);
+        if counts.get(bare).copied().unwrap_or(0) <= 1 || f.name.contains("::") {
+            continue;
+        }
+        let Some(head) = f
+            .prototype
+            .as_deref()
+            .and_then(|p| p.split('(').next())
+            .map(str::trim)
+        else {
+            continue;
+        };
+        let Some((owner, _)) = head.split_once("::") else {
+            continue;
+        };
+        let class = owner.rsplit('\\').next().unwrap_or(owner);
+        if !class.is_empty() {
+            f.name = format!("{class}::{}", f.name);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2015,6 +2047,43 @@ use Other\Three;
         assert_eq!(
             fns[0].prototype.as_deref(),
             Some("pad(string $s, $opts = array())")
+        );
+    }
+
+    #[test]
+    fn unique_static_method_keeps_bare_name_while_clashes_qualify() {
+        let str_src = "<?php\nnamespace Acme\\Clash;\nfinal class Str {\n    public static function length(string $s): int { return strlen($s); }\n    public static function count(string $s): int { return strlen($s); }\n}\n";
+        let arr_src = "<?php\nnamespace Acme\\Clash;\nfinal class Arr {\n    public static function length(string $s): int { return str_word_count($s); }\n}\n";
+
+        // Unique within a single file keeps the bare name.
+        let single = exports("src/Str.php", str_src);
+        assert_eq!(
+            single.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["length", "count"]
+        );
+
+        // Across files in the same unit, only the clashing name gets qualified.
+        let mut combined = single;
+        combined.extend(exports("src/Arr.php", arr_src));
+        qualify_clashing_methods(&mut combined);
+        assert_eq!(
+            combined.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["Str::length", "count", "Arr::length"]
+        );
+
+        // Top-level function + static method with the same bare name.
+        let mut mixed = exports(
+            "src/funcs.php",
+            "<?php\nfunction normalize(string $s): string { return $s; }\n",
+        );
+        mixed.extend(exports(
+            "src/Text.php",
+            "<?php\nfinal class Text {\n    public static function normalize(string $s): string { return $s; }\n}\n",
+        ));
+        qualify_clashing_methods(&mut mixed);
+        assert_eq!(
+            mixed.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["normalize", "Text::normalize"]
         );
     }
 }

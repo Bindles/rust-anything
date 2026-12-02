@@ -251,7 +251,7 @@ impl Lang {
         Some(Self::ALL[best])
     }
 
-    const ALL: [Self; 11] = [
+    pub const ALL: [Self; 11] = [
         Self::Ts,
         Self::Python,
         Self::C,
@@ -328,6 +328,35 @@ pub fn discover(lang: Lang, root: &Path) -> anyhow::Result<crate::ts::discover::
         Lang::Swift => swift::discover(root),
         _ => anyhow::bail!("{} is not supported yet", lang.name()),
     }
+}
+
+/// Whether `lang`'s discovery skips the folder `dir` of the repository `root` (a path relative to
+/// the root, with `/`) because of its name. TypeScript's answer is discovery's own
+/// (`ts::discover::skips`), which also looks at where the folder sits: a build-output name is
+/// skipped only at the root or beside a `package.json`.
+pub fn skips_dir(lang: Lang, root: &Path, dir: &str) -> bool {
+    let (parent, name) = dir.rsplit_once('/').unwrap_or(("", dir));
+    let named: &[&str] = match lang {
+        Lang::Ts => {
+            let parent = if parent.is_empty() {
+                root.to_path_buf()
+            } else {
+                root.join(parent)
+            };
+            return crate::ts::discover::skips(root, Some(&parent), name);
+        }
+        Lang::Python => python::SKIP_DIRS,
+        Lang::C => c::SKIP_DIRS,
+        Lang::Go => go::SKIP_DIRS,
+        Lang::Ruby => ruby::SKIP_DIRS,
+        Lang::Java => java::SKIP_DIRS,
+        Lang::Kotlin => kotlin::SKIP_DIRS,
+        Lang::Php => php::SKIP_DIRS,
+        Lang::Csharp => csharp::SKIP_DIRS,
+        Lang::Powershell => powershell::SKIP_DIRS,
+        Lang::Swift => swift::SKIP_DIRS,
+    };
+    named.contains(&name)
 }
 
 pub fn scan(lang: Lang, _path: &str, text: &str) -> crate::ts::scan::FileFacts {

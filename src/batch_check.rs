@@ -413,6 +413,8 @@ enum ExpectedError {
     Any,
     /// Error class matched with the language's per-item diff rules.
     Typed(String),
+    /// Error class and message, under `record --messages`.
+    TypedMessage { error_type: String, message: String },
     /// Go error text plus optional exported sentinel error variable (`errors.Is`).
     Go {
         text: String,
@@ -430,6 +432,10 @@ impl ExpectedError {
         match self {
             Self::Any => "Err(...)".into(),
             Self::Typed(ty) => format!("Err({ty}: ...)"),
+            Self::TypedMessage {
+                error_type,
+                message,
+            } => format!("Err({error_type}: {message:?})"),
             Self::Go {
                 text,
                 sentinel: Some(s),
@@ -449,6 +455,13 @@ impl ExpectedError {
                 "error_matches_typed({:?}, &err, {:?})",
                 error_lang_tag(lang),
                 ty
+            ),
+            Self::TypedMessage {
+                error_type,
+                message,
+            } => format!(
+                "(error_matches_typed({lang:?}, &err, {error_type:?}) && error_message({lang:?}, &err) == {message:?})",
+                lang = error_lang_tag(lang),
             ),
             Self::Go { text, sentinel } => match sentinel {
                 Some(s) => format!("go_error_matches(&err, {text:?}, Some({s:?}), GO_SENTINELS)"),
@@ -518,6 +531,25 @@ fn recorded_error(obj: &Value, lang: Lang) -> ExpectedError {
     }
 }
 
+/// [`recorded_error`], holding the port to the recorded message as well under `record --messages`:
+/// the text after `Type: ` in a Python recording, the whole `error` in the others.
+fn recorded_error_with(obj: &Value, lang: Lang, messages: bool) -> ExpectedError {
+    match recorded_error(obj, lang) {
+        ExpectedError::Typed(error_type) if messages => {
+            let text = obj["error"].as_str().unwrap_or_default();
+            let message = match lang {
+                Lang::Python => text.split_once(": ").map_or(text, |(_, rest)| rest),
+                _ => text,
+            };
+            ExpectedError::TypedMessage {
+                error_type,
+                message: message.to_string(),
+            }
+        }
+        other => other,
+    }
+}
+
 fn listed_error(actual: &Value, lang: Lang) -> Option<ExpectedError> {
     let text = actual.get("error")?.as_str()?;
     if lang == Lang::Go {
@@ -570,6 +602,7 @@ struct EmitContext<'a> {
     known_diffs: &'a [Value],
     tol: Option<f64>,
     sort_keys: bool,
+    messages: bool,
 }
 
 #[derive(Default)]
@@ -780,7 +813,7 @@ fn build_batch_test_body(
             }
         } else if case.get("error").is_some() {
             *uses_error_check = true;
-            let primary_err = recorded_error(case, ctx.lang);
+            let primary_err = recorded_error_with(case, ctx.lang, ctx.messages);
             let mut expected_errors = vec![(primary_err, None)];
             for (err, known_idx) in alts.errors {
                 if !expected_errors.iter().any(|(e, _)| e == &err) {
@@ -1589,6 +1622,7 @@ fn sync_generated_tests(
         known_diffs: &known,
         tol,
         sort_keys,
+        messages: manifest.messages,
     };
 
     let mut uses_serde = false;
@@ -2163,6 +2197,30 @@ fn error_matches_typed(lang: &str, err: &str, want: &str) -> bool {
     }
 }
 
+/// What the caller sees as the message of `err`: the text after a `Type: ` prefix the glue turns
+/// into that class, the whole of `err` otherwise.
+fn error_message<'a>(lang: &str, err: &'a str) -> &'a str {
+    match err.split_once(": ") {
+        Some((kind, rest))
+            if match lang {
+                "js" => matches!(
+                    kind,
+                    "TypeError" | "RangeError" | "SyntaxError" | "ReferenceError" | "URIError" | "EvalError"
+                ),
+                "python" => {
+                    error_matches_typed(lang, err, kind.rsplit('.').next().unwrap_or(kind))
+                        && (kind.contains('.') || error_matches_typed(lang, err, kind))
+                }
+                "java" => error_matches_typed(lang, err, kind.rsplit(['.', '$']).next().unwrap_or(kind)),
+                _ => error_matches_typed(lang, err, kind),
+            } =>
+        {
+            rest
+        }
+        _ => err,
+    }
+}
+
 fn listed_error_matches(lang: &str, err: &str, text: &str, error_type: Option<&str>) -> bool {
     let text_ok = err == text
         || err.split_once(": ").is_some_and(|(_, rest)| rest == text)
@@ -2629,6 +2687,7 @@ mod tests {
             known_diffs: &known,
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let (_name, empty_body) = build_batch_test_body(
             &empty_ctx,
@@ -2667,6 +2726,7 @@ mod tests {
             known_diffs: &err_known,
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let km_err = known_alternatives(
             &err_ctx,
@@ -2696,6 +2756,7 @@ mod tests {
             known_diffs: &known,
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let (_name, body) = build_batch_test_body(
             &body_ctx,
@@ -2771,6 +2832,7 @@ mod tests {
             known_diffs: &known,
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let (_name, body) = build_batch_test_body(
             &ctx,
@@ -2862,6 +2924,7 @@ mod tests {
             known_diffs: &known,
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let (_name, body) = build_batch_test_body(
             &ctx,
@@ -2924,6 +2987,7 @@ mod tests {
             known_diffs: &known_ok_to_err,
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let (_name, body1) = build_batch_test_body(
             &ctx1,
@@ -2970,6 +3034,7 @@ mod tests {
             known_diffs: &known_err_to_ok,
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let (_name, body2) = build_batch_test_body(
             &ctx2,
@@ -3049,6 +3114,43 @@ mod tests {
     }
 
     #[test]
+    fn with_messages_a_recorded_error_holds_the_port_to_its_message() {
+        let typed = json!({"error": "out of range", "error_type": "RangeError"});
+        assert_eq!(
+            recorded_error_with(&typed, Lang::Ts, false),
+            ExpectedError::Typed("RangeError".into())
+        );
+        let held = recorded_error_with(&typed, Lang::Ts, true);
+        assert_eq!(
+            held,
+            ExpectedError::TypedMessage {
+                error_type: "RangeError".into(),
+                message: "out of range".into(),
+            }
+        );
+        assert_eq!(
+            held.check_expr(Lang::Ts),
+            r#"(error_matches_typed("js", &err, "RangeError") && error_message("js", &err) == "out of range")"#
+        );
+        assert_eq!(
+            recorded_error_with(
+                &json!({"error": "ValueError: negative"}),
+                Lang::Python,
+                true
+            ),
+            ExpectedError::TypedMessage {
+                error_type: "ValueError".into(),
+                message: "negative".into(),
+            }
+        );
+        // A recording without a class stays "any error": there is no class to hold the text to.
+        assert_eq!(
+            recorded_error_with(&json!({"error": "legacy"}), Lang::Ts, true),
+            ExpectedError::Any
+        );
+    }
+
+    #[test]
     fn error_helpers_runtime_matrix_matches_per_item_diff_rules() {
         let dir = std::env::temp_dir().join(format!(
             "rust-anything-error-helpers-test-{}",
@@ -3109,6 +3211,17 @@ fn main() {{\n\
     assert!(error_matches_typed(\"java\", \"pkg.Outer$MyEx: bad\", \"MyEx\"));\n\
     assert!(error_matches_typed(\"java\", \"plain msg\", \"RuntimeException\"));\n\
     assert!(!error_matches_typed(\"java\", \"RuntimeException: Rust panic: x\", \"RuntimeException\"));\n\
+\n\
+    // The message a caller sees: after a prefix the glue turns into a class, else the whole text.\n\
+    assert_eq!(error_message(\"js\", \"RangeError: too big\"), \"too big\");\n\
+    assert_eq!(error_message(\"js\", \"Custom: too big\"), \"Custom: too big\");\n\
+    assert_eq!(error_message(\"python\", \"ValueError: neg\"), \"neg\");\n\
+    assert_eq!(error_message(\"python\", \"pkg.errors.MyError: msg\"), \"msg\");\n\
+    assert_eq!(error_message(\"python\", \"Input: negative\"), \"Input: negative\");\n\
+    assert_eq!(error_message(\"ruby\", \"Foo::BarError: bad\"), \"bad\");\n\
+    assert_eq!(error_message(\"ruby\", \"plain msg\"), \"plain msg\");\n\
+    assert_eq!(error_message(\"java\", \"pkg.Outer$MyEx: bad\"), \"bad\");\n\
+    assert_eq!(error_message(\"other\", \"ArgumentException: bad\"), \"bad\");\n\
 \n\
     // Go sentinel rules (static, dynamic, aliased, wrapped, plain, panic).\n\
     let sentinels: &[(&str, Option<&str>, Option<&str>)] = &[\n\
@@ -3707,6 +3820,7 @@ fn main() {{\n\
             known_diffs: &[],
             tol: None,
             sort_keys: false,
+            messages: false,
         };
         let mut uses_serde = false;
         let (plain_expr, _) =

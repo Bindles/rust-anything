@@ -28,4 +28,4 @@ The generated `js.rs` carries helpers that reproduce JavaScript where Rust diffe
 
 ## How big should it be?
 
-`gate` compares the port's lines with the original's and fails above 3x (plus 50 lines for imports and signatures). Over that usually means hand-writing what a crate already does, or handling cases one by one. `analyze` lists the crates to use.
+`gate` compares the port's lines with the original's and fails above 3x (plus 50 lines for imports and signatures). Over that usually means hand-writing what a crate already does, or handling cases one by one. `analyze` lists the crates to use. When no crate reproduces what the original leans on (a Python unit on `BeautifulSoup(html, "html.parser")`, say), the user can allow that unit more with a `[[size]]` decision in `rust/obligations-decisions.toml` and an ADR; `gate` prints the ADR and its reason when it passes on one. See [A larger port by decision](https://github.com/erkamyaman/rust-anything/blob/main/docs/how-it-works.md#a-larger-port-by-decision).

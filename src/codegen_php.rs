@@ -211,11 +211,8 @@ pub fn wrapper(m: &Manifest, api: &crate::codegen::PortApi) -> String {
         } else {
             ""
         };
-        let signature = format!(
-            "{vis}function {name}({sig})",
-            name = f.name,
-            sig = signature(f),
-        );
+        let php_name = f.name.rsplit_once("::").map_or(f.name.as_str(), |(_, m)| m);
+        let signature = format!("{vis}function {php_name}({sig})", sig = signature(f),);
         let body = if !f.mutates.is_empty() || f.prints {
             // The dispatcher answers `{ret, after, error, stdout}`: each parameter taken by
             // reference gets its value after the call, the text is echoed, then the result is
@@ -411,7 +408,8 @@ const DRIVER_PHP: &str = r#"namespace {
             return false;
         }
         if (\array_key_exists('error', $expected)) {
-            return \array_key_exists('error', $got) && $expected['error_type'] === $got['error_type'];
+            return \array_key_exists('error', $got) && $expected['error_type'] === $got['error_type']
+                && (\getenv('RUST_ANYTHING_MESSAGES') !== '1' || $expected['error'] === $got['error']);
         }
         return !\array_key_exists('error', $got)
             && \json_encode($expected['ok'], Codec::FLAGS) === \json_encode($got['ok'], Codec::FLAGS);
@@ -539,6 +537,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         }
     }
@@ -794,6 +793,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let api = crate::codegen::PortApi {
@@ -844,6 +844,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let php = wrapper(&m, &Default::default());
@@ -860,5 +861,88 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             assert!(lint.status.success(), "{php}");
         }
+    }
+
+    #[test]
+    fn clashing_static_methods_keep_bare_php_names_and_write_back_right_by_ref_param() {
+        let mut m = manifest();
+        m.exports = vec![
+            ExportedFn {
+                name: "First::fill".into(),
+                prototype: Some(r"Acme\Clash\First::fill(array &$a, int $n)".into()),
+                params: vec![
+                    Param {
+                        name: "a".into(),
+                        ts_type: "number[]".into(),
+                        ..Default::default()
+                    },
+                    Param {
+                        name: "n".into(),
+                        ts_type: "number".into(),
+                        ..Default::default()
+                    },
+                ],
+                mutates: vec!["a".into()],
+                ..Default::default()
+            },
+            ExportedFn {
+                name: "Second::fill".into(),
+                prototype: Some(r"Acme\Clash\Second::fill(int $n, array &$b)".into()),
+                params: vec![
+                    Param {
+                        name: "n".into(),
+                        ts_type: "number".into(),
+                        ..Default::default()
+                    },
+                    Param {
+                        name: "b".into(),
+                        ts_type: "number[]".into(),
+                        ..Default::default()
+                    },
+                ],
+                mutates: vec!["b".into()],
+                ..Default::default()
+            },
+        ];
+        let api = crate::codegen::PortApi {
+            functions: vec![
+                crate::codegen::PortFn {
+                    js_name: "First::fill".into(),
+                    rust_name: "first_fill".into(),
+                    params: vec![
+                        ("a".into(), "&mut Vec<i64>".into()),
+                        ("n".into(), "i64".into()),
+                    ],
+                    ret: "()".into(),
+                    fallible: false,
+                    is_async: false,
+                },
+                crate::codegen::PortFn {
+                    js_name: "Second::fill".into(),
+                    rust_name: "second_fill".into(),
+                    params: vec![
+                        ("n".into(), "i64".into()),
+                        ("b".into(), "&mut Vec<i64>".into()),
+                    ],
+                    ret: "()".into(),
+                    fallible: false,
+                    is_async: false,
+                },
+            ],
+            ..Default::default()
+        };
+        let php = wrapper(&m, &api);
+        assert_eq!(
+            php.matches("public static function fill(").count(),
+            2,
+            "{php}"
+        );
+        assert!(php.contains("call('First::fill', [$a, $n])"), "{php}");
+        assert!(php.contains("$a = $__response['after'][0];"), "{php}");
+        assert!(php.contains("call('Second::fill', [$n, $b])"), "{php}");
+        assert!(php.contains("$b = $__response['after'][0];"), "{php}");
+        let targets = targets(&m);
+        assert_eq!(targets["First::fill"], r"Acme\Clash\First::fill");
+        assert_eq!(targets["Second::fill"], r"Acme\Clash\Second::fill");
     }
 }

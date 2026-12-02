@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
@@ -214,14 +215,29 @@ fn outside_block_comments(lang: Lang, lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| scan.line(line, false)).collect()
 }
 
-/// The line, inside `range`, where the function fails on purpose.
-fn raise_line(lang: Lang, lines: &[&str], range: Range<usize>) -> Option<usize> {
-    let word = |w: &str| Regex::new(&format!(r"\b{w}\b")).expect("valid regex");
+/// Keyword that raises an error (`throw`, `raise`), compiled once.
+static THROW: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bthrow\b").expect("valid regex"));
+static RAISE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\braise\b").expect("valid regex"));
+/// A Go signature that ends with an `error` result.
+static GO_RETURNS_ERROR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\)\s*(?:\([^)]*\berror\s*\)|error)\s*$").expect("valid regex"));
+static GO_ERROR_SITE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"errors\.New|fmt\.Errorf|return [^\n]*\berr\b").expect("valid regex")
+});
+
+/// Whether `lang` has a notion of raising an error that `raises` can read (C has none).
+pub fn reads_raises(lang: Lang) -> bool {
+    lang != Lang::C
+}
+
+/// Every line, inside `range`, where the function fails on purpose, in source order.
+fn raise_lines(lang: Lang, lines: &[&str], range: Range<usize>) -> Vec<usize> {
     let code = outside_block_comments(lang, lines);
-    let find = |re: &Regex| {
+    let find_all = |re: &Regex| -> Vec<usize> {
         range
             .clone()
-            .find(|&i| !is_comment(lang, &code[i]) && re.is_match(&code[i]))
+            .filter(|&i| !is_comment(lang, &code[i]) && re.is_match(&code[i]))
+            .collect()
     };
     match lang {
         Lang::Ts
@@ -230,8 +246,8 @@ fn raise_line(lang: Lang, lines: &[&str], range: Range<usize>) -> Option<usize> 
         | Lang::Php
         | Lang::Csharp
         | Lang::Powershell
-        | Lang::Swift => find(&word("throw")),
-        Lang::Python | Lang::Ruby => find(&word("raise")),
+        | Lang::Swift => find_all(&THROW),
+        Lang::Python | Lang::Ruby => find_all(&RAISE),
         Lang::Go => {
             let open = range
                 .clone()
@@ -239,19 +255,54 @@ fn raise_line(lang: Lang, lines: &[&str], range: Range<usize>) -> Option<usize> 
                 .unwrap_or(range.start);
             let signature: String = lines[range.start..=open.min(lines.len() - 1)].join(" ");
             let head = signature.split('{').next().unwrap_or_default();
-            let returns_error = Regex::new(r"\)\s*(?:\([^)]*\berror\s*\)|error)\s*$")
-                .expect("valid regex")
-                .is_match(head.trim_end());
-            returns_error.then(|| {
-                find(
-                    &Regex::new(r"errors\.New|fmt\.Errorf|return [^\n]*\berr\b")
-                        .expect("valid regex"),
-                )
-                .unwrap_or(range.start)
-            })
+            if !GO_RETURNS_ERROR.is_match(head.trim_end()) {
+                return Vec::new();
+            }
+            let sites = find_all(&GO_ERROR_SITE);
+            if sites.is_empty() {
+                vec![range.start]
+            } else {
+                sites
+            }
         }
-        Lang::C => None,
+        Lang::C => Vec::new(),
     }
+}
+
+/// The first line, inside `range`, where the function fails on purpose.
+fn raise_line(lang: Lang, lines: &[&str], range: Range<usize>) -> Option<usize> {
+    raise_lines(lang, lines, range).into_iter().next()
+}
+
+/// A place where an export fails on purpose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RaiseSite {
+    pub export: String,
+    pub file: String,
+    pub line: u32,
+    /// The source line, without its indentation.
+    pub text: String,
+}
+
+/// Every place where each export fails on purpose (`raises` keeps only the first of each).
+pub fn raise_sites(lang: Lang, root: &Path, exports: &[(String, String, u32)]) -> Vec<RaiseSite> {
+    let mut out = Vec::new();
+    for (name, file, line) in exports {
+        let Ok(text) = std::fs::read_to_string(root.join(file)) else {
+            continue;
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        let start = (*line as usize).saturating_sub(1);
+        for at in raise_lines(lang, &lines, body(lang, &lines, start)) {
+            out.push(RaiseSite {
+                export: name.clone(),
+                file: file.clone(),
+                line: u32::try_from(at + 1).unwrap_or(u32::MAX),
+                text: lines[at].trim().to_string(),
+            });
+        }
+    }
+    out
 }
 
 /// Exports whose original fails on purpose somewhere, with the place.
@@ -635,6 +686,27 @@ mod tests {
     }
 
     #[test]
+    fn every_raise_site_is_listed_and_the_first_one_is_what_raises_keeps() {
+        let dir =
+            std::env::temp_dir().join(format!("rust-anything-raise-sites-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = "def parse(s):\n    if not s:\n        raise ValueError('empty')\n    # raise in a comment\n    if s == 'x':\n        raise KeyError(s)\n    return s\n";
+        std::fs::write(dir.join("a.py"), source).unwrap();
+        let exports = [("parse".to_string(), "a.py".to_string(), 1)];
+        let sites = raise_sites(Lang::Python, &dir, &exports);
+        let first = raises(Lang::Python, &dir, &exports);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let lines: Vec<(u32, &str)> = sites.iter().map(|s| (s.line, s.text.as_str())).collect();
+        assert_eq!(
+            lines,
+            [(3, "raise ValueError('empty')"), (6, "raise KeyError(s)")]
+        );
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].site, "a.py:3");
+        assert!(!reads_raises(Lang::C) && reads_raises(Lang::Go));
+    }
+
+    #[test]
     fn panics_outside_tests_and_markers_are_found() {
         let port = "pub fn parse_port(s: String) -> Result<i64, String> {\n    let n: i64 = s.parse().unwrap();\n    // INFALLIBLE: checked above\n    let m = Some(1).expect(\"one\");\n    Ok(n + m)\n}\n\nfn helper() -> i64 {\n    \"1\".parse().unwrap_or(0) + Some(2).unwrap() // INFALLIBLE: literal\n}\n\npub async fn later() {\n    todo!(\"x\")\n}\n\n#[cfg(test)]\nmod tests {\n    fn t() { None::<i32>.unwrap(); }\n}\n";
         let found: Vec<(String, usize, &str)> = panics(port)
@@ -689,6 +761,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
 

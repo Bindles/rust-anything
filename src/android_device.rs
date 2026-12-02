@@ -381,7 +381,7 @@ pub fn diff(
         bail!(
             "no {} for the device ABI {abi}; run `rust-anything build {crate} --profile android --abi {abi}` first",
             lib.display(),
-            crate = crate_dir.display()
+            crate = crate::app::cli_path(crate_dir)
         );
     }
     if crate::harness::sources_newer_than(crate_dir, &lib) {
@@ -389,7 +389,7 @@ pub fn diff(
             "{} is older than the crate's sources, so diff would test the previous port; run \
              `rust-anything build {crate} --profile android --abi {abi}` first",
             lib.display(),
-            crate = crate_dir.display()
+            crate = crate::app::cli_path(crate_dir)
         );
     }
     let work = work_dir(crate_dir, "diff")?;
@@ -408,12 +408,14 @@ pub fn diff(
     let remote_cases = device.push(&cases, "cases.jsonl")?;
     let remote_lib = device.push(&lib, "port.so")?;
     let remote_out = format!("{}/diff.json", device.dir);
+    let lib_property = format!("rust-anything.lib.{}", m.lib_name());
+    let mut properties = vec![(lib_property.as_str(), remote_lib.as_str())];
+    if m.messages {
+        properties.push(("rust-anything.messages", "true"));
+    }
     device.driver(
         &remote_jar,
-        &[(
-            &format!("rust-anything.lib.{}", m.lib_name()),
-            remote_lib.as_str(),
-        )],
+        &properties,
         "diff",
         &[&remote_targets, &remote_cases, &remote_out, "0"],
     )?;

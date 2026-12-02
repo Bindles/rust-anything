@@ -19,7 +19,7 @@ fn language() -> tree_sitter::Language {
     tree_sitter_powershell::LANGUAGE.into()
 }
 
-const SKIP_DIRS: &[&str] = &["node_modules", "target", "bin", "obj", "out", "Output"];
+pub(crate) const SKIP_DIRS: &[&str] = &["node_modules", "target", "bin", "obj", "out", "Output"];
 
 // ---- discovery -------------------------------------------------------------------------------
 

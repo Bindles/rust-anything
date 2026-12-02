@@ -10,7 +10,7 @@ description: Portiere eine C-Datei nach Rust, hinter extern "C"-Funktionen mit d
 | Unit | eine `.c`-Datei |
 | Bridge | `extern "C"`-Funktionen mit den ursprünglichen Namen und einem Header |
 | Aufgezeichnet und abgespielt durch | das Original, kompiliert zu einer Shared Library, aufgerufen über ctypes, ein Fork pro Fall |
-| Braucht | einen C-Compiler und Python 3.9+ (ctypes) |
+| Braucht | einen C-Compiler und Python 3.9+ (ctypes) unter Linux oder macOS (unter Windows in WSL). Jeder Fall läuft in einem mit fork erzeugten Kindprozess. Windows selbst unterstützt fork nicht. |
 | Status | Verifiziert mit glibc hinter einer Fassade: 1,859/1,859 nach dem Entfernen eines Falls mit undefiniertem Verhalten, gate besteht |
 
 C bekommt keine Batch-Klassen.

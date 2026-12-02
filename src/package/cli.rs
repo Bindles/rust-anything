@@ -215,9 +215,10 @@ pub(super) fn package(app: &Path, opts: &Options) -> Result<Outcome> {
                 notes.push(replay_shipped(&repo, &built)?);
             }
             notes.push(format!(
-                "This machine's binary is in npm/{key}/bin/. To try it: npm pack {0}/npm/{key} and \
-                 npm pack {0}, then install both tarballs together (npm i -g a.tgz b.tgz).",
-                out.display()
+                "This machine's binary is in npm/{key}/bin/. To try it: npm pack {} and \
+                 npm pack {}, then install both tarballs together (npm i -g a.tgz b.tgz).",
+                crate::app::cli_path(out.join("npm").join(key)),
+                crate::app::cli_path(&out)
             ));
         }
         Some(_) => notes.push(format!(

@@ -618,7 +618,10 @@ pub fn redact_diff(outcome: &mut DiffOutcome) {
         *m = redact_mismatch(m);
     }
     for e in &mut outcome.stale_known {
-        *e = json!({ "fn": e["fn"], "case": hash(&e["args"]) });
+        *e = match e.get("when") {
+            Some(when) => json!({ "fn": e["fn"], "when": when }),
+            None => json!({ "fn": e["fn"], "case": hash(&e["args"]) }),
+        };
     }
     for g in &mut outcome.groups {
         g.example = redact_mismatch(&g.example);

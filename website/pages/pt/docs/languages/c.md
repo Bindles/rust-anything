@@ -10,7 +10,7 @@ description: Migre um ficheiro C para Rust por trás de funções extern "C" com
 | Unidade | um ficheiro `.c` |
 | Bridge | funções `extern "C"` com os nomes originais e um header |
 | Registado e reproduzido por | o original compilado como biblioteca partilhada, chamado através de ctypes, um fork por caso |
-| Requisitos | um compilador de C e Python 3.9+ (ctypes) |
+| Requisitos | um compilador de C e Python 3.9+ (ctypes) no Linux ou macOS (no Windows, use o WSL). Cada caso corre num processo filho criado com fork. O Windows não oferece fork. |
 | Estado | Verificado na glibc por trás de uma fachada: 1,859/1,859 depois de retirar um caso com comportamento indefinido, o gate passa |
 
 O C não tem classes de lote.

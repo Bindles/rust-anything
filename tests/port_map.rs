@@ -360,7 +360,7 @@ fn unrecorded_port_is_marked_not_recorded() {
 #[test]
 fn map_footer_includes_passed_root_and_omits_commit_hint_on_stdout() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini");
-    let repo = std::env::temp_dir().join(format!("rust-anything-map-hint-{}", std::process::id()));
+    let repo = std::env::temp_dir().join(format!("rust-anything-map hint-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&repo);
     copy_dir(&fixture, &repo);
 
@@ -384,7 +384,10 @@ fn map_footer_includes_passed_root_and_omits_commit_hint_on_stdout() {
         .unwrap();
     assert!(write_run.status.success());
     let written = std::fs::read_to_string(repo.join(port_map::MAP_FILE)).unwrap();
-    let expected = format!("rust-anything map {} --write", repo.display());
+    let expected = format!(
+        "rust-anything map {} --write",
+        rust_anything::app::cli_path(&repo)
+    );
     assert!(written.contains(&expected), "{written}");
     assert!(written.contains("Commit this file:"), "{written}");
 

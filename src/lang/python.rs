@@ -1302,7 +1302,7 @@ fn entry_calls<'s>(root: Node, source: &'s str, main_module: bool) -> Vec<&'s st
 /// when there is no `__all__`, or when it is built or changed any other way (`+ other.__all__`,
 /// `sorted(...)`, `__all__.extend(...)`, inside an `if` or `try` block), so the caller falls
 /// back to the names without a leading underscore instead of trusting a partial list.
-fn dunder_all(root: Node, source: &str) -> Option<Vec<String>> {
+pub(crate) fn dunder_all(root: Node, source: &str) -> Option<Vec<String>> {
     let mut names: Option<Vec<String>> = None;
     for statement in named_children(root) {
         match statement.kind() {
@@ -1376,19 +1376,43 @@ fn string_literals(node: Node, source: &str) -> Option<Vec<String>> {
 }
 
 /// Whether the module's own `__all__` appears inside `node`; `other.__all__` and a keyword
-/// argument named `__all__` do not count.
-fn mentions_all(node: Node, source: &str) -> bool {
+/// argument named `__all__` do not count. Below 256 levels the answer is "yes": a tree that deep
+/// cannot be read to the end, and the caller then falls back to the names without an underscore.
+pub(crate) fn mentions_all(node: Node, source: &str) -> bool {
+    mentions_all_checked(node, source).unwrap_or(true)
+}
+
+/// Like `mentions_all`, but `None` when the tree is too deep to be read to the end: a caller
+/// that wants an exact reason tells this case apart from a truly built `__all__`.
+pub(crate) fn mentions_all_checked(node: Node, source: &str) -> Option<bool> {
+    mentions_all_at(node, source, 0)
+}
+
+fn mentions_all_at(node: Node, source: &str, depth: usize) -> Option<bool> {
+    if depth >= 256 {
+        return None;
+    }
     match node.kind() {
-        "identifier" => text(node, source) == "__all__",
-        "attribute" => node
-            .child_by_field_name("object")
-            .is_some_and(|object| mentions_all(object, source)),
-        "keyword_argument" => node
-            .child_by_field_name("value")
-            .is_some_and(|value| mentions_all(value, source)),
-        _ => named_children(node)
-            .into_iter()
-            .any(|child| mentions_all(child, source)),
+        "identifier" => Some(text(node, source) == "__all__"),
+        "attribute" => match node.child_by_field_name("object") {
+            Some(object) => mentions_all_at(object, source, depth + 1),
+            None => Some(false),
+        },
+        "keyword_argument" => match node.child_by_field_name("value") {
+            Some(value) => mentions_all_at(value, source, depth + 1),
+            None => Some(false),
+        },
+        _ => {
+            let mut deep = false;
+            for child in named_children(node) {
+                match mentions_all_at(child, source, depth + 1) {
+                    Some(true) => return Some(true),
+                    Some(false) => {}
+                    None => deep = true,
+                }
+            }
+            if deep { None } else { Some(false) }
+        }
     }
 }
 

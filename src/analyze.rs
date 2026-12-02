@@ -730,9 +730,13 @@ fn build(
         }
         unit.decoded.extend(f.decoded.iter().map(|d| {
             format!(
-                "{}: `{}` is decoded inside ({}, {}:{}): most generated values fail the decode, \
-                 so record real payloads with `--inputs`.",
-                d.function, d.param, d.call, file.path, d.line
+                "{}: `{}` is decoded inside ({}, {}:{}): {}",
+                d.function,
+                d.param,
+                d.call,
+                file.path,
+                d.line,
+                scan::DECODED_INPUT_ADVICE
             )
         }));
         for import in &f.imports {

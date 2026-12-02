@@ -197,3 +197,34 @@ pub fn cli() -> Command {
     }
     cmd
 }
+
+/// What `app lift` asks of a person before it lifts: the obligations of the original that no
+/// recorded case exercises are waived, and every family the ledger cannot prove complete is
+/// attested, through the public API (each one writes its ADR). The reasons are the fixture's own.
+/// Panics when something still blocks afterwards.
+pub fn decide_obligations(repo: &std::path::Path) {
+    use rust_anything::obligations::standing::{attest, standing, waive};
+    let before = standing(repo).unwrap();
+    let mut ids: Vec<String> = before
+        .blocking
+        .uncovered
+        .iter()
+        .map(|u| u.id.clone())
+        .collect();
+    ids.extend(before.blocking.wildcards.iter().map(|w| w.id.clone()));
+    ids.extend(before.blocking.fallbacks.iter().map(|f| f.id.clone()));
+    if !ids.is_empty() {
+        waive(repo, &ids, "fixture: its cases are the recorded examples").unwrap();
+    }
+    let families: Vec<_> = before.blocking.families.iter().map(|f| f.family).collect();
+    if !families.is_empty() {
+        attest(
+            repo,
+            &families,
+            "fixture: nobody reads more than its detectors list",
+        )
+        .unwrap();
+    }
+    let after = standing(repo).unwrap();
+    assert!(!after.blocks(), "{after:#?}");
+}

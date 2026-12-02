@@ -10,7 +10,7 @@ description: C faýlyny asyl atlary we header bilen extern "C" funksiýalarynyň
 | Birlik | `.c` faýly |
 | Bridge | asyl atlary we header bilen `extern "C"` funksiýalary |
 | Kim ýazga alýar we gaýtadan işledýär | shared library hökmünde kompilirlenen asyl nusga, ctypes arkaly çagyrylýar, her ýagdaý üçin bir fork |
-| Näme gerek | C kompilýatory we Python 3.9+ (ctypes) |
+| Näme gerek | Linux ýa-da macOS ulgamynda (Windows-da WSL içinde) C kompilýatory we Python 3.9+ (ctypes). Her ýagdaý fork arkaly döredilen aýratyn prosesde işleýär. Windows-da fork ýok. |
 | Ýagdaý | Fasadyň arkasyndaky glibc-de barlandy: kesgitlenmedik özüni alyp barşly bir ýagdaý aýrylandan soň 1,859/1,859, gate geçýär |
 
 C batch klaslaryny almaýar.

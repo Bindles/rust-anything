@@ -66,7 +66,7 @@ pub fn guard(
                  `--force` switches it on anyway and records that it did",
                 manifest.crate_name,
                 pre.problems.join("\n"),
-                crate_dir.display()
+                crate::app::cli_path(crate_dir)
             );
         }
         notes.extend(pre.problems.iter().map(|p| {
@@ -383,7 +383,7 @@ fn probe(manifest: &Manifest, crate_dir: &Path, names: &[String]) -> Result<()> 
             "the Rust module does not load, so every caller would keep running the original while \
              this said it was on: {}. Build it first: `rust-anything build {}`",
             out.stderr_text().trim(),
-            crate_dir.display()
+            crate::app::cli_path(crate_dir)
         );
     }
     Ok(())
@@ -1007,6 +1007,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let outcome = DiffOutcome {

@@ -863,6 +863,7 @@ const DRIVER_CS: &str = r#"namespace RustAnything.Driver
                 }
                 case "diff":
                 {
+                    var messages = global::System.Environment.GetEnvironmentVariable("RUST_ANYTHING_MESSAGES") == "1";
                     int total = 0, passed = 0, failed = 0, legacy = 0;
                     var effectsSame = true;
                     var mismatches = new List<(JsonElement c, Result r)>();
@@ -904,7 +905,8 @@ const DRIVER_CS: &str = r#"namespace RustAnything.Driver
                         }
                         else if (c.TryGetProperty("error_type", out var et))
                         {
-                            same = r.ErrorType != null && r.ErrorType == et.GetString();
+                            same = r.ErrorType != null && r.ErrorType == et.GetString()
+                                && (!messages || (c.TryGetProperty("error", out var em) && r.Error == em.GetString()));
                         }
                         else
                         {
@@ -1142,6 +1144,7 @@ mod tests {
             allocator: Default::default(),
             float_tolerance: None,
             ignore_key_order: false,
+            messages: false,
             end_state: None,
         };
         let cs = wrapper(&m, &Default::default());

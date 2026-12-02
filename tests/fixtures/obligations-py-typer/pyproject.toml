@@ -1,0 +1,4 @@
+[project]
+name = "greeter"
+version = "1.0.0"
+dependencies = ["typer"]
