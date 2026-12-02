@@ -2666,8 +2666,33 @@ impl Drop for AppRecordLock {
     }
 }
 
+/// Split a `--normalize name=regex` into its name and pattern, refusing one that would save a
+/// broken recording; `None` for a built-in name.
+fn custom_normalizer(spec: &str) -> Result<Option<(&str, &str)>> {
+    let Some((name, pattern)) = spec.split_once('=') else {
+        return Ok(None);
+    };
+    ensure!(
+        !name.is_empty(),
+        "--normalize `{spec}` has no name: give it as `name=regex`"
+    );
+    ensure!(
+        !BUILTIN_NORMALIZERS.contains(&name),
+        "--normalize `{spec}`: `{name}` is a built-in normalizer; pass `--normalize {name}` for it, or give your pattern another name"
+    );
+    let re = Regex::new(pattern).with_context(|| format!("normalizer `{name}`: {pattern}"))?;
+    ensure!(
+        !re.is_match(""),
+        "normalizer `{name}` matches the empty string, so it would match everywhere and put `[..]` between every character: give a pattern that matches at least one character (e.g. `\\d+`, not `\\d*`)"
+    );
+    Ok(Some((name, pattern)))
+}
+
 pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     check_timeout(opts.timeout_secs)?;
+    for n in opts.normalize {
+        custom_normalizer(n)?;
+    }
     let repo = opts
         .repo
         .canonical()
@@ -2693,7 +2718,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
         .map(|c| c.normalizers.clone())
         .unwrap_or_default();
     for n in opts.normalize {
-        if let Some((name, pattern)) = n.split_once('=') {
+        if let Some((name, pattern)) = custom_normalizer(n)? {
             normalizers.insert(name.to_string(), pattern.to_string());
         } else if !normalize.contains(n) {
             normalize.push(n.clone());
@@ -5479,6 +5504,48 @@ mod tests {
         assert_eq!(found, ["named", "plain"]);
         config.normalize.push("nope".into());
         assert!(Normalizers::new(&config).is_err());
+    }
+
+    #[test]
+    fn record_refuses_a_normalizer_that_would_match_everywhere() {
+        let refused = |spec: &str| custom_normalizer(spec).unwrap_err().to_string();
+        for spec in ["id=", r"id=\d*"] {
+            let e = refused(spec);
+            assert!(e.contains("normalizer `id`"), "{e}");
+            assert!(e.contains("match everywhere"), "{e}");
+        }
+        assert!(refused("=abc").contains("has no name"));
+        assert!(refused("timestamps=x").contains("`timestamps` is a built-in normalizer"));
+        assert_eq!(custom_normalizer(r"id=\d+").unwrap(), Some(("id", r"\d+")));
+        assert_eq!(custom_normalizer("uuids").unwrap(), None);
+        // The check runs before the app does, so nothing is written.
+        let repo = temp_dir("normalize-empty-match").unwrap();
+        let err = record(&RecordOptions {
+            repo: &repo,
+            run: &["no-such-program-rust-anything".to_string()],
+            inputs: None,
+            normalize: &["id=".into()],
+            name: None,
+            traps: false,
+            timeout_secs: None,
+            http: None,
+            server_args: None,
+            fresh: None,
+            pace_ms: None,
+            port: None,
+            float_tolerance: None,
+            float_files: &[],
+            effects: None,
+            ready_secs: None,
+            ready_request: None,
+            sandbox: false,
+        })
+        .unwrap_err()
+        .to_string();
+        let wrote = repo.join("rust").exists();
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert!(err.contains("matches the empty string"), "{err}");
+        assert!(!wrote);
     }
 
     #[test]

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `app record --normalize name=regex` refuses, before it runs the app, a pattern that matches the
+  empty string (`id=`, as from an unset `$PATTERN`, or `id=\d*`), an empty name (`=abc`) and the
+  name of a built-in normalizer (`timestamps=x`). Before, the pattern was saved as given and
+  matched at every position, so every output was recorded with `[..]` between its characters and
+  the original failed its own recording (#1205, #1220 by @Alkhanizi-hashem).
 - `rules` and every agent prompt now read a rule in `RULES.md` whole when it was written by hand:
   an indented line under a bullet continues it, `* ` bullets count like `- `, and whitespace is
   collapsed as `--add` collapses it. Before, a wrapped rule was cut at its first line, a `* `
@@ -11,6 +16,9 @@
   `Out-File` write, now stops `diff`, `gate`, `enable`, `card` and `report` with an error that
   names the file. Before, it read as an empty list, so its entries were dropped without a word
   (#1202, #1221 by @ifaizk5).
+- `docs/STATUS.md`, `CONTRIBUTING.md` and the site's PHP and C# pages say the macOS CI job
+  installs and requires PHP, .NET and Kotlin, so their tests run in CI there and skip on Linux and
+  Windows. Before, they said no CI job installed them (#1209, #1219 by @Alkhanizi-hashem).
 - `gate`'s `size` check can allow one unit more than 3x the original's lines, with a reason a
   reviewer reads: a `[[size]]` entry in `rust/obligations-decisions.toml` names the unit, a `max`
   and an ADR in `rust/DECISIONS.md`. `gate` passes the port up to `max` times the original's

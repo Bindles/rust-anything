@@ -10,7 +10,7 @@ run only on this repository's own fixtures, or on one language of several, is Te
 and `recording` checks arrived in 5.0.0 (2026-11-25), after every real run below (2026-11-16 to
 2026-11-22), so none of those runs passed them.
 
-**CI**: a row that says "not in CI" needs a tool that CI does not install; it ran only on a
+**CI**: a row that says "not in CI" needs a tool that no CI job installs; it ran only on a
 machine that has it. See [Where the tests run](#where-the-tests-run).
 
 ## Porting units
@@ -23,11 +23,11 @@ machine that has it. See [Where the tests run](#where-the-tests-run).
 | Ruby | Verified | `shellwords.rb` from Ruby 3.3 (2026-11-16) | 1,617/1,617; gate passes |
 | Java | Verified | JDK 21 behind a facade (2026-11-16) | 4,492/4,492; gate passes |
 | C | Verified | [ffmpeg](real-world.md#ffmpeg)'s libavutil n7.1 (2026-11-20), glibc behind a facade (2026-11-16) | ffmpeg: 10 units (six with libavutil's own signatures, four through one-shot wrappers over context APIs), 226,447/226,447, gate passes on each; glibc: 1,859/1,859 after dropping one undefined-behavior case |
-| Kotlin | Tested | none | `analyze`, detection, JNI-shaped exports, bridge, record and diff on a Gradle fixture (`tests/loop.rs`); needs `kotlinc` on PATH; not in CI (CI does not install it) |
+| Kotlin | Tested | none | `analyze`, detection, JNI-shaped exports, bridge, record and diff on a Gradle fixture (`tests/loop.rs`); needs `kotlinc` on PATH; CI on macOS only |
 | Kotlin for Android | Tested | none | `build --profile android` builds one installed ABI per test run into `jniLibs/` with every JNI entry point and the 16 KB alignment checked; all three ABIs were also built by hand, and the `armeabi-v7a` library was loaded on an Android 11 TV and called through JNI. `record --profile android` replayed the Kotlin unit under ART on that TV (291 cases) and `diff --profile android` matched 279/291 against the Android `.so`. Needs the NDK/device; not in CI |
-| PHP | Verified | PEAR `XML_Util` 1.4.5 behind a facade (2026-11-22) | 1,838/1,838; gate passes. Top-level functions with scalar, string, list and assoc-array parameters (the XML_Util run); public static methods of a `final` class in a single-declaration file with no top-level code, whose public members are all static and that hold no static properties, tested on a fixture (`tests/loop.rs`); a class with one kept method keeps all its methods; classes that are not `final`, with public instance methods or a non-public constructor, static properties, other public members, a method returning by reference, a default naming a class constant or an imported constant or using `__LINE__`/`__FILE__`/`__DIR__` or creating an object, objects, references, variadics, callables and generators stay in PHP with the reason; no `shadow`, no `--batch`; needs `php` with FFI; not in CI |
+| PHP | Verified | PEAR `XML_Util` 1.4.5 behind a facade (2026-11-22) | 1,838/1,838; gate passes. Top-level functions with scalar, string, list and assoc-array parameters (the XML_Util run); public static methods of a `final` class in a single-declaration file with no top-level code, whose public members are all static and that hold no static properties, tested on a fixture (`tests/loop.rs`); a class with one kept method keeps all its methods; classes that are not `final`, with public instance methods or a non-public constructor, static properties, other public members, a method returning by reference, a default naming a class constant or an imported constant or using `__LINE__`/`__FILE__`/`__DIR__` or creating an object, objects, references, variadics, callables and generators stay in PHP with the reason; no `shadow`, no `--batch`; needs `php` with FFI; CI on macOS only |
 | PowerShell | Tested | none | `analyze`, bridge, record, build, diff, gate, `enable` and `disable` on a `.psm1` fixture (`tests/powershell.rs`, PowerShell 7.7 on macOS; CI runs it with `pwsh` on Linux and Windows). Functions with string, integer, double, bool/switch, array, hashtable and untyped parameters; filters, `process` blocks, pipeline input, script blocks, `[ref]` and other .NET types stay in PowerShell with the reason; no `shadow`, no `--batch`, no `profile` |
-| C# | Verified | Google.Protobuf 3.29.0's `CodedOutputStream.ComputeSize.cs` (2026-11-22) | 16 public static methods (6 kept in C#), 2,941/2,941 with 2 lone-surrogate cases listed in `known-diffs.jsonl`; gate passes. Records and POCOs as arguments, defaults, nullable, lists and dictionaries, and nested (`+`) exception types are tested on a fixture (`tests/loop.rs`); `shadow` and `--batch` are not available for C#; needs `dotnet` on PATH; not in CI (CI does not install it) |
+| C# | Verified | Google.Protobuf 3.29.0's `CodedOutputStream.ComputeSize.cs` (2026-11-22) | 16 public static methods (6 kept in C#), 2,941/2,941 with 2 lone-surrogate cases listed in `known-diffs.jsonl`; gate passes. Records and POCOs as arguments, defaults, nullable, lists and dictionaries, and nested (`+`) exception types are tested on a fixture (`tests/loop.rs`); `shadow` and `--batch` are not available for C#; needs `dotnet` on PATH; CI on macOS only |
 | Swift | Tested | none | `analyze`, bridge, record, build, diff and gate on a SwiftPM fixture (`tests/swift.rs`, Swift 6.4 on macOS arm64; not yet run on Linux or Windows). Top-level functions with `String`, integer, `Double`/`Float`, `Bool`, optional, array and `[String: T]` parameters and results, and `throws`: thrown errors are compared by type and `String(describing:)`, and an `Int` overflow is recorded as a trap and matched by a port that panics (the crate builds with `overflow-checks`). A port counting `chars()` where Swift counts graphemes, and one using `wrapping_add`, both fail `diff`. Methods, extensions, closures, `inout`, generics, `async`, `Set` and project types stay in Swift with the reason; printed output is not captured; no `shadow`, `--batch`, `bench` or `profile`; skipped without `swiftc`; run on macOS arm64 only, and the macOS CI job requires `swiftc`, so it fails there when Swift is missing |
 
 Details of every run: [real-world.md](real-world.md) (TS/JS) and
@@ -127,9 +127,12 @@ CMake is read only as part of C project discovery. Requested in #200, where the 
 ## Where the tests run
 
 CI installs Node, Python, Go, Ruby and Java on macOS and Windows, and runs the PowerShell tests
-with `pwsh` on Linux, macOS and Windows (installed when the runner image lacks it). It does not
-install PHP, .NET, Kotlin, the Android NDK or an Android device, so the PHP, C#, Kotlin and Android
-tests skip there and run only on a machine that has them: those rows are **not in CI**.
+with `pwsh` on Linux, macOS and Windows (installed when the runner image lacks it). The macOS job
+also installs PHP, the .NET SDK and Kotlin when the image lacks them and lists `php`, `dotnet` and
+`kotlinc` among the tools it requires, so the PHP, C# and Kotlin tests run there and a missing one
+fails the job; Linux and Windows do not have them, so those tests skip there. No CI job installs
+the Android NDK or an Android device, so the Android tests skip and run only on a machine that has
+them: that row is **not in CI**.
 `tests/swift.rs` runs wherever `swiftc` is on PATH (GitHub's macOS images ship Xcode) and the
 macOS job lists `swiftc` among the tools it requires, so a missing Swift fails the job instead of
 skipping the test; it has been run on macOS arm64 only. A test that skips without its tool says so in the test log, but
