@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `rules` and every agent prompt now read a rule in `RULES.md` whole when it was written by hand:
+  an indented line under a bullet continues it, `* ` bullets count like `- `, and whitespace is
+  collapsed as `--add` collapses it. Before, a wrapped rule was cut at its first line, a `* `
+  rule was dropped, and `--add` of a rule written with two spaces added it a second time
+  (#1192, #1225 by @ifaizk5).
 - A `known-diffs.jsonl` that is not UTF-8, such as the UTF-16 file Windows PowerShell 5's `>` and
   `Out-File` write, now stops `diff`, `gate`, `enable`, `card` and `report` with an error that
   names the file. Before, it read as an empty list, so its entries were dropped without a word

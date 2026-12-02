@@ -53,12 +53,39 @@ pub fn file(root: &Path) -> PathBuf {
     repo.join(relative(&repo))
 }
 
+/// One rule per `- ` or `* ` bullet, with the indented lines under it joined on. Whitespace is
+/// collapsed as `--add` collapses it, so a rule reads the same whichever way it was written.
 fn parse(text: &str) -> Vec<String> {
-    text.lines()
-        .filter_map(|l| l.trim_start().strip_prefix("- "))
-        .map(|r| r.trim().to_string())
+    let mut rules: Vec<String> = Vec::new();
+    let mut in_rule = false;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if let Some(rule) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+        {
+            rules.push(rule.to_string());
+            in_rule = true;
+        } else if in_rule
+            && !trimmed.is_empty()
+            && line.starts_with(char::is_whitespace)
+            && let Some(rule) = rules.last_mut()
+        {
+            rule.push(' ');
+            rule.push_str(trimmed);
+        } else {
+            in_rule = false;
+        }
+    }
+    rules
+        .iter()
+        .map(|r| collapse_whitespace(r))
         .filter(|r| !r.is_empty())
         .collect()
+}
+
+fn collapse_whitespace(rule: &str) -> String {
+    rule.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The rules in the repository's rules file, in order; none when it does not exist.
@@ -72,10 +99,7 @@ pub fn load(root: &Path) -> Vec<String> {
 pub fn add(root: &Path, rules: &[String]) -> Result<RulesOutcome> {
     anyhow::ensure!(root.is_dir(), "no folder {}", root.display());
     let file = self::file(root);
-    let rules: Vec<String> = rules
-        .iter()
-        .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" "))
-        .collect();
+    let rules: Vec<String> = rules.iter().map(|r| collapse_whitespace(r)).collect();
     anyhow::ensure!(rules.iter().all(|r| !r.is_empty()), "a rule needs text");
     if rules.is_empty() {
         return Ok(RulesOutcome {
@@ -173,6 +197,31 @@ mod tests {
         assert_eq!(out.added, ["one more rule"]);
         assert!(text.starts_with("# Port rules\n\nSome text."), "{text}");
         assert!(text.ends_with("-\n- one more rule\n"), "{text}");
+    }
+
+    #[test]
+    fn a_rule_written_by_hand_is_read_whole() {
+        let dir = crate::app::temp_dir("rules-by-hand").unwrap();
+        std::fs::create_dir_all(dir.join("rust")).unwrap();
+        std::fs::write(
+            dir.join(FILE),
+            "# Port rules\n\n- Dates are printed in UTC, never in the\n  local time zone.\n\
+             Not indented, so not part of it.\n* Keep the trailing newline.\n- keep  key order\n",
+        )
+        .unwrap();
+        let rules = load(&dir);
+        let out = add(&dir, &["keep key order".into()]).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            rules,
+            [
+                "Dates are printed in UTC, never in the local time zone.",
+                "Keep the trailing newline.",
+                "keep key order",
+            ]
+        );
+        assert_eq!(out.skipped, ["keep key order"]);
+        assert!(out.added.is_empty());
     }
 
     #[test]
