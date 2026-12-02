@@ -11,8 +11,8 @@
   and an ADR in `rust/DECISIONS.md`. `gate` passes the port up to `max` times the original's
   lines plus 50 and prints the ADR and the reason in the detail and a note; over that it still
   fails. Before, a Python unit built on `BeautifulSoup(html, "html.parser")`, which no crate
-  reproduces, could only meet the cap by dropping behavior. The skill and TASK.md tell the agent to ask the user instead of writing one
-  (#1189 by @sungkilhan221).
+  reproduces, could only meet the cap by dropping behavior. The skill and TASK.md tell the agent
+  to ask the user instead of writing one (#1189 by @sungkilhan221).
 
 ## 5.1.1 (2026-12-02)
 
