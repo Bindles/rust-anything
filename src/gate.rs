@@ -364,10 +364,11 @@ fn size_check(crate_dir: &Path, manifest: &Manifest, notes: &mut Vec<String>) ->
         ),
         Ok(Some(allowed)) if fits(allowed.max) => {
             notes.push(format!(
-                "`size` passed at {growth:.1}x on {} of {}, which allows up to {}x",
+                "`size` passed at {growth:.1}x on {} of {}, which allows up to {}x: {}",
                 allowed.adr,
                 crate::obligations::standing::ADR_FILE,
-                allowed.max
+                allowed.max,
+                allowed.reason
             ));
             check(
                 true,
@@ -3968,7 +3969,10 @@ mod tests {
         );
         assert_eq!(
             notes,
-            ["`size` passed at 12.0x on ADR-001 of rust/DECISIONS.md, which allows up to 15x"]
+            [
+                "`size` passed at 12.0x on ADR-001 of rust/DECISIONS.md, which allows up to 15x: \
+                 re-implements html.parser and the bs4 tree builder"
+            ]
         );
     }
 

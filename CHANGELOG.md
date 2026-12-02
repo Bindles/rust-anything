@@ -4,8 +4,9 @@
 
 - `gate`'s `size` check can allow one unit more than 3x the original's lines, with a reason a
   reviewer reads: a `[[size]]` entry in `rust/obligations-decisions.toml` names the unit, a `max`
-  and an ADR in `rust/DECISIONS.md`. `gate` passes the port up to `max` and prints the ADR and
-  the reason in the detail and a note; over `max` it still fails. Before, a Python unit built on
+  and an ADR in `rust/DECISIONS.md`. `gate` passes the port up to `max` times the original's
+  lines plus 50 and prints the ADR and the reason in the detail and a note; over that it still
+  fails. Before, a Python unit built on
   `BeautifulSoup(html, "html.parser")`, which no crate reproduces, could only meet the cap by
   dropping behavior. The skill and TASK.md tell the agent to ask the user instead of writing one
   (#1189 by @sungkilhan221).

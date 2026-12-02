@@ -445,8 +445,8 @@ max = 6                  # times the original's lines, plus 50; more than 3
 ```
 
 `gate` then passes `size` up to `max`, and says so: the detail ends with
-`allowed up to 6x by ADR-004: <reason>`, and a `note:` line above the checks names the ADR. A port
-over `max` still fails. The file is read strictly, as for `obligations waive`: an ADR that is
+`allowed up to 6x by ADR-004: <reason>`, and a `note:` line above the checks names the ADR and
+the reason. A port over `max` times the original's lines plus 50 still fails. The file is read strictly, as for `obligations waive`: an ADR that is
 missing or does not name the unit, a `max` of 3 or less, or an unknown key makes `size` fail, with
 the fault, for a port over 3x. The last entry for a unit counts. No command writes it and the porting
 agent must not: the skill and TASK.md leave it to the user.
