@@ -74,7 +74,7 @@ enum Cmd {
     Bridge {
         /// Repository root.
         root: PathBuf,
-        /// Unit id, as `analyze` lists it.
+        /// Unit id from `analyze`, or a source file inside a unit to bridge on its own.
         unit: String,
         /// TS/JS units: napi or wasm; defaults to the plan's choice. Other languages have
         /// their own bridge.

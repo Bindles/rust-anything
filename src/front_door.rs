@@ -1050,7 +1050,12 @@ fn library_front_door(
     };
     ensure!(
         !state.api.is_empty(),
-        "no exported function or class found to make a public API from"
+        "read {} as a library and found no exported function or class. \
+         For a CLI, first run `rust-anything app record {} -- <command>`. \
+         For a server, add `--http <requests.jsonl>` before `--`. \
+         For a library, check that this folder is its root.",
+        repo.display(),
+        app::cli_path(repo)
     );
     let files: Vec<(&str, String)> = vec![
         ("Cargo.toml", crate::library::cargo_toml(&package, &name)),

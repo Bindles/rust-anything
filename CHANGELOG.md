@@ -12,13 +12,21 @@
   collapsed as `--add` collapses it. Before, a wrapped rule was cut at its first line, a `* `
   rule was dropped, and `--add` of a rule written with two spaces added it a second time
   (#1192, #1225 by @ifaizk5).
+- `app front-door` names the folder it read as a library when it finds no exports. It shows how to
+  record a CLI or server first and asks library users to check the root folder (#1194, #1222 by
+  @Plastic-time).
 - A `known-diffs.jsonl` that is not UTF-8, such as the UTF-16 file Windows PowerShell 5's `>` and
   `Out-File` write, now stops `diff`, `gate`, `enable`, `card` and `report` with an error that
   names the file. Before, it read as an empty list, so its entries were dropped without a word
   (#1202, #1221 by @ifaizk5).
+- The MCP `bridge` tool describes the generated bindings for every supported language. Its `unit`
+  description and `bridge --help` also mention bridging a single source file (#1199, #1223 by
+  @Plastic-time).
 - `docs/STATUS.md`, `CONTRIBUTING.md` and the site's PHP and C# pages say the macOS CI job
   installs and requires PHP, .NET and Kotlin, so their tests run in CI there and skip on Linux and
   Windows. Before, they said no CI job installed them (#1209, #1219 by @Alkhanizi-hashem).
+- The contributor guide lists every integration suite. A test checks the list for missing entries
+  (#1193, #1224 by @Plastic-time).
 - `gate`'s `size` check can allow one unit more than 3x the original's lines, with a reason a
   reviewer reads: a `[[size]]` entry in `rust/obligations-decisions.toml` names the unit, a `max`
   and an ADR in `rust/DECISIONS.md`. `gate` passes the port up to `max` times the original's

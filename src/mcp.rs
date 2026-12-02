@@ -731,10 +731,10 @@ fn tool_schemas() -> Value {
         },
         {
             "name": "bridge",
-            "description": "Scaffold a Rust crate for one unit: napi-rs or wasm-bindgen bindings in src/lib.rs, stubs to port in src/port.rs, UTF-16 helpers when the unit uses string offsets. Never overwrites an existing folder. Read the repository's port rules (`rules`) before writing the port.",
+            "description": "Scaffold a Rust crate with stubs to port in src/port.rs. Generates napi-rs or wasm-bindgen bindings for TS/JS (with UTF-16 helpers for string offsets), PyO3 for Python, the C ABI for C, cgo for Go, a magnus extension for Ruby, JNI for Java and Kotlin, and a JSON dispatcher with wrappers for PHP, C#, PowerShell, and Swift. Never overwrites an existing folder. Read the repository's port rules (`rules`) before writing the port.",
             "inputSchema": { "type": "object", "properties": {
                 "root": { "type": "string", "description": "Repository root." },
-                "unit": { "type": "string", "description": "Unit id from analyze." },
+                "unit": { "type": "string", "description": "Unit id from analyze, or a source file inside a unit to bridge on its own." },
                 "kind": { "type": "string", "enum": ["napi", "wasm"], "description": "TS/JS units only; defaults to the plan's bridge. Other languages have their own bridge." },
                 "out": { "type": "string", "description": "Crate folder; defaults to `<root>/rust/<name>`." },
                 "name": { "type": "string", "description": "Crate name; defaults to `<unit>-rs`." },

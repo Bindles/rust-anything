@@ -14,6 +14,7 @@ use rust_anything::app::{self, RecordOptions, ReplayOptions};
 use rust_anything::drift::{self, DriftOptions};
 use rust_anything::front_door::{self, FrontDoorOptions, WireOptions};
 use rust_anything::lift::{self, LiftOptions};
+use rust_anything::walk::Canonical;
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -1552,6 +1553,35 @@ fn a_written_file_named_by_a_normalized_value_replays() {
     assert!(other.starts_with("0/1 cases passed"), "{other}");
     assert!(other.contains("- save: file run-"), "{other}");
     assert!(nothing.contains("(not written)"), "{nothing}");
+}
+
+#[test]
+fn a_library_front_door_names_the_folder_when_no_exports_are_read() {
+    let repo = one_off(
+        "script with spaces",
+        &[("main.py", "import sys\nprint(sys.argv)\n")],
+    );
+    let out = common::cli()
+        .args(["app", "front-door"])
+        .arg(&repo)
+        .output()
+        .unwrap();
+    let repo_name = repo.file_name().unwrap().to_str().unwrap().to_owned();
+    let suggested_command = format!(
+        "rust-anything app record {} -- <command>",
+        app::cli_path(repo.canonical().unwrap())
+    );
+    std::fs::remove_dir_all(&repo).unwrap();
+
+    assert!(!out.status.success(), "{out:?}");
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains(&repo_name), "{error}");
+    assert!(error.contains("as a library"), "{error}");
+    assert!(error.contains(&suggested_command), "{error}");
+    assert!(
+        error.contains("check that this folder is its root"),
+        "{error}"
+    );
 }
 
 #[test]

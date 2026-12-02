@@ -200,6 +200,37 @@ fn doc(tools: &[Value]) -> String {
 }
 
 #[test]
+fn bridge_help_names_the_bindings_and_accepts_a_source_file() {
+    let bridge = tools()
+        .into_iter()
+        .find(|tool| tool["name"] == "bridge")
+        .unwrap();
+    let description = bridge["description"].as_str().unwrap();
+    for binding in [
+        "napi-rs",
+        "wasm-bindgen",
+        "PyO3",
+        "C ABI",
+        "cgo",
+        "magnus",
+        "JNI",
+        "JSON dispatcher",
+    ] {
+        assert!(description.contains(binding), "{description}");
+    }
+    assert!(description.contains("UTF-16"), "{description}");
+    let unit = bridge["inputSchema"]["properties"]["unit"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(unit.contains("source file"), "{unit}");
+
+    let out = common::cli().args(["bridge", "--help"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let help = String::from_utf8(out.stdout).unwrap();
+    assert!(help.contains("a source file inside a unit"), "{help}");
+}
+
+#[test]
 fn docs_tools_md_matches_the_tool_list() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tools.md");
     let want = doc(&tools());
