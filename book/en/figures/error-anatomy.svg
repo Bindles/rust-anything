@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 590" role="img" aria-labelledby="t-error-anatomy d-error-anatomy"><title id="t-error-anatomy">The parts of a compiler error</title><desc id="d-error-anatomy">An annotated Rust error message with six numbered parts: the error code and title, the file and line, the first clue, the second clue, the line that broke the rule, and the suggested fix.</desc><style>
+.bg{fill:#fff;stroke:#e4e1d6;stroke-width:1.2}
+.ink{fill:#141413}.mut{fill:#5e5d59}.wh{fill:#fff}
+.m,.s{white-space:pre;font-variant-ligatures:none;direction:ltr}
+.s{font-family:'IBM Plex Sans','Inter',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}
+.m{font-family:'IBM Plex Mono','JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+.ln{stroke:#141413;fill:none;stroke-width:1.6}.lnm{stroke:#a5a296;fill:none;stroke-width:1.3}
+.lnr{stroke:#b34a1a;fill:none;stroke-width:2}.lng{stroke:#0f7a4d;fill:none;stroke-width:2}
+.lnb{stroke:#b8321c;fill:none;stroke-width:2}.lnu{stroke:#1d4f91;fill:none;stroke-width:2}
+.dash{stroke-dasharray:5 5}
+.bx{fill:#f4f1e8;stroke:#cfcabb;stroke-width:1.2}
+.bxw{fill:#fff;stroke:#cfcabb;stroke-width:1.2}
+.rust{fill:#b34a1a}.rbx{fill:rgba(179,74,26,.10);stroke:#b34a1a;stroke-width:1.5}
+.good{fill:#0f7a4d}.gbx{fill:rgba(15,122,77,.10);stroke:#0f7a4d;stroke-width:1.5}
+.gok{fill:#fff;stroke:#0f7a4d;stroke-width:1.6}
+.erk{fill:#fff;stroke:#b8321c;stroke-width:1.6}
+.bad{fill:#b8321c}.bbx{fill:rgba(184,50,28,.09);stroke:#b8321c;stroke-width:1.5}
+.blue{fill:#1d4f91}.ubx{fill:rgba(29,79,145,.09);stroke:#1d4f91;stroke-width:1.5}
+.ghost{fill:#ece9de;stroke:#cfcabb;stroke-width:1.2}
+.dim{fill:#a5a296}
+@media (prefers-color-scheme: dark){
+.bg{fill:#1b1a17;stroke:#2e2c27}
+.ink{fill:#ecebe5}.mut{fill:#a09e95}
+.ln{stroke:#ecebe5}.lnm{stroke:#6d6a60}
+.lnr{stroke:#e0763f}.lng{stroke:#4fc48f}.lnb{stroke:#f2735c}.lnu{stroke:#7fb0ee}
+.bx{fill:#25231f;stroke:#3a3832}.bxw{fill:#1b1a17;stroke:#3a3832}
+.rust{fill:#e0763f}.rbx{fill:rgba(224,118,63,.14);stroke:#e0763f}
+.good{fill:#4fc48f}.gbx{fill:rgba(79,196,143,.13);stroke:#4fc48f}.gok{fill:#1b1a17;stroke:#4fc48f}.erk{fill:#1b1a17;stroke:#f2735c}
+.bad{fill:#f2735c}.bbx{fill:rgba(242,115,92,.13);stroke:#f2735c}
+.blue{fill:#7fb0ee}.ubx{fill:rgba(127,176,238,.12);stroke:#7fb0ee}
+.ghost{fill:#2a2824;stroke:#3a3832}.dim{fill:#6d6a60}
+}
+</style><defs></defs><rect x=".6" y=".6" width="818.8" height="588.8" rx="12" class="bg"/><rect x="24" y="24" width="772" height="320" rx="8" class="bxw"/><text x="40" y="56" class="bad m" font-size="13" text-anchor="start">error[E0382]: borrow of moved value: `s1`</text><text x="40" y="78" class="mut m" font-size="13" text-anchor="start"> --&gt; src/main.rs:5:16</text><text x="40" y="100" class="mut m" font-size="13" text-anchor="start">  |</text><text x="40" y="122" class="ink m" font-size="13" text-anchor="start">2 |     let s1 = String::from(&quot;hello&quot;);</text><text x="40" y="144" class="bad m" font-size="13" text-anchor="start">  |         -- move occurs because `s1` has type `String`</text><text x="40" y="166" class="ink m" font-size="13" text-anchor="start">3 |     let s2 = s1;</text><text x="40" y="188" class="bad m" font-size="13" text-anchor="start">  |              -- value moved here</text><text x="40" y="210" class="mut m" font-size="13" text-anchor="start">4 |</text><text x="40" y="232" class="ink m" font-size="13" text-anchor="start">5 |     println!(&quot;{s1}, world!&quot;);</text><text x="40" y="254" class="bad m" font-size="13" text-anchor="start">  |                ^^ value borrowed here after move</text><text x="40" y="276" class="mut m" font-size="13" text-anchor="start">  |</text><text x="40" y="298" class="good m" font-size="13" text-anchor="start">help: consider cloning the value</text><text x="40" y="320" class="good m" font-size="13" text-anchor="start">3 |     let s2 = s1.clone();</text><circle cx="770" cy="52" r="11" class="rust"/><text x="770" y="56" class="wh m" font-size="12" text-anchor="middle" font-weight="500">1</text><circle cx="46" cy="388" r="11" class="rust"/><text x="46" y="392" class="wh m" font-size="12" text-anchor="middle" font-weight="500">1</text><text x="70" y="392" class="ink s" font-size="14" text-anchor="start">What went wrong, with its error code. Run rustc --explain E0382 for more.</text><circle cx="770" cy="74" r="11" class="rust"/><text x="770" y="78" class="wh m" font-size="12" text-anchor="middle" font-weight="500">2</text><circle cx="46" cy="418" r="11" class="rust"/><text x="46" y="422" class="wh m" font-size="12" text-anchor="middle" font-weight="500">2</text><text x="70" y="422" class="ink s" font-size="14" text-anchor="start">Where: file, line, column.</text><circle cx="770" cy="140" r="11" class="rust"/><text x="770" y="144" class="wh m" font-size="12" text-anchor="middle" font-weight="500">3</text><circle cx="46" cy="448" r="11" class="rust"/><text x="46" y="452" class="wh m" font-size="12" text-anchor="middle" font-weight="500">3</text><text x="70" y="452" class="ink s" font-size="14" text-anchor="start">The story, step one: where the value began.</text><circle cx="770" cy="184" r="11" class="rust"/><text x="770" y="188" class="wh m" font-size="12" text-anchor="middle" font-weight="500">4</text><circle cx="46" cy="478" r="11" class="rust"/><text x="46" y="482" class="wh m" font-size="12" text-anchor="middle" font-weight="500">4</text><text x="70" y="482" class="ink s" font-size="14" text-anchor="start">The story, step two: where it moved away.</text><circle cx="770" cy="250" r="11" class="rust"/><text x="770" y="254" class="wh m" font-size="12" text-anchor="middle" font-weight="500">5</text><circle cx="46" cy="508" r="11" class="rust"/><text x="46" y="512" class="wh m" font-size="12" text-anchor="middle" font-weight="500">5</text><text x="70" y="512" class="ink s" font-size="14" text-anchor="start">The line that broke the rule.</text><circle cx="770" cy="294" r="11" class="rust"/><text x="770" y="298" class="wh m" font-size="12" text-anchor="middle" font-weight="500">6</text><circle cx="46" cy="538" r="11" class="rust"/><text x="46" y="542" class="wh m" font-size="12" text-anchor="middle" font-weight="500">6</text><text x="70" y="542" class="ink s" font-size="14" text-anchor="start">A suggested fix. Read it. Do not paste it blindly.</text></svg>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 250" role="img" aria-labelledby="t-iterator d-iterator"><title id="t-iterator">Конвеєр ітераторів</title><desc id="d-iterator">Числа від 1 до 6 проходять через filter, який залишає парні 2 4 6, потім через map, що множить їх на 10 і дає 20 40 60, а потім collect збирає їх у Vec.</desc><style>
+.bg{fill:#fff;stroke:#e4e1d6;stroke-width:1.2}
+.ink{fill:#141413}.mut{fill:#5e5d59}.wh{fill:#fff}
+.m,.s{white-space:pre;font-variant-ligatures:none;direction:ltr}
+.s{font-family:'IBM Plex Sans','Inter',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}
+.m{font-family:'IBM Plex Mono','JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+.ln{stroke:#141413;fill:none;stroke-width:1.6}.lnm{stroke:#a5a296;fill:none;stroke-width:1.3}
+.lnr{stroke:#b34a1a;fill:none;stroke-width:2}.lng{stroke:#0f7a4d;fill:none;stroke-width:2}
+.lnb{stroke:#b8321c;fill:none;stroke-width:2}.lnu{stroke:#1d4f91;fill:none;stroke-width:2}
+.dash{stroke-dasharray:5 5}
+.bx{fill:#f4f1e8;stroke:#cfcabb;stroke-width:1.2}
+.bxw{fill:#fff;stroke:#cfcabb;stroke-width:1.2}
+.rust{fill:#b34a1a}.rbx{fill:rgba(179,74,26,.10);stroke:#b34a1a;stroke-width:1.5}
+.good{fill:#0f7a4d}.gbx{fill:rgba(15,122,77,.10);stroke:#0f7a4d;stroke-width:1.5}
+.gok{fill:#fff;stroke:#0f7a4d;stroke-width:1.6}
+.erk{fill:#fff;stroke:#b8321c;stroke-width:1.6}
+.bad{fill:#b8321c}.bbx{fill:rgba(184,50,28,.09);stroke:#b8321c;stroke-width:1.5}
+.blue{fill:#1d4f91}.ubx{fill:rgba(29,79,145,.09);stroke:#1d4f91;stroke-width:1.5}
+.ghost{fill:#ece9de;stroke:#cfcabb;stroke-width:1.2}
+.dim{fill:#a5a296}
+@media (prefers-color-scheme: dark){
+.bg{fill:#1b1a17;stroke:#2e2c27}
+.ink{fill:#ecebe5}.mut{fill:#a09e95}
+.ln{stroke:#ecebe5}.lnm{stroke:#6d6a60}
+.lnr{stroke:#e0763f}.lng{stroke:#4fc48f}.lnb{stroke:#f2735c}.lnu{stroke:#7fb0ee}
+.bx{fill:#25231f;stroke:#3a3832}.bxw{fill:#1b1a17;stroke:#3a3832}
+.rust{fill:#e0763f}.rbx{fill:rgba(224,118,63,.14);stroke:#e0763f}
+.good{fill:#4fc48f}.gbx{fill:rgba(79,196,143,.13);stroke:#4fc48f}.gok{fill:#1b1a17;stroke:#4fc48f}.erk{fill:#1b1a17;stroke:#f2735c}
+.bad{fill:#f2735c}.bbx{fill:rgba(242,115,92,.13);stroke:#f2735c}
+.blue{fill:#7fb0ee}.ubx{fill:rgba(127,176,238,.12);stroke:#7fb0ee}
+.ghost{fill:#2a2824;stroke:#3a3832}.dim{fill:#6d6a60}
+}
+.mk-ah-iterator-ln{fill:#141413}@media (prefers-color-scheme: dark){.mk-ah-iterator-ln{fill:#ecebe5}}</style><defs><marker id="ah-iterator-ln" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-ah-iterator-ln"/></marker></defs><rect x=".6" y=".6" width="818.8" height="248.8" rx="12" class="bg"/><text x="30" y="34" class="ink m" font-size="15" text-anchor="start" font-weight="500">(1..=6).filter(even).map(x10).collect()</text><rect x="30" y="80" width="160" height="56" rx="8" class="bx"/><text x="110" y="114" class="ink m" font-size="15" text-anchor="middle">1 2 3 4 5 6</text><text x="110" y="160" class="mut s" font-size="12" text-anchor="middle">початок</text><rect x="230" y="80" width="160" height="56" rx="8" class="ubx"/><text x="310" y="114" class="ink m" font-size="15" text-anchor="middle">2 4 6</text><text x="310" y="160" class="mut s" font-size="12" text-anchor="middle">filter: лишити парні</text><rect x="430" y="80" width="160" height="56" rx="8" class="gbx"/><text x="510" y="114" class="ink m" font-size="15" text-anchor="middle">20 40 60</text><text x="510" y="160" class="mut s" font-size="12" text-anchor="middle">map: помножити на 10</text><rect x="630" y="80" width="160" height="56" rx="8" class="rbx"/><text x="710" y="114" class="ink m" font-size="15" text-anchor="middle">[20, 40, 60]</text><text x="710" y="160" class="mut s" font-size="12" text-anchor="middle">collect: у Vec</text><line x1="194" y1="108" x2="228" y2="108" class="ln" marker-end="url(#ah-iterator-ln)"/><line x1="394" y1="108" x2="428" y2="108" class="ln" marker-end="url(#ah-iterator-ln)"/><line x1="594" y1="108" x2="628" y2="108" class="ln" marker-end="url(#ah-iterator-ln)"/><text x="30" y="214" class="ink s" font-size="13" text-anchor="start">Нічого не виконується, доки collect не попросить результати. Кожне значення по черзі проходить увесь конвеєр.</text></svg>

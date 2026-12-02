@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `book/`: *Rust for Everyone*, a free beginner Rust book, as Markdown in 15 languages (English and 14 draft
+  translations), licensed CC BY 4.0. It is not part of the crate or the npm package (`exclude` in `Cargo.toml`).
 - `gate`'s `runtime` check judges a path dependency's `include_str!` and `#[path]` against that
   dependency's own crate: a library the port moved into after a hand lift (`core-lib = { path =
   "../core/lib" }`) can keep `#[path = "port/doors.rs"] mod doors;` and include its own

@@ -177,6 +177,10 @@ rust-anything doctor          # orijinalınızın ehtiyac duyduğu runtime-ları
 | `rust-anything log <repo>` | Hər işə salma və ya söndürmə, hər wire, lift və gate nəticəsi, `rust/audit.jsonl`-dən |
 | `rust-anything setup` / `doctor` / `mcp` | Agentlər üçün quraşdırma, runtime yoxlaması, MCP server |
 
+## Rust öyrənin
+
+Rust-a təzə başlayırsınız, yoxsa başqa dildən gəlirsiniz? [**Rust for Everyone**](../book/) pulsuz başlanğıc kitabıdır. İçindəki hər kod nümunəsi tərtib edilib və işə salınıb, kitab da elə burada, GitHub-da oxunmaq üçün yazılıb. O, ingilis dilindədir və 14 digər dildədir. Tərcümələr qaralamadır, ana dilli oxucuların onları düzəltməsi xoş qarşılanır ([necə](../book/REVIEWING.md)).
+
 ## Lisenziya
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Repozitoriyanızdakı portlar və yaradılmış kod sizindir.

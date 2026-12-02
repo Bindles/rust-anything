@@ -1,0 +1,58 @@
+<!-- i18n: source=d013b583 status=draft -->
+
+# Sözlük
+
+<div class="lede">
+
+Bu kitaptaki sözcüklerin kısa tanımları, alfabetik sırayla. Sayı, daha fazlasını nerede okuyacağını
+söyler.
+
+</div>
+
+| Terim                                        | Anlamı                                                                                                                        | Böl.                                                            |
+|----------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
+| **Cargo**                                    | Rust’ın derleme aracı, paket yöneticisi ve test çalıştırıcısı.                                                                | [1](01-hello-cargo.md)                                          |
+| **Crate**                                    | Bir derleme birimi: bir program ya da bir kütüphane.                                                                          | [12](12-modules-crates-tests.md)                                |
+| **Değiştirilebilir (Mutable)**               | Değiştirilebilen. `mut` ile işaretlenir.                                                                                      | [2](02-values-and-variables.md)                                 |
+| **Değiştirilemez (Immutable)**               | Değiştirilemeyen. Değişkenler, `mut` ile işaretlenmedikçe değiştirilemezdir.                                                  | [2](02-values-and-variables.md)                                 |
+| **Demet (Tuple)**                            | Farklı türlerde olabilen değerlerin sabit boyutlu grubu.                                                                      | [2](02-values-and-variables.md)                                 |
+| **Derleyici (Compiler)**                     | Kodunu denetleyip bir programa çeviren program (`rustc`).                                                                     | [1](01-hello-cargo.md)                                          |
+| **Desen (Pattern)**                          | Bir değerin `match`, `if let` ve `let` içinde karşılaştırıldığı bir biçim.                                                    | [7](07-enums-and-match.md)                                      |
+| **Deyim (Statement)**                        | Bir şey yapan ve değer vermeyen kod, `let x = 5;` gibi.                                                                       | [3](03-functions-and-control-flow.md)                           |
+| **Dilim (Slice)**                            | Bir listenin ya da metnin bir parçasına referans: `&s[0..3]`.                                                                 | [5](05-borrowing.md)                                            |
+| **Dizi (Array)**                             | Tek türden değerlerin sabit boyutlu bir listesi: `[1, 2, 3]`.                                                                 | [2](02-values-and-variables.md)                                 |
+| **Enum**                                     | Birkaç varyanttan biri olan bir tür.                                                                                          | [7](07-enums-and-match.md)                                      |
+| **Gölgeleme (Shadowing)**                    | Eski bir değişkenin adıyla yeni bir değişken yapmak.                                                                          | [2](02-values-and-variables.md)                                 |
+| **İfade (Expression)**                       | Bir değer hesaplayan kod, `a + b` gibi.                                                                                       | [3](03-functions-and-control-flow.md)                           |
+| **İlişkili fonksiyon (Associated function)** | `self` almayan, bir `impl` bloğundaki ve `::` ile çağrılan fonksiyon; `String::from` gibi.                                    | [6](06-structs-and-methods.md)                                  |
+| **Jenerik (Generic)**                        | Birçok türle çalışan, `T` gibi bir tür parametresi kullanan kod.                                                              | [10](10-traits-and-generics.md)                                 |
+| **Kapanış (Closure)**                        | `\|x\| x + 1` diye yazılan, çevresindeki değişkenleri kullanabilen küçük, adsız bir fonksiyon.                                  | [11](11-closures-and-iterators.md)                              |
+| **Kapsam (Scope)**                           | Bir değişkenin var olduğu kod bölümü, onu kapatan `}` işaretine kadar.                                                        | [4](04-ownership.md)                                            |
+| **Klon (Clone)**                             | Bir değerin `.clone()` ile tam, bağımsız bir kopyasını yapmak.                                                                | [4](04-ownership.md)                                            |
+| **Kol (Arm)**                                | Bir `match`’in bir satırı: bir desen, `=>` ve bir ifade.                                                                      | [7](07-enums-and-match.md)                                      |
+| **Kopya (Copy)**                             | Taşınmak yerine kopyalanan bir tür, örneğin bir tam sayı.                                                                     | [4](04-ownership.md)                                            |
+| **Makro (Macro)**                            | Kod yazan kod. Fonksiyon benzeri makrolar, `println!` gibi `!` ile biter.                                                     | [1](01-hello-cargo.md)                                          |
+| **Metot (Method)**                           | Bir türe ait olan ve noktayla çağrılan fonksiyon.                                                                             | [6](06-structs-and-methods.md)                                  |
+| **Modül (Module)**                           | Bir crate içinde adı olan bir kod grubu.                                                                                      | [12](12-modules-crates-tests.md)                                |
+| **Option**                                   | `Some(value)` ya da `None` olan bir enum. Rust’ın `null` yerine kullandığı şey.                                               | [7](07-enums-and-match.md)                                      |
+| **Öbek (Heap)**                              | Boyutu önceden bilinmeyen veriler için bellek alanı.                                                                          | [4](04-ownership.md)                                            |
+| **Ödünç alma (Borrow)**                      | Bir değere sahip olmadan onu bir referans üzerinden kullanmak.                                                                | [5](05-borrowing.md)                                            |
+| **Paket (Package)**                          | `cargo new` komutunun oluşturduğu şey: içinde bir `Cargo.toml` olan klasör.                                                   | [12](12-modules-crates-tests.md)                                |
+| **Panik (Panic)**                            | Programı durduran bir çökme; yazılım hataları için kullanılır.                                                                | [8](08-collections.md), [9](09-errors.md)                       |
+| **Referans (Reference)**                     | Bir değere sahip olmadan ona ulaşmanı sağlayan bir adres. `&x` diye yazılır.                                                  | [5](05-borrowing.md)                                            |
+| **Result**                                   | `Ok(value)` ya da `Err(error)` olan bir enum.                                                                                 | [9](09-errors.md)                                               |
+| **Sahip (Owner)**                            | Bir değerden ve onu yok etmekten sorumlu tek değişken.                                                                        | [4](04-ownership.md)                                            |
+| **`&str`**                                   | Ödünç alınmış bir metin parçası. Metin değişmezlerinin türü budur.                                                            | [5](05-borrowing.md)                                            |
+| **String**                                   | Sahibi olduğun, büyüyebilen metin.                                                                                            | [8](08-collections.md)                                          |
+| **Struct**                                   | Adlı alanları bir araya getiren bir tür.                                                                                      | [6](06-structs-and-methods.md)                                  |
+| **Taşıma (Move)**                            | Sahipliği bir değişkenden ötekine geçirmek. Eski değişken kullanılamaz.                                                       | [4](04-ownership.md)                                            |
+| **Trait**                                    | Bir türün sahip olacağını vaat ettiği metotlar kümesi.                                                                        | [10](10-traits-and-generics.md)                                 |
+| **Trait sınırı (Trait bound)**               | Jenerik bir türe getirilen koşul, `T: PartialOrd` gibi.                                                                       | [10](10-traits-and-generics.md)                                 |
+| **Tür çıkarımı (Type inference)**            | Derleyicinin bir türü senin yerine bulması.                                                                                   | [2](02-values-and-variables.md)                                 |
+| **Türetme (Derive)**                         | `#[derive(...)]`: derleyiciden yaygın bir trait’i senin için yazmasını iste.                                                  | [6](06-structs-and-methods.md), [10](10-traits-and-generics.md) |
+| **Varyant (Variant)**                        | Bir enum’un seçeneklerinden biri.                                                                                             | [7](07-enums-and-match.md)                                      |
+| **Vec**                                      | Öbekte yaşayan, büyüyebilen bir liste.                                                                                        | [8](08-collections.md)                                          |
+| **Yaşam süresi (Lifetime)**                  | Bir referansın ne kadar süre geçerli kaldığı. `'a` gibi bir etiket, bir fonksiyona giren referansları çıkan referansa bağlar. | [10](10-traits-and-generics.md)                                 |
+| **Yığın (Stack)**                            | Sabit boyutlu veriler ve fonksiyon çağrıları için hızlı bellek alanı.                                                         | [4](04-ownership.md)                                            |
+| **Yineleyici (Iterator)**                    | Öğeleri teker teker veren bir şey.                                                                                            | [11](11-closures-and-iterators.md)                              |
+| **Yok etme (Drop)**                          | Sahibi kapsam dışına çıkınca bir değeri yok edip serbest bırakmak.                                                            | [4](04-ownership.md)                                            |

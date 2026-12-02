@@ -177,6 +177,10 @@ rust-anything doctor          # 檢查原始程式需要的執行環境，並附
 | `rust-anything log <repo>` | 每一次啟用或關閉，以及每個 wire、lift 和 gate 的結果，來自 `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | 為代理安裝、檢查執行環境、MCP 伺服器 |
 
+## 學習 Rust
+
+剛接觸 Rust，或是從其他程式語言轉過來？[**Rust for Everyone**](../book/)是一本免費的入門書。書中每個程式碼範例都經過編譯並執行，而且是為了直接在 GitHub 上閱讀而寫。本書有英文版和另外 14 種語言的版本。翻譯目前是草稿，歡迎母語人士來修正（[怎麼做](../book/REVIEWING.md)）。
+
 ## 授權條款
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman)。你在自己儲存庫中產生的移植程式碼與產物均歸你所有。

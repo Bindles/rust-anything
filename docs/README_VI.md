@@ -177,6 +177,10 @@ rust-anything doctor          # kiểm tra các runtime mà bản gốc cần, k
 | `rust-anything log <repo>` | Mọi lần bật hoặc tắt, mọi kết quả wire, lift và gate, từ `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | Cài đặt cho agent, kiểm tra runtime, server MCP |
 
+## Học Rust
+
+Bạn mới làm quen với Rust, hay đến từ một ngôn ngữ khác? [**Rust cho mọi người**](../book/vi/README.md) là cuốn sách miễn phí dành cho người mới bắt đầu. Mọi ví dụ code trong sách đều đã được biên dịch và chạy, và sách được viết để đọc ngay tại đây trên GitHub. Sách có bản tiếng Anh và 14 ngôn ngữ khác. Các bản dịch chỉ là bản nháp, và người bản ngữ được hoan nghênh sửa ([cách làm](../book/REVIEWING.md)).
+
 ## Giấy phép
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Các bản port và code được tạo trong repo thuộc về bạn.

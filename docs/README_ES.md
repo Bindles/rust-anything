@@ -177,6 +177,10 @@ rust-anything doctor          # comprueba los runtimes que necesita tu original,
 | `rust-anything log <repo>` | Cada activación o desactivación y cada resultado de wire, lift y gate, desde `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | Instalación para agentes, comprobación de runtimes, servidor MCP |
 
+## Aprende Rust
+
+¿Eres nuevo en Rust o vienes de otro lenguaje? [**Rust para todos**](../book/es/README.md) es un libro gratuito para principiantes. Todos los ejemplos de código que contiene se compilaron y ejecutaron, y está escrito para leerse aquí mismo, en GitHub. Está en inglés y en otros 14 idiomas. Las traducciones son borradores y los hablantes nativos son bienvenidos a corregirlas ([cómo](../book/REVIEWING.md)).
+
 ## Licencia
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Los portes y el código generado en tu repositorio son tuyos.

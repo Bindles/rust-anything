@@ -177,6 +177,10 @@ rust-anything doctor          # 원본에 필요한 런타임을 점검하고, �
 | `rust-anything log <repo>` | 모든 켜기와 끄기, wire, lift, gate 결과를 `rust/audit.jsonl`에서 보여 줌 |
 | `rust-anything setup` / `doctor` / `mcp` | 에이전트용 설치, 런타임 점검, MCP 서버 |
 
+## Rust 배우기
+
+Rust가 처음이신가요, 아니면 다른 언어를 쓰다 오셨나요? [**모두를 위한 Rust**](../book/ko/README.md)는 무료 입문서입니다. 이 책의 모든 코드 예제는 컴파일하고 실행해 확인했으며, 바로 여기 GitHub에서 읽을 수 있도록 썼습니다. 영어와 다른 14개 언어로 제공됩니다. 번역은 초안이며, 원어민의 수정을 환영합니다([방법](../book/REVIEWING.md)).
+
 ## 라이선스
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). 저장소 내 포팅 결과물과 생성된 코드는 여러분의 것입니다.

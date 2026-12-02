@@ -11,7 +11,7 @@ categories = ["command-line-utilities", "development-tools", "wasm"]
 repository = "https://github.com/erkamyaman/rust-anything"
 homepage = "https://rustanything.ai"
 documentation = "https://rustanything.ai/docs/introduction/what-is-rust-anything"
-exclude = ["demo/", "npm/", "docs/", ".github/", "scripts/", "server.json", "tests/fixtures/**/node_modules"]
+exclude = ["demo/", "npm/", "docs/", "book/", ".github/", "scripts/", "server.json", "tests/fixtures/**/node_modules"]
 
 [dependencies]
 anyhow = "1"

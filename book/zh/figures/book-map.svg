@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 330" role="img" aria-labelledby="t-book-map d-book-map"><title id="t-book-map">读完本书的路线</title><desc id="d-book-map">四个部分，十三章。第二部分，也就是讲所有权和借用的第4章和第5章，被标成需要放慢速度的部分。</desc><style>
+.bg{fill:#fff;stroke:#e4e1d6;stroke-width:1.2}
+.ink{fill:#141413}.mut{fill:#5e5d59}.wh{fill:#fff}
+.m,.s{white-space:pre;font-variant-ligatures:none;direction:ltr}
+.s{font-family:'IBM Plex Sans',"Noto Sans CJK SC","Noto Sans SC","PingFang SC","Microsoft YaHei","Source Han Sans SC",'Inter',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}
+.m{font-family:'IBM Plex Mono','JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+.ln{stroke:#141413;fill:none;stroke-width:1.6}.lnm{stroke:#a5a296;fill:none;stroke-width:1.3}
+.lnr{stroke:#b34a1a;fill:none;stroke-width:2}.lng{stroke:#0f7a4d;fill:none;stroke-width:2}
+.lnb{stroke:#b8321c;fill:none;stroke-width:2}.lnu{stroke:#1d4f91;fill:none;stroke-width:2}
+.dash{stroke-dasharray:5 5}
+.bx{fill:#f4f1e8;stroke:#cfcabb;stroke-width:1.2}
+.bxw{fill:#fff;stroke:#cfcabb;stroke-width:1.2}
+.rust{fill:#b34a1a}.rbx{fill:rgba(179,74,26,.10);stroke:#b34a1a;stroke-width:1.5}
+.good{fill:#0f7a4d}.gbx{fill:rgba(15,122,77,.10);stroke:#0f7a4d;stroke-width:1.5}
+.gok{fill:#fff;stroke:#0f7a4d;stroke-width:1.6}
+.erk{fill:#fff;stroke:#b8321c;stroke-width:1.6}
+.bad{fill:#b8321c}.bbx{fill:rgba(184,50,28,.09);stroke:#b8321c;stroke-width:1.5}
+.blue{fill:#1d4f91}.ubx{fill:rgba(29,79,145,.09);stroke:#1d4f91;stroke-width:1.5}
+.ghost{fill:#ece9de;stroke:#cfcabb;stroke-width:1.2}
+.dim{fill:#a5a296}
+@media (prefers-color-scheme: dark){
+.bg{fill:#1b1a17;stroke:#2e2c27}
+.ink{fill:#ecebe5}.mut{fill:#a09e95}
+.ln{stroke:#ecebe5}.lnm{stroke:#6d6a60}
+.lnr{stroke:#e0763f}.lng{stroke:#4fc48f}.lnb{stroke:#f2735c}.lnu{stroke:#7fb0ee}
+.bx{fill:#25231f;stroke:#3a3832}.bxw{fill:#1b1a17;stroke:#3a3832}
+.rust{fill:#e0763f}.rbx{fill:rgba(224,118,63,.14);stroke:#e0763f}
+.good{fill:#4fc48f}.gbx{fill:rgba(79,196,143,.13);stroke:#4fc48f}.gok{fill:#1b1a17;stroke:#4fc48f}.erk{fill:#1b1a17;stroke:#f2735c}
+.bad{fill:#f2735c}.bbx{fill:rgba(242,115,92,.13);stroke:#f2735c}
+.blue{fill:#7fb0ee}.ubx{fill:rgba(127,176,238,.12);stroke:#7fb0ee}
+.ghost{fill:#2a2824;stroke:#3a3832}.dim{fill:#6d6a60}
+}
+</style><defs></defs><rect x=".6" y=".6" width="818.8" height="328.8" rx="12" class="bg"/><text x="30" y="34" class="ink s" font-size="16" text-anchor="start" font-weight="600">四个部分，十三章</text><rect x="30" y="70" width="156" height="124" rx="8" class="bx"/><text x="42" y="96" class="ink s" font-size="12" text-anchor="start" font-weight="600">一  第一步</text><rect x="42" y="118" width="40" height="56" rx="6" class="bxw"/><text x="62.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">1</text><rect x="88" y="118" width="40" height="56" rx="6" class="bxw"/><text x="108.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">2</text><rect x="134" y="118" width="40" height="56" rx="6" class="bxw"/><text x="154.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">3</text><rect x="200" y="70" width="110" height="124" rx="8" class="rbx"/><text x="212" y="96" class="rust s" font-size="12" text-anchor="start" font-weight="600">二  所有权</text><rect x="212" y="118" width="40" height="56" rx="6" class="bxw"/><text x="232.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">4</text><rect x="258" y="118" width="40" height="56" rx="6" class="bxw"/><text x="278.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">5</text><rect x="324" y="70" width="110" height="124" rx="8" class="bx"/><text x="336" y="96" class="ink s" font-size="12" text-anchor="start" font-weight="600">三  自定义类型</text><rect x="336" y="118" width="40" height="56" rx="6" class="bxw"/><text x="356.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">6</text><rect x="382" y="118" width="40" height="56" rx="6" class="bxw"/><text x="402.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">7</text><rect x="448" y="70" width="294" height="124" rx="8" class="bx"/><text x="460" y="96" class="ink s" font-size="12" text-anchor="start" font-weight="600">四  真正的程序</text><rect x="460" y="118" width="40" height="56" rx="6" class="bxw"/><text x="480.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">8</text><rect x="506" y="118" width="40" height="56" rx="6" class="bxw"/><text x="526.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">9</text><rect x="552" y="118" width="40" height="56" rx="6" class="bxw"/><text x="572.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">10</text><rect x="598" y="118" width="40" height="56" rx="6" class="bxw"/><text x="618.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">11</text><rect x="644" y="118" width="40" height="56" rx="6" class="bxw"/><text x="664.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">12</text><rect x="690" y="118" width="40" height="56" rx="6" class="bxw"/><text x="710.0" y="154" class="ink m" font-size="20" text-anchor="middle" font-weight="500">13</text><text x="30" y="236" class="rust s" font-size="13" text-anchor="start" font-weight="600">这里慢下来：</text><text x="30" y="258" class="ink s" font-size="13" text-anchor="start">第4章和第5章讲的是让 Rust 与众不同的那个想法。大多数人会读两遍。</text><text x="30" y="280" class="ink s" font-size="13" text-anchor="start">这很正常。</text><text x="30" y="312" class="mut s" font-size="13" text-anchor="start">读完第 1 章到第 7 章，你就已经能写出有用的程序了。</text></svg>

@@ -177,6 +177,10 @@ rust-anything doctor          # orijinalinizin ihtiyaç duyduğu çalışma orta
 | `rust-anything log <repo>` | Her devreye alma ya da kapatma, her wire, lift ve gate sonucu, `rust/audit.jsonl` dosyasından |
 | `rust-anything setup` / `doctor` / `mcp` | Ajanlar için kurulum, çalışma ortamı kontrolü, MCP sunucusu |
 
+## Rust öğrenin
+
+Rust'a yeni mi başlıyorsunuz, yoksa başka bir dilden mi geliyorsunuz? [**Herkes İçin Rust**](../book/tr/README.md) ücretsiz bir başlangıç kitabıdır. İçindeki her kod örneği derlendi ve çalıştırıldı; kitap, tam burada, GitHub'da okunmak üzere yazıldı. İngilizce ve 14 başka dilde var. Çeviriler, anadili konuşanların düzeltmesine açık taslaklardır ([nasıl](../book/REVIEWING.md)).
+
 ## Lisans
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Reponuzdaki portlar ve üretilmiş kod sizindir.

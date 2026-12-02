@@ -177,6 +177,10 @@ rust-anything doctor          # prüft die Laufzeitumgebungen, die dein Original
 | `rust-anything log <repo>` | Jedes Ein- oder Ausschalten, jedes wire-, lift- und gate-Ergebnis, aus `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | Installation für Agenten, Laufzeiten prüfen, MCP-Server |
 
+## Rust lernen
+
+Neu bei Rust oder kommst du aus einer anderen Sprache? [**Rust für alle**](../book/de/README.md) ist ein kostenloses Buch für Einsteiger. Jedes Codebeispiel darin wurde kompiliert und ausgeführt, und es ist so geschrieben, dass man es direkt hier auf GitHub lesen kann. Es gibt es auf Englisch und in 14 weiteren Sprachen. Die Übersetzungen sind Entwürfe, die Muttersprachler gern korrigieren dürfen ([wie](../book/REVIEWING.md)).
+
 ## Lizenz
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Portierungen und generierter Code in

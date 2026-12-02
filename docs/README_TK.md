@@ -177,6 +177,10 @@ rust-anything doctor          # asyl programmaňyza gerek bolan işleýiş gurş
 | `rust-anything log <repo>` | Her işe goýbermek ýa-da öçürmek, her wire, lift we gate netijesi, `rust/audit.jsonl` içinden |
 | `rust-anything setup` / `doctor` / `mcp` | Agentler üçin gurnama, işleýiş gurşawlaryny barlamak, MCP serweri |
 
+## Rust öwreniň
+
+Rust-a täzemi ýa-da başga bir diliň ýanyndan gelýärsiňizmi? [**Rust for Everyone**](../book/) mugt başlangyç kitaby. Onuň içindäki her kod mysaly kompilirlenip işledildi, kitap bolsa şu ýerde, GitHub-da okalar ýaly ýazyldy. Ol iňlis dilinde we başga 14 dilde bar. Terjimeler garalama, olary ene dilinde gürleýänleriň düzedenine şat bolarys ([nähili](../book/REVIEWING.md)).
+
 ## Ygtyýarnama
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Repozitoriýiňizdäki portlar we döredilen kod siziňki.

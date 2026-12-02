@@ -181,6 +181,10 @@ rust-anything doctor          # உங்க original code-க்குத் �
 | `rust-anything log <repo>` | `rust/audit.jsonl`-ல இருந்து ஒவ்வொரு on/off, wire, lift மற்றும் gate result |
 | `rust-anything setup` / `doctor` / `mcp` | Agents-க்கு install, runtimes check, MCP server |
 
+## Rust கத்துக்கோங்க
+
+Rust-க்கு புதுசா, இல்ல வேற language-ல இருந்து வர்றீங்களா? [**Rust for Everyone**](../book/) ஒரு இலவச beginner book. இதுல இருக்கிற ஒவ்வொரு code example-உம் compile பண்ணி run பண்ணது, இதை GitHub-லயே படிக்கிற மாதிரி எழுதியிருக்கு. இது English-லயும் இன்னும் 14 மொழிகள்லயும் இருக்கு. Translations இன்னும் drafts தான்; தாய்மொழி பேசுறவங்க திருத்தினா வரவேற்போம் ([எப்படி](../book/REVIEWING.md)).
+
 ## License
 
 உங்க விருப்பப்படி [MIT](../LICENSE-MIT) அல்லது [Apache-2.0](../LICENSE-APACHE) license. © [Erkam Yaman](https://github.com/erkamyaman). உங்க repo-ல இருக்கும் ports மற்றும் generate ஆன code உங்களோடது.

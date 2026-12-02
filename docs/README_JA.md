@@ -177,6 +177,10 @@ rust-anything doctor          # オリジナルに必要なランタイムを確
 | `rust-anything log <repo>` | すべての有効化と無効化、wire、lift、gate の結果を `rust/audit.jsonl` から表示 |
 | `rust-anything setup` / `doctor` / `mcp` | エージェント向けインストール、ランタイム確認、MCP サーバー |
 
+## Rust を学ぶ
+
+Rust は初めての方も、他の言語から来た方も。[**みんなのRust**](../book/ja/README.md) は無料の初心者向けの本です。収録しているコード例はすべてコンパイルして実行済みで、GitHub 上でそのまま読めるように書かれています。英語と他の 14 言語で読めます。翻訳はドラフトの段階で、ネイティブスピーカーによる修正を歓迎します（[方法](../book/REVIEWING.md)）。
+
 ## ライセンス
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman)。あなたのリポジトリ内の移植版および生成コードはすべてあなたのものです。

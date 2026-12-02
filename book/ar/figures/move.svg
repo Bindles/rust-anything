@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 360" role="img" aria-labelledby="t-move d-move"><title id="t-move">ماذا يفعل let s2 = s1</title><desc id="d-move">لوحتان. قبل: s1 يشير إلى النص في الكومة. بعد: s2 يشير إليه، ويُعلَّم s1 بأنه نُقل ولم يعد صالحًا.</desc><style>
+.bg{fill:#fff;stroke:#e4e1d6;stroke-width:1.2}
+.ink{fill:#141413}.mut{fill:#5e5d59}.wh{fill:#fff}
+.m,.s{white-space:pre;font-variant-ligatures:none;direction:ltr}
+.s{font-family:'IBM Plex Sans',"Noto Sans Arabic","Noto Naskh Arabic","Segoe UI","Tahoma",'Inter',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}
+.m{font-family:'IBM Plex Mono','JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+.ln{stroke:#141413;fill:none;stroke-width:1.6}.lnm{stroke:#a5a296;fill:none;stroke-width:1.3}
+.lnr{stroke:#b34a1a;fill:none;stroke-width:2}.lng{stroke:#0f7a4d;fill:none;stroke-width:2}
+.lnb{stroke:#b8321c;fill:none;stroke-width:2}.lnu{stroke:#1d4f91;fill:none;stroke-width:2}
+.dash{stroke-dasharray:5 5}
+.bx{fill:#f4f1e8;stroke:#cfcabb;stroke-width:1.2}
+.bxw{fill:#fff;stroke:#cfcabb;stroke-width:1.2}
+.rust{fill:#b34a1a}.rbx{fill:rgba(179,74,26,.10);stroke:#b34a1a;stroke-width:1.5}
+.good{fill:#0f7a4d}.gbx{fill:rgba(15,122,77,.10);stroke:#0f7a4d;stroke-width:1.5}
+.gok{fill:#fff;stroke:#0f7a4d;stroke-width:1.6}
+.erk{fill:#fff;stroke:#b8321c;stroke-width:1.6}
+.bad{fill:#b8321c}.bbx{fill:rgba(184,50,28,.09);stroke:#b8321c;stroke-width:1.5}
+.blue{fill:#1d4f91}.ubx{fill:rgba(29,79,145,.09);stroke:#1d4f91;stroke-width:1.5}
+.ghost{fill:#ece9de;stroke:#cfcabb;stroke-width:1.2}
+.dim{fill:#a5a296}
+@media (prefers-color-scheme: dark){
+.bg{fill:#1b1a17;stroke:#2e2c27}
+.ink{fill:#ecebe5}.mut{fill:#a09e95}
+.ln{stroke:#ecebe5}.lnm{stroke:#6d6a60}
+.lnr{stroke:#e0763f}.lng{stroke:#4fc48f}.lnb{stroke:#f2735c}.lnu{stroke:#7fb0ee}
+.bx{fill:#25231f;stroke:#3a3832}.bxw{fill:#1b1a17;stroke:#3a3832}
+.rust{fill:#e0763f}.rbx{fill:rgba(224,118,63,.14);stroke:#e0763f}
+.good{fill:#4fc48f}.gbx{fill:rgba(79,196,143,.13);stroke:#4fc48f}.gok{fill:#1b1a17;stroke:#4fc48f}.erk{fill:#1b1a17;stroke:#f2735c}
+.bad{fill:#f2735c}.bbx{fill:rgba(242,115,92,.13);stroke:#f2735c}
+.blue{fill:#7fb0ee}.ubx{fill:rgba(127,176,238,.12);stroke:#7fb0ee}
+.ghost{fill:#2a2824;stroke:#3a3832}.dim{fill:#6d6a60}
+}
+.mk-ah-move-lnr{fill:#b34a1a}.mk-ah-move-lnm{fill:#a5a296}@media (prefers-color-scheme: dark){.mk-ah-move-lnr{fill:#e0763f}.mk-ah-move-lnm{fill:#6d6a60}}</style><defs><marker id="ah-move-lnr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-ah-move-lnr"/></marker><marker id="ah-move-lnm" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-ah-move-lnm"/></marker></defs><rect x=".6" y=".6" width="818.8" height="358.8" rx="12" class="bg"/><text x="30" y="40" class="ink m" font-size="15" text-anchor="start" font-weight="500">قبل</text><rect x="30" y="62" width="170" height="78" rx="8" class="bxw"/><text x="44" y="86" class="ink m" font-size="14" text-anchor="start" font-weight="500">s1</text><text x="44" y="112" class="mut m" font-size="11" text-anchor="start">ptr  len 5  cap 5</text><rect x="30" y="220" width="170" height="56" rx="8" class="rbx"/><text x="52" y="255" class="ink m" font-size="16" text-anchor="middle">h</text><text x="82" y="255" class="ink m" font-size="16" text-anchor="middle">e</text><text x="112" y="255" class="ink m" font-size="16" text-anchor="middle">l</text><text x="142" y="255" class="ink m" font-size="16" text-anchor="middle">l</text><text x="172" y="255" class="ink m" font-size="16" text-anchor="middle">o</text><text x="115" y="300" class="mut s" font-size="12" text-anchor="middle">الكومة</text><path d="M 115 142 L 115 218" class="lnr" marker-end="url(#ah-move-lnr)"/><text x="430" y="40" class="ink m" font-size="15" text-anchor="start" font-weight="500">بعد  let s2 = s1;</text><rect x="430" y="62" width="170" height="78" rx="8" class="ghost"/><text x="444" y="86" class="dim m" font-size="14" text-anchor="start" font-weight="500">s1</text><text x="444" y="112" class="dim m" font-size="11" text-anchor="start">ptr  len 5  cap 5</text><rect x="430" y="220" width="170" height="56" rx="8" class="rbx"/><text x="452" y="255" class="ink m" font-size="16" text-anchor="middle">h</text><text x="482" y="255" class="ink m" font-size="16" text-anchor="middle">e</text><text x="512" y="255" class="ink m" font-size="16" text-anchor="middle">l</text><text x="542" y="255" class="ink m" font-size="16" text-anchor="middle">l</text><text x="572" y="255" class="ink m" font-size="16" text-anchor="middle">o</text><text x="515" y="300" class="mut s" font-size="12" text-anchor="middle">الكومة</text><line x1="442" y1="97" x2="470" y2="97" class="lnb"/><rect x="526" y="70" width="66" height="20" rx="10" class="bbx"/><text x="559" y="84" class="bad m" font-size="11" text-anchor="middle" font-weight="500">نُقل</text><rect x="630" y="62" width="170" height="78" rx="8" class="rbx"/><text x="644" y="86" class="rust m" font-size="14" text-anchor="start" font-weight="500">s2</text><text x="644" y="112" class="mut m" font-size="11" text-anchor="start">ptr  len 5  cap 5</text><path d="M 715 142 C 715 190, 550 180, 530 218" class="lnr" marker-end="url(#ah-move-lnr)"/><path d="M 515 142 L 515 218" class="lnm" marker-end="url(#ah-move-lnm)"/><text x="530" y="186" class="dim m" font-size="11" text-anchor="start">ميت</text><text x="430" y="336" class="ink s" font-size="13" text-anchor="start">صار هناك مالك واحد: s2. تُحرَّر الكومة مرة واحدة.</text></svg>

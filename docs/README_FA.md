@@ -178,6 +178,10 @@ rust-anything doctor          # محیط‌های اجرایی موردنیاز 
 | `rust-anything log <repo>` | هر روشن یا خاموش کردن، و هر نتیجهٔ wire، lift و gate، از `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | نصب برای ایجنت‌ها، بررسی محیط‌های اجرایی، سرور MCP |
 
+## یادگیری Rust
+
+تازه‌وارد Rust هستید، یا از زبان دیگری می‌آیید؟ [**Rust for Everyone**](../book/) یک کتاب رایگان برای مبتدی‌هاست. همهٔ مثال‌های کد آن کامپایل و اجرا شده‌اند، و طوری نوشته شده که همین‌جا در GitHub خوانده شود. این کتاب به انگلیسی و 14 زبان دیگر موجود است. ترجمه‌ها پیش‌نویس‌اند و از اصلاح آن‌ها توسط بومی‌زبانان استقبال می‌شود ([چگونه](../book/REVIEWING.md)).
+
 ## مجوز
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). انتقال‌ها و کد تولیدشده در

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 400" role="img" aria-labelledby="t-borrow-timeline d-borrow-timeline"><title id="t-borrow-timeline">v로 할 수 있는 일, 줄마다</title><desc id="d-borrow-timeline">코드 4줄입니다. first라는 공유 참조자가 살아 있는 2줄과 3줄 동안 v는 읽을 수만 있고 바꿀 수는 없습니다. 3줄 뒤인 4줄에서는 v를 다시 바꿀 수 있습니다.</desc><style>
+.bg{fill:#fff;stroke:#e4e1d6;stroke-width:1.2}
+.ink{fill:#141413}.mut{fill:#5e5d59}.wh{fill:#fff}
+.m,.s{white-space:pre;font-variant-ligatures:none;direction:ltr}
+.s{font-family:'IBM Plex Sans',"Noto Sans CJK KR","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",'Inter',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}
+.m{font-family:'IBM Plex Mono','JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+.ln{stroke:#141413;fill:none;stroke-width:1.6}.lnm{stroke:#a5a296;fill:none;stroke-width:1.3}
+.lnr{stroke:#b34a1a;fill:none;stroke-width:2}.lng{stroke:#0f7a4d;fill:none;stroke-width:2}
+.lnb{stroke:#b8321c;fill:none;stroke-width:2}.lnu{stroke:#1d4f91;fill:none;stroke-width:2}
+.dash{stroke-dasharray:5 5}
+.bx{fill:#f4f1e8;stroke:#cfcabb;stroke-width:1.2}
+.bxw{fill:#fff;stroke:#cfcabb;stroke-width:1.2}
+.rust{fill:#b34a1a}.rbx{fill:rgba(179,74,26,.10);stroke:#b34a1a;stroke-width:1.5}
+.good{fill:#0f7a4d}.gbx{fill:rgba(15,122,77,.10);stroke:#0f7a4d;stroke-width:1.5}
+.gok{fill:#fff;stroke:#0f7a4d;stroke-width:1.6}
+.erk{fill:#fff;stroke:#b8321c;stroke-width:1.6}
+.bad{fill:#b8321c}.bbx{fill:rgba(184,50,28,.09);stroke:#b8321c;stroke-width:1.5}
+.blue{fill:#1d4f91}.ubx{fill:rgba(29,79,145,.09);stroke:#1d4f91;stroke-width:1.5}
+.ghost{fill:#ece9de;stroke:#cfcabb;stroke-width:1.2}
+.dim{fill:#a5a296}
+@media (prefers-color-scheme: dark){
+.bg{fill:#1b1a17;stroke:#2e2c27}
+.ink{fill:#ecebe5}.mut{fill:#a09e95}
+.ln{stroke:#ecebe5}.lnm{stroke:#6d6a60}
+.lnr{stroke:#e0763f}.lng{stroke:#4fc48f}.lnb{stroke:#f2735c}.lnu{stroke:#7fb0ee}
+.bx{fill:#25231f;stroke:#3a3832}.bxw{fill:#1b1a17;stroke:#3a3832}
+.rust{fill:#e0763f}.rbx{fill:rgba(224,118,63,.14);stroke:#e0763f}
+.good{fill:#4fc48f}.gbx{fill:rgba(79,196,143,.13);stroke:#4fc48f}.gok{fill:#1b1a17;stroke:#4fc48f}.erk{fill:#1b1a17;stroke:#f2735c}
+.bad{fill:#f2735c}.bbx{fill:rgba(242,115,92,.13);stroke:#f2735c}
+.blue{fill:#7fb0ee}.ubx{fill:rgba(127,176,238,.12);stroke:#7fb0ee}
+.ghost{fill:#2a2824;stroke:#3a3832}.dim{fill:#6d6a60}
+}
+</style><defs></defs><rect x=".6" y=".6" width="818.8" height="398.8" rx="12" class="bg"/><text x="30" y="34" class="ink s" font-size="16" text-anchor="start" font-weight="600">누군가 읽는 동안에는 아무도 바꿀 수 없습니다</text><text x="30" y="117" class="mut m" font-size="12" text-anchor="start">1</text><text x="52" y="117" class="ink m" font-size="13" text-anchor="start">let mut v = vec![1, 2, 3];</text><line x1="40" y1="140" x2="790" y2="140" class="lnm"/><text x="30" y="173" class="mut m" font-size="12" text-anchor="start">2</text><text x="52" y="173" class="ink m" font-size="13" text-anchor="start">let first = &amp;v[0];</text><line x1="40" y1="196" x2="790" y2="196" class="lnm"/><text x="30" y="229" class="mut m" font-size="12" text-anchor="start">3</text><text x="52" y="229" class="ink m" font-size="13" text-anchor="start">println!(&quot;{first}&quot;);</text><line x1="40" y1="252" x2="790" y2="252" class="lnm"/><text x="30" y="285" class="mut m" font-size="12" text-anchor="start">4</text><text x="52" y="285" class="ink m" font-size="13" text-anchor="start">v.push(4);</text><line x1="40" y1="308" x2="790" y2="308" class="lnm"/><text x="380" y="70" class="mut m" font-size="12" text-anchor="start">v로 할 수 있는 일:</text><text x="560" y="70" class="mut m" font-size="12" text-anchor="start">first로 할 수 있는 일:</text><rect x="376" y="92" width="150" height="36" rx="6" class="gbx"/><text x="392" y="115" class="good m" font-size="13" text-anchor="start" font-weight="500">읽기  쓰기</text><rect x="376" y="148" width="150" height="36" rx="6" class="ubx"/><text x="392" y="171" class="blue m" font-size="13" text-anchor="start" font-weight="500">읽기만</text><rect x="376" y="204" width="150" height="36" rx="6" class="ubx"/><text x="392" y="227" class="blue m" font-size="13" text-anchor="start" font-weight="500">읽기만</text><rect x="376" y="260" width="150" height="36" rx="6" class="gbx"/><text x="392" y="283" class="good m" font-size="13" text-anchor="start" font-weight="500">읽기  쓰기</text><rect x="556" y="148" width="130" height="36" rx="6" class="ubx"/><text x="572" y="171" class="blue m" font-size="13" text-anchor="start" font-weight="500">읽기</text><rect x="556" y="204" width="130" height="36" rx="6" class="ubx"/><text x="572" y="227" class="blue m" font-size="13" text-anchor="start" font-weight="500">읽기</text><text x="700" y="166" class="mut s" font-size="11" text-anchor="start">빌림 시작</text><text x="700" y="228" class="mut s" font-size="11" text-anchor="start">마지막 사용</text><text x="30" y="360" class="ink s" font-size="13" text-anchor="start">빌림은 만들어진 곳에서 마지막으로 사용되는 곳까지 이어집니다. 그 뒤에는 v가 다시 온전히 내 것입니다.</text><text x="30" y="380" class="mut s" font-size="13" text-anchor="start">4줄을 3줄보다 먼저 시도하면 컴파일러가 막습니다. 이것이 규칙의 전부입니다.</text></svg>

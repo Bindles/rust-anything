@@ -177,6 +177,10 @@ rust-anything doctor          # 检查原始代码需要的运行时，并给出
 | `rust-anything log <repo>` | 每一次启用或关闭，以及每个 wire、lift 和 gate 的结果，来自 `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | 为代理安装、检查运行时、MCP 服务器 |
 
+## 学习 Rust
+
+刚接触 Rust，或者从其他编程语言转过来？[**写给所有人的Rust**](../book/zh/README.md)是一本免费的入门书。书中每个代码示例都经过编译并运行，并且是为了直接在 GitHub 上阅读而写。本书有英文版和另外 14 种语言的版本。翻译目前是草稿，欢迎母语者来修正（[怎么做](../book/REVIEWING.md)）。
+
 ## 许可证
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman)。你在自己仓库中生成的移植代码与产物均归你所有。

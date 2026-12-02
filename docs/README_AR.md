@@ -178,6 +178,10 @@ rust-anything doctor          # يفحص بيئات التشغيل التي يح
 | `rust-anything log <repo>` | كل تفعيل أو إيقاف، وكل نتيجة لـ wire وlift وgate، من `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | التثبيت للوكلاء، وفحص بيئات التشغيل، وخادم MCP |
 
+## تعلّم Rust
+
+جديد على Rust، أو قادم من لغة أخرى؟ [**Rust للجميع**](../book/ar/README.md) كتاب مجاني للمبتدئين. كل مثال شيفرة فيه جرى تجميعه وتشغيله، وهو مكتوب ليُقرأ هنا مباشرة على GitHub. وهو متوفر بالإنجليزية و14 لغة أخرى. الترجمات مسودات، ويُرحَّب بتصحيحها من الناطقين الأصليين ([كيف](../book/REVIEWING.md)).
+
 ## الرخصة
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). النقول والشيفرة المولّدة في

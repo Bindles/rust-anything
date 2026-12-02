@@ -179,6 +179,10 @@ rust-anything doctor          # memeriksa runtime yang dibutuhkan versi asli And
 | `rust-anything log <repo>` | Setiap pengaktifan atau penonaktifan, serta setiap hasil wire, lift, dan gate, dari `rust/audit.jsonl` |
 | `rust-anything setup` / `doctor` / `mcp` | Instalasi untuk agen, pemeriksaan runtime, server MCP |
 
+## Belajar Rust
+
+Baru mengenal Rust, atau datang dari bahasa lain? [**Rust untuk Semua**](../book/id/README.md) adalah buku pemula yang gratis. Setiap contoh kode di dalamnya sudah dikompilasi dan dijalankan, dan buku ini ditulis untuk dibaca langsung di sini, di GitHub. Buku ini tersedia dalam bahasa Inggris dan 14 bahasa lain. Terjemahannya masih draf, dan penutur asli dipersilakan memperbaikinya ([cara](../book/REVIEWING.md)).
+
 ## Lisensi
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Port dan kode yang dihasilkan di repositori Anda adalah milik Anda.
