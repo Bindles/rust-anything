@@ -39,7 +39,7 @@ analyze --whole-app ──> app record ──> app front-door ──> per unit: 
 | 3. Fuzz | `rust-anything fuzz <crate>` | Fresh inputs from a new seed (`--seed`, `--cases`, `--time`) through the original and Rust, including recorded JSON and base64 JSON string arguments with random inner values; reports what the recording missed, and `--keep` adds those cases to it; `--generator <command>` takes each round's inputs from your own program instead ([Fuzz with your own inputs](#fuzz-with-your-own-inputs)) |
 | 3. Bench | `rust-anything bench <crate>` | Times the recorded cases on the original and on Rust, bridge included |
 | 4. Shadow | `rust-anything shadow <crate>` | Drop-in that runs both, returns the original's result, reports mismatches; `RUST_ANYTHING_MODE=old\|shadow\|new`. Not for PHP, C#, PowerShell and Swift: `shadow` refuses them and says what to do instead |
-| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), held-out inputs (fresh ones from a new seed and recorded arguments with one change each, `--held-out-cases N`, `0` turns it off; see [What gate refuses to count](#what-gate-refuses-to-count)), a recording that is neither stale (the original or a file it imports changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), nor missing its `recorded-from.json` (that fails closed), nor smaller than at the last passing gate, nor short of inputs `record` could not record, `accepted diffs` (known differences added since the last pass, or more than a tenth of the cases), `runtime` (the port runs, loads or links something outside itself), `spawns` (the port's own Rust starts another program), size (no more than 3x the original's lines plus 50), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran, for TS/JS and Python), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
+| 5. Gate | `rust-anything gate <crate>` | fmt, clippy `-D warnings`, tests, `unsafe` audit, nothing unported, a recorded failing case for every error path of the original, no `unwrap`/`expect`/`panic!` where the original returns an error (unless marked `// INFALLIBLE: <why>`), build, API, behavior (no `known-diffs.jsonl` entry that no longer differs), held-out inputs (fresh ones from a new seed and recorded arguments with one change each, `--held-out-cases N`, `0` turns it off; see [What gate refuses to count](#what-gate-refuses-to-count)), a recording that is neither stale (the original or a file it imports changed since `record`) nor altered (a recorded case edited or removed; cases `fuzz --keep` appended are fine), nor missing its `recorded-from.json` (that fails closed), nor smaller than at the last passing gate, nor short of inputs `record` could not record, `accepted diffs` (known differences added since the last pass, or more than a tenth of the cases), `runtime` (the port runs, loads or links something outside itself), `spawns` (the port's own Rust starts another program), size (no more than 3x the original's lines plus 50, or the `max` a [size decision](#a-larger-port-by-decision) allows the unit), and the [cheat guard](#what-gate-refuses-to-count). It also reports coverage (how many of the original's lines the recorded cases ran, for TS/JS and Python), and only warns, without failing, about a missing or out-of-date `Cargo.lock` and about advisories from `cargo deny` or `cargo audit` when one is installed |
 | Selftest | `rust-anything selftest` | Checks the checking: plants wrong ports and tampers with a recording of a tiny built-in original in a scratch folder, and requires `diff` or `gate` to refuse each one and to pass a correct port; prints each planted bug and whether it was caught ([Does the checking work?](#does-the-checking-work)) |
 | 6. Switch | `rust-anything enable <crate>` / `disable <crate>` | Turns a gated TS/JS, Python or PowerShell port on for every caller, and off again byte for byte ([Switch a port on and off](#switch-a-port-on-and-off)) |
 | 7. Report | `rust-anything report <crate>` | `report/REPORT.md` and `report/card.svg` for a pull request: recorded cases matched, speedup from `bench`, fallback rate, on or off, the machine and its cores |
@@ -423,6 +423,33 @@ error is compared as its `Type: message` text.
 | Past `enable`'s checks | `enable --force` | Printed and written to `rust/audit.jsonl` with each check it skipped |
 | Few recorded cases | `go --min-cases N` (default 20 cases where the original did not throw) | A thin recording proves little |
 | No held-out inputs | `gate --held-out-cases 0` | A port that matches only the recorded cases passes |
+| A larger port | a `[[size]]` decision in `rust/obligations-decisions.toml` with its ADR | A port that re-implements what a crate provides, or handles cases one by one, passes `size` |
+
+### A larger port by decision
+
+`gate`'s `size` check fails a port longer than 3x the original's lines plus 50: past that, a port
+usually re-implements what a crate provides. Some originals lean on a library no crate
+reproduces: a Python unit that calls `BeautifulSoup(html, "html.parser")` has to rebuild
+`html.parser` and bs4's tree builder to give the same tree on malformed HTML, and TASK.md allows
+no new dependency. For such a unit a person can allow more, with a reason a reviewer reads. Write
+an ADR in `rust/DECISIONS.md` that names the unit between backticks, then an entry that cites it
+in `rust/obligations-decisions.toml`:
+
+```toml
+[[size]]
+adr = "ADR-004"
+date = "2026-12-02"
+reason = "re-implements html.parser and the bs4 tree builder, which no crate reproduces"
+unit = "src/scrape.py"   # as the crate's rust-anything.json names it
+max = 6                  # times the original's lines, plus 50; more than 3
+```
+
+`gate` then passes `size` up to `max`, and says so: the detail ends with
+`allowed up to 6x by ADR-004: <reason>`, and a `note:` line above the checks names the ADR. A port
+over `max` still fails. The file is read strictly, as for `obligations waive`: an ADR that is
+missing or does not name the unit, a `max` of 3 or less, or an unknown key makes `size` fail, with
+the fault, for a port over 3x. The last entry for a unit counts. No command writes it and the porting
+agent must not: the skill and TASK.md leave it to the user.
 
 ## Does the checking work?
 

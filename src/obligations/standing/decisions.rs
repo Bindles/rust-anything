@@ -18,6 +18,13 @@
 //! obligations = 6
 //! unlisted = 0
 //! fingerprint = "9f3a0c1d2b4e5f60"
+//!
+//! [[size]]
+//! adr = "ADR-014"
+//! date = "2026-12-02"
+//! reason = "re-implements html.parser and the bs4 tree builder, which no crate reproduces"
+//! unit = "src/scrape.py"
+//! max = 6
 //! ```
 //!
 //! The file is read strictly, all faults at once, like the bindings: a wrong decision would make
@@ -38,6 +45,7 @@ use super::adr;
 pub const DECISIONS_FILE: &str = "rust/obligations-decisions.toml";
 
 const WAIVE_KEYS: [&str; 5] = ["adr", "date", "reason", "pattern", "items"];
+const SIZE_KEYS: [&str; 5] = ["adr", "date", "reason", "unit", "max"];
 const ATTEST_KEYS: [&str; 8] = [
     "adr",
     "date",
@@ -73,11 +81,21 @@ pub struct Attest {
     pub fingerprint: String,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Size {
+    pub adr: String,
+    pub date: String,
+    pub reason: String,
+    pub unit: String,
+    pub max: f64,
+}
+
 /// All the decisions of the file, in its order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Decisions {
     pub waives: Vec<Waive>,
     pub attests: Vec<Attest>,
+    pub sizes: Vec<Size>,
 }
 
 impl Decisions {
@@ -96,6 +114,10 @@ impl Decisions {
     /// stale one without deleting it, so the file keeps the history.
     pub fn attestation(&self, family: Family) -> Option<&Attest> {
         self.attests.iter().rev().find(|a| a.family == family)
+    }
+
+    pub fn size(&self, unit: &str) -> Option<&Size> {
+        self.sizes.iter().rev().find(|s| s.unit == unit)
     }
 }
 
@@ -132,14 +154,18 @@ fn parse(text: &str, journal: &adr::Journal) -> Result<Decisions> {
     };
     let mut faults: Vec<String> = Vec::new();
     for (key, _) in doc.iter() {
-        if key != "waive" && key != "attest" {
+        if !matches!(key, "waive" | "attest" | "size") {
             faults.push(format!(
-                "unknown key `{key}` (the tables are `[[waive]]` and `[[attest]]`)"
+                "unknown key `{key}` (the tables are `[[waive]]`, `[[attest]]` and `[[size]]`)"
             ));
         }
     }
     let mut decisions = Decisions::default();
-    for (key, what) in [("waive", "waiver"), ("attest", "attestation")] {
+    for (key, what) in [
+        ("waive", "waiver"),
+        ("attest", "attestation"),
+        ("size", "size allowance"),
+    ] {
         let Some(item) = doc.get(key) else { continue };
         let Some(tables) = item.as_array_of_tables() else {
             faults.push(format!("`{key}` must be written as `[[{key}]]` tables"));
@@ -156,6 +182,11 @@ fn parse(text: &str, journal: &adr::Journal) -> Result<Decisions> {
                         names_what(journal, &w.adr, first, &mut fault);
                     }
                     decisions.waives.push(w);
+                }
+            } else if key == "size" {
+                if let Some(s) = size(table, head, &mut fault) {
+                    names_what(journal, &s.adr, &s.unit, &mut fault);
+                    decisions.sizes.push(s);
                 }
             } else if let Some(a) = attest(table, head, &mut fault) {
                 names_what(journal, &a.adr, a.family.label(), &mut fault);
@@ -317,6 +348,33 @@ fn waive(table: &Table, head: Option<Head>, fault: &mut impl FnMut(String)) -> O
         reason: head.reason,
         pattern,
         items,
+    })
+}
+
+fn size(table: &Table, head: Option<Head>, fault: &mut impl FnMut(String)) -> Option<Size> {
+    unknown_keys(table, &SIZE_KEYS, fault);
+    let unit = text_of(table, "unit").map(str::to_string);
+    if unit.is_none() {
+        fault("`unit` is missing or empty: name the unit as its `rust-anything.json` does".into());
+    }
+    let cap = crate::gate::MAX_GROWTH;
+    let max = table
+        .get("max")
+        .and_then(|i| i.as_float().or_else(|| i.as_integer().map(|n| n as f64)))
+        .filter(|m| m.is_finite() && *m > cap);
+    if max.is_none() {
+        fault(format!(
+            "`max` must be a number greater than {cap}, the times the original's lines a port \
+             may take without a decision"
+        ));
+    }
+    let head = head?;
+    Some(Size {
+        adr: head.adr,
+        date: head.date,
+        reason: head.reason,
+        unit: unit?,
+        max: max?,
     })
 }
 
@@ -692,6 +750,43 @@ fingerprint = \"9f3a0c1d2b4e5f60\"
             message.contains("ADR-020 is not in rust/DECISIONS.md"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn a_size_allowance_is_read_and_the_last_one_for_a_unit_counts() {
+        let entry = |adr: &str, max: &str| {
+            format!(
+                "[[size]]\nadr = \"{adr}\"\ndate = \"2026-12-02\"\nreason = \"r\"\nunit = \"src/scrape.py\"\nmax = {max}\n"
+            )
+        };
+        let journal = journal_of(&[
+            ("ADR-001", &["src/scrape.py"]),
+            ("ADR-002", &["src/scrape.py"]),
+        ]);
+        let text = format!("{}\n{}", entry("ADR-001", "6"), entry("ADR-002", "4.5"));
+        let d = parse(&text, &journal).unwrap();
+        assert_eq!(d.sizes.len(), 2);
+        let size = d.size("src/scrape.py").unwrap();
+        assert_eq!((size.adr.as_str(), size.max), ("ADR-002", 4.5));
+        assert!(d.size("src/other.py").is_none());
+    }
+
+    #[test]
+    fn a_size_allowance_needs_a_unit_its_adr_names_and_a_max_over_the_cap() {
+        let text = "[[size]]\nadr = \"ADR-001\"\ndate = \"2026-12-02\"\nreason = \"r\"\nmax = 3\nlines = 9\n\n\
+                    [[size]]\nadr = \"ADR-001\"\ndate = \"2026-12-02\"\nreason = \"r\"\nunit = \"src/b.py\"\nmax = \"6\"\n\n\
+                    [[size]]\nadr = \"ADR-001\"\ndate = \"2026-12-02\"\nreason = \"r\"\nunit = \"src/c.py\"\nmax = 6\n";
+        let journal = journal_of(&[("ADR-001", &["src/b.py"])]);
+        let message = format!("{}", parse(text, &journal).unwrap_err());
+        for fault in [
+            "[[size]] #1: unknown key `lines`",
+            "[[size]] #1: `unit` is missing or empty",
+            "[[size]] #1: `max` must be a number greater than 3",
+            "[[size]] #2: `max` must be a number greater than 3",
+            "[[size]] #3: ADR-001 does not mention `src/c.py`",
+        ] {
+            assert!(message.contains(fault), "{fault}\n{message}");
+        }
     }
 
     #[test]

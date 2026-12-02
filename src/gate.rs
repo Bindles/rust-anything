@@ -324,7 +324,7 @@ fn source_rs(crate_dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn size_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
+fn size_check(crate_dir: &Path, manifest: &Manifest, notes: &mut Vec<String>) -> Option<Check> {
     let source: usize = source_files(manifest)
         .iter()
         .filter_map(|p| std::fs::read_to_string(p).ok())
@@ -339,26 +339,59 @@ fn size_check(crate_dir: &Path, manifest: &Manifest) -> Option<Check> {
         .map(|t| crate::lang::syntax::code_lines(&t, &["//"]))
         .sum();
     let growth = rust as f64 / source as f64;
-    let passed = rust as f64 <= MAX_GROWTH * source as f64 + ALLOWANCE;
-    Some(Check {
-        fix: None,
-        name: "size",
-        passed,
-        detail: format!(
-            "{} of Rust for {} of {} ({growth:.1}x){}",
-            crate::report::count(rust, "line"),
-            crate::report::count(source, "line"),
-            manifest.language.name(),
-            if passed {
-                String::new()
-            } else {
-                format!(
-                    "; over {MAX_GROWTH}x usually means code a crate already provides, or a case \
-                     handled one by one"
-                )
-            }
+    let fits = |max: f64| rust as f64 <= max * source as f64 + ALLOWANCE;
+    let head = format!(
+        "{} of Rust for {} of {} ({growth:.1}x)",
+        crate::report::count(rust, "line"),
+        crate::report::count(source, "line"),
+        manifest.language.name(),
+    );
+    let check = |passed: bool, detail: String| {
+        Some(Check {
+            fix: None,
+            name: "size",
+            passed,
+            detail,
+        })
+    };
+    if fits(MAX_GROWTH) {
+        return check(true, head);
+    }
+    match crate::obligations::standing::size_allowance(&manifest.root, &manifest.unit) {
+        Err(e) => check(
+            false,
+            format!("{head}; the size decisions could not be read: {e:#}"),
         ),
-    })
+        Ok(Some(allowed)) if fits(allowed.max) => {
+            notes.push(format!(
+                "`size` passed at {growth:.1}x on {} of {}, which allows up to {}x",
+                allowed.adr,
+                crate::obligations::standing::ADR_FILE,
+                allowed.max
+            ));
+            check(
+                true,
+                format!(
+                    "{head}; allowed up to {}x by {}: {}",
+                    allowed.max, allowed.adr, allowed.reason
+                ),
+            )
+        }
+        Ok(Some(allowed)) => check(
+            false,
+            format!(
+                "{head}; over the {}x that {} allows",
+                allowed.max, allowed.adr
+            ),
+        ),
+        Ok(None) => check(
+            false,
+            format!(
+                "{head}; over {MAX_GROWTH}x usually means code a crate already provides, or a \
+                 case handled one by one"
+            ),
+        ),
+    }
 }
 
 /// Files a port must never read: what it is checked against.
@@ -1705,7 +1738,7 @@ fn static_checks(
     checks: &mut Vec<Check>,
     notes: &mut Vec<String>,
 ) {
-    checks.extend(size_check(crate_dir, manifest));
+    checks.extend(size_check(crate_dir, manifest, notes));
     checks.extend(literals_check(crate_dir, manifest));
     checks.push(runtime_check(crate_dir, manifest));
     checks.push(spawns_check(crate_dir, manifest));
@@ -3242,6 +3275,7 @@ mod tests {
         lifted_into, spawn_fix, spawn_sites, stubs, unexcused_spawns, unsafe_blocks,
         unsafe_pass_detail,
     };
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn a_unit_lifted_into_the_app_is_known_by_its_crate_name() {
@@ -3796,7 +3830,7 @@ mod tests {
             "exports": [],
         }))
         .unwrap();
-        let check = super::size_check(&dir, &manifest).unwrap();
+        let check = super::size_check(&dir, &manifest, &mut Vec::new()).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
         assert!(
             check
@@ -3850,7 +3884,7 @@ mod tests {
             "exports": [],
         }))
         .unwrap();
-        let mut check = super::size_check(&dir, &manifest).unwrap();
+        let mut check = super::size_check(&dir, &manifest, &mut Vec::new()).unwrap();
         check.fix = super::fix_for(&check, &dir);
         std::fs::remove_dir_all(dir).unwrap();
         assert!(!check.passed, "{check:?}");
@@ -3872,6 +3906,103 @@ mod tests {
             text.lines()
                 .any(|l| l.trim_start().starts_with("fix: use the crates")),
             "{text}"
+        );
+    }
+
+    fn oversized_python_port(name: &str) -> (PathBuf, crate::bridge::Manifest) {
+        let dir = crate::app::temp_dir(name).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("rust")).unwrap();
+        let python: String = (0..10).map(|i| format!("x{i} = {i}\n")).collect();
+        std::fs::write(dir.join("src/scrape.py"), python).unwrap();
+        let rust: String = (0..120)
+            .map(|i| format!("pub fn f{i}() -> i32 {{ {i} }}\n"))
+            .collect();
+        std::fs::write(dir.join("src/port.rs"), rust).unwrap();
+        let manifest = serde_json::from_value(serde_json::json!({
+            "schema": crate::bridge::SCHEMA,
+            "root": dir,
+            "unit": "src/scrape.py",
+            "language": "python",
+            "crate_name": "demo",
+            "kind": "pyo3",
+            "exports": [],
+        }))
+        .unwrap();
+        std::fs::write(
+            dir.join("rust/DECISIONS.md"),
+            "# Decisions\n\n## ADR-001: Allow `src/scrape.py` a larger port\nStatus: accepted\n",
+        )
+        .unwrap();
+        (dir, manifest)
+    }
+
+    fn allow_size(dir: &Path, max: &str) {
+        std::fs::write(
+            dir.join("rust/obligations-decisions.toml"),
+            format!(
+                "[[size]]\nadr = \"ADR-001\"\ndate = \"2026-12-02\"\nreason = \"re-implements \
+                 html.parser and the bs4 tree builder\"\nunit = \"src/scrape.py\"\nmax = {max}\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_size_decision_lets_a_larger_port_pass_and_says_so() {
+        let (dir, manifest) = oversized_python_port("gate-size-allowed");
+        let mut notes = Vec::new();
+        let before = super::size_check(&dir, &manifest, &mut notes).unwrap();
+        allow_size(&dir, "15");
+        let after = super::size_check(&dir, &manifest, &mut notes).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!before.passed, "{before:?}");
+        assert!(after.passed, "{after:?}");
+        assert!(
+            after.detail.ends_with(
+                "(12.0x); allowed up to 15x by ADR-001: re-implements html.parser and the bs4 \
+                 tree builder"
+            ),
+            "{}",
+            after.detail
+        );
+        assert_eq!(
+            notes,
+            ["`size` passed at 12.0x on ADR-001 of rust/DECISIONS.md, which allows up to 15x"]
+        );
+    }
+
+    #[test]
+    fn a_port_over_its_size_decision_still_fails() {
+        let (dir, manifest) = oversized_python_port("gate-size-over-allowed");
+        allow_size(&dir, "5.5");
+        let mut notes = Vec::new();
+        let check = super::size_check(&dir, &manifest, &mut notes).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!check.passed, "{check:?}");
+        assert!(
+            check
+                .detail
+                .ends_with("(12.0x); over the 5.5x that ADR-001 allows"),
+            "{}",
+            check.detail
+        );
+        assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    #[test]
+    fn an_oversized_port_fails_when_the_decisions_cannot_be_read() {
+        let (dir, manifest) = oversized_python_port("gate-size-bad-decisions");
+        allow_size(&dir, "2");
+        let check = super::size_check(&dir, &manifest, &mut Vec::new()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!check.passed, "{check:?}");
+        assert!(
+            check.detail.contains(
+                "the size decisions could not be read: invalid rust/obligations-decisions.toml"
+            ),
+            "{}",
+            check.detail
         );
     }
 

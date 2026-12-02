@@ -290,7 +290,10 @@ pub fn task(crate_dir: &Path, pick: &Pick, command: &[String]) -> String {
          - Keep helpers private; only the unit's functions are `pub`.
          - Do not create or edit `known-diffs.jsonl`, `Cargo.toml`, `build.rs`, `src/lib.rs` or the \
            recording: a difference accepted there is not a port, and `go` does not switch a unit on over one.\n\
-         - Never hard-code recorded outputs or weaken tests; gate checks both.\n\n\
+         - Never hard-code recorded outputs or weaken tests; gate checks both.\n\
+         - Keep the port within 3x the original's lines plus 50 (gate's `size` check). If matching \
+           the original needs more, say so instead of dropping behavior: only the user can allow \
+           more, with a `[[size]]` decision; do not write one.\n\n\
          {rules}\
          ## Loop\n\n\
          ```sh\n\

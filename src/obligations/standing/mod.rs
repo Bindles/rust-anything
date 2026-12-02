@@ -34,7 +34,7 @@ mod wildcard;
 
 pub use act::{Attested as AttestOutcome, Waived as WaiveOutcome, attest, waive};
 pub use adr::ADR_FILE;
-pub use decisions::{Attest, DECISIONS_FILE, Decisions, Waive};
+pub use decisions::{Attest, DECISIONS_FILE, Decisions, Size, Waive};
 use fallbacks::{Class, Judged};
 pub use fallbacks::{
     FALLBACKS_SCHEMA, Options as FallbacksOptions, Report as FallbacksReport,
@@ -484,6 +484,13 @@ pub(crate) fn waived_ids(repo: &Path) -> Result<BTreeSet<String>> {
         .keys()
         .map(|id| (*id).to_string())
         .collect())
+}
+
+pub(crate) fn size_allowance(repo: &Path, unit: &str) -> Result<Option<Size>> {
+    let root = repo
+        .canonical()
+        .with_context(|| format!("no folder {}", repo.display()))?;
+    Ok(decisions::read(&root)?.size(unit).cloned())
 }
 
 /// The sentences `app lift` adds to its blockers: one per group, with the command that unblocks.

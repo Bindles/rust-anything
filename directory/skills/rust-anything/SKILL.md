@@ -252,7 +252,9 @@ fmt, clippy with warnings as errors, cargo tests, `unsafe` only with SAFETY comm
 reached by a recorded failing case (add one with `record --inputs` when gate names it), no
 `unwrap`, `expect` or `panic!` in a function whose original returns an error (return `Err`; for a
 state the original also treats as impossible, a `// INFALLIBLE: <why>` comment), the port at most
-3x the original's lines plus 50 for imports and signatures (over that, use the crates `analyze` lists and fold repeated code), the
+3x the original's lines plus 50 for imports and signatures (over that, use the crates `analyze` lists and fold repeated code; if
+matching the original needs more, such as a parser no crate reproduces, tell the user instead of
+dropping behavior: only they can allow the unit more, with a `[[size]]` decision), the
 module builds, every export present, every recorded case matches. A Rust panic never matches a
 recorded error: return `Err` where the original throws. Gate also fails a port that writes
 recorded results into its code, has fewer tests or assertions than at its last passing gate, or
@@ -263,7 +265,7 @@ decides to use them, after reading what they cover: `--accept-known-diffs`,
 `--accept-smaller-recording`, `--accept-dropped` and `record --allow-dropped`, `--float-tolerance`
 (above `1e-6` also `--allow-large-tolerance`), `--ignore-key-order`, `record --no-messages`, and
 `enable --force`. Do not
-add lines to `known-diffs.jsonl`, delete `recorded-from.json` or a recorded case, or lower
+write a `[[size]]` decision, add lines to `known-diffs.jsonl`, delete `recorded-from.json` or a recorded case, or lower
 `go --min-cases` to get a pass. Each loosening is printed on the first line of the verdict; quote
 it in your report. A pass whose `comparison` line lists a tolerance, accepted differences or
 dropped inputs is a weaker pass: say so.
