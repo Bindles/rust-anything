@@ -939,8 +939,14 @@ pub const INT_BEYOND_I64: &str = "int-beyond-i64";
 /// of inputs (see [`INT_BEYOND_I64`]). An entry without a reason is refused.
 pub fn known_diffs(crate_dir: &Path) -> Result<Vec<Value>> {
     let path = crate_dir.join(KNOWN_DIFFS);
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(Vec::new());
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => anyhow::bail!(
+            "{} is not UTF-8 (UTF-16 from PowerShell?): save it as UTF-8",
+            path.display()
+        ),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
     };
     let mut entries = Vec::new();
     for (i, line) in crate::lang::without_bom(&text).lines().enumerate() {
@@ -1376,6 +1382,32 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0]["fn"], "f");
+    }
+
+    #[test]
+    fn a_known_diffs_file_that_is_not_utf8_is_refused_by_name() {
+        // Windows PowerShell 5's `>` and `Out-File` save UTF-16 LE with a byte-order mark.
+        let dir = std::env::temp_dir().join(format!("ra-known-utf16-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = "{\"fn\": \"f\", \"args\": [1], \"actual\": 2, \"reason\": \"intended\"}\n";
+        let utf16: Vec<u8> = format!("\u{feff}{entry}")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        std::fs::write(dir.join(KNOWN_DIFFS), utf16).unwrap();
+        let err = known_diffs(&dir).unwrap_err().to_string();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(err.contains(KNOWN_DIFFS), "{err}");
+        assert!(err.contains("not UTF-8"), "{err}");
+    }
+
+    #[test]
+    fn a_missing_known_diffs_file_has_no_entries() {
+        let dir = std::env::temp_dir().join(format!("ra-known-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let found = known_diffs(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(found.is_empty());
     }
 }
 
