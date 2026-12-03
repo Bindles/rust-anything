@@ -21,6 +21,8 @@
 Viết lại ứng dụng bằng Rust, và chứng minh nó vẫn hoạt động y như cũ.
 </p>
 
+<p align="center">🚀 <b>Rust Anything ra mắt trên Product Hunt hôm nay.</b> Nếu nó giúp bạn khỏi phải viết lại, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">hãy ghé qua chào nhé</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>

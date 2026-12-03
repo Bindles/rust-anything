@@ -21,6 +21,8 @@
 アプリを Rust で書き直し、元と同じように動くことを証明する。
 </p>
 
+<p align="center">🚀 <b>Rust Anything は本日 Product Hunt に掲載中です。</b>書き直しの手間が省けたなら、<a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">ぜひ一言どうぞ</a>。</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>

@@ -21,6 +21,8 @@
 Ilovangizni Rust'da qayta yozing va u hamon xuddi shunday ishlashini isbotlang.
 </p>
 
+<p align="center">🚀 <b>Rust Anything bugun Product Hunt'da.</b> Agar u sizni qayta yozishdan qutqargan bo'lsa, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">kelib salom bering</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>

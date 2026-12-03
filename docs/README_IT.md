@@ -21,6 +21,8 @@
 Riscrivi la tua applicazione in Rust e dimostra che si comporta ancora allo stesso modo.
 </p>
 
+<p align="center">🚀 <b>Rust Anything è su Product Hunt oggi.</b> Se ti ha risparmiato una riscrittura, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">passa a salutare</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>

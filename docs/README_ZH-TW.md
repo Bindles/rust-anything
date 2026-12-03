@@ -21,6 +21,8 @@
 用 Rust 重寫你的應用程式，並證明它的行為依然完全相同。
 </p>
 
+<p align="center">🚀 <b>Rust Anything 今天登上 Product Hunt。</b>如果它幫你省下一次重寫，<a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">歡迎來打個招呼</a>。</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>

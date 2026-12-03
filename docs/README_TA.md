@@ -21,6 +21,8 @@
 உங்க app-ஐ Rust-ல மாற்றி எழுதுங்க, அது பழைய மாதிரியே வேலை செய்யுதுன்னு நிரூபிங்க.
 </p>
 
+<p align="center">🚀 <b>Rust Anything இன்று Product Hunt-இல் உள்ளது.</b> இது உங்களை மீண்டும் எழுதுவதிலிருந்து காப்பாற்றியிருந்தால், <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">வந்து வணக்கம் சொல்லுங்கள்</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>

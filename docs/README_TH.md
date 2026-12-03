@@ -21,6 +21,8 @@
 เขียนแอปของคุณใหม่ด้วย Rust และพิสูจน์ว่าพฤติกรรมการทำงานยังคงเหมือนเดิมทุกประการ
 </p>
 
+<p align="center">🚀 <b>Rust Anything เปิดตัวบน Product Hunt วันนี้</b> ถ้ามันช่วยให้คุณไม่ต้องเขียนใหม่ <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">แวะมาทักทายกันได้</a></p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>

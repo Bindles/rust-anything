@@ -21,6 +21,8 @@
 앱을 Rust로 다시 작성하고, 여전히 똑같이 동작함을 증명하세요.
 </p>
 
+<p align="center">🚀 <b>Rust Anything가 오늘 Product Hunt에 올라왔습니다.</b> 다시 작성하는 수고를 덜었다면 <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">들러서 인사해 주세요</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
