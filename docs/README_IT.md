@@ -183,6 +183,8 @@ rust-anything doctor          # controlla i runtime di cui ha bisogno il tuo ori
 
 Sei alle prime armi con Rust, o vieni da un altro linguaggio? [**Rust for Everyone**](../book/) è un libro gratuito per principianti. Ogni esempio di codice è stato compilato ed eseguito, e il libro è scritto per essere letto direttamente qui su GitHub. È disponibile in inglese e in altre 14 lingue. Le traduzioni sono bozze che i madrelingua sono invitati a correggere ([come](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [tutte le 15 lingue](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## Licenza
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). I port e il codice generato nel tuo repository sono tuoi.

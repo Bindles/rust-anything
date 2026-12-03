@@ -1,6 +1,6 @@
 ---
 name: rust-anything
-description: Port or migrate TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell and Swift to Rust with the rust-anything CLI or MCP tools, from one hot function up to a whole app rewritten as a pure Rust app - profile, plan, bridge one unit at a time, record the original's behavior, port, diff, bench, shadow and gate; batch hot loops so they run in Rust on all cores. Also writes a new CLI app in Rust spec first, checked against cases the user approved. Use when asked to rewrite, port or migrate code or an app to Rust, to plan such a migration, to make slow code faster with Rust, or to build a new command-line tool in Rust.
+description: Port or migrate TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell and Swift to Rust with the rust-anything CLI, from one hot function up to a whole app rewritten as a pure Rust app - profile, plan, bridge one unit at a time, record the original's behavior, port, diff, bench, shadow and gate; batch hot loops so they run in Rust on all cores. Also writes a new CLI app in Rust spec first, checked against cases the user approved. Use when asked to rewrite, port or migrate code or an app to Rust, to plan such a migration, to make slow code faster with Rust, or to build a new command-line tool in Rust.
 ---
 
 # Migration to Rust with rust-anything
@@ -30,17 +30,12 @@ Rust, and the traps that made recorded cases differ.
 [csharp.md](languages/csharp.md), [powershell.md](languages/powershell.md),
 [swift.md](languages/swift.md).
 
-Tools: the `rust-anything` CLI, or the same steps as MCP tools (`rust-anything mcp`): `go`,
-`profile`, `analyze`, `bridge`, `refresh`, `record`, `build`, `diff`, `bench`, `shadow`, `gate`,
-`enable`, `disable`, `report`, `rules`, `fuzz`, `map`, `log`, `package`, `selftest` (checks that `diff` and `gate` refuse planted wrong ports; not part of a port), for a whole app `app_record`, `app_replay`, `app_front_door`, `app_wire`, `app_lift`, `app_drift`, for the obligation registry `obligations`, `obligations_check` and
-`obligations_fallbacks` (the first two only read; the third writes only with `write` or `inputs`;
-none waives, attests or binds: those are the user's decisions and have no tool, see "Rules" in
-[whole-app.md](whole-app.md)), and for a new app `new` and `spec_check`.
-If the MCP tools are not available, use the CLI; if `rust-anything` is not installed, ask the user
-to install it (`cargo install rust-anything`) and run
-`rust-anything setup`, then restart the agent. When a step fails because a runtime, the agent
-setup or the MCP server is missing or out of date, run `rust-anything doctor`: it checks each one
-and prints the command that fixes it.
+Tools: the `rust-anything` CLI (`rust-anything --help` lists every command). `obligations waive`,
+`obligations attest` and rust/obligations-bindings.toml hold the user's decisions: do not run or
+write them yourself, see "Rules" in [whole-app.md](whole-app.md). If `rust-anything` is not
+installed, ask the user to install it (`cargo install rust-anything`). When a step fails because a
+runtime is missing or out of date, run `rust-anything doctor`: it checks each one and prints the
+command that fixes it.
 
 ## Only the slow part: `go`
 

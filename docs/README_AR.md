@@ -184,6 +184,8 @@ rust-anything doctor          # يفحص بيئات التشغيل التي يح
 
 جديد على Rust، أو قادم من لغة أخرى؟ [**Rust للجميع**](../book/ar/README.md) كتاب مجاني للمبتدئين. كل مثال شيفرة فيه جرى تجميعه وتشغيله، وهو مكتوب ليُقرأ هنا مباشرة على GitHub. وهو متوفر بالإنجليزية و14 لغة أخرى. الترجمات مسودات، ويُرحَّب بتصحيحها من الناطقين الأصليين ([كيف](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [كل اللغات الـ15](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## الرخصة
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). النقول والشيفرة المولّدة في

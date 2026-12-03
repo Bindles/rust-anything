@@ -189,6 +189,8 @@ rust-anything doctor          # checks the runtimes your original needs, with th
 
 New to Rust, or coming from another language? [**Rust for Everyone**](book/) is a free beginner book. Every code example in it was compiled and run, and it is written to be read right here on GitHub. It is in English and 14 other languages. The translations are drafts that native speakers are welcome to fix ([how](book/REVIEWING.md)).
 
+PDF: [English](book/en/rust-for-everyone-en.pdf) · [简体中文](book/zh/rust-for-everyone-zh.pdf) · [Español](book/es/rust-for-everyone-es.pdf) · [Türkçe](book/tr/rust-for-everyone-tr.pdf) · [Русский](book/ru/rust-for-everyone-ru.pdf) · [Українська](book/uk/rust-for-everyone-uk.pdf) · [Deutsch](book/de/rust-for-everyone-de.pdf) · [Français](book/fr/rust-for-everyone-fr.pdf) · [日本語](book/ja/rust-for-everyone-ja.pdf) · [한국어](book/ko/rust-for-everyone-ko.pdf) · [Português](book/pt/rust-for-everyone-pt.pdf) · [العربية](book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](book/id/rust-for-everyone-id.pdf) · [all 15 languages](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## License
 
 Licensed under either of [MIT](./LICENSE-MIT) or [Apache-2.0](./LICENSE-APACHE), at your option. © [Erkam Yaman](https://github.com/erkamyaman). Ports and generated code in your repository are yours.

@@ -183,6 +183,8 @@ rust-anything doctor          # आपके मूल कोड को जि�
 
 Rust में नए हैं, या किसी दूसरी भाषा से आ रहे हैं? [**सबके लिए Rust**](../book/hi/README.md) शुरुआत करने वालों के लिए एक मुफ़्त किताब है। इसके हर कोड उदाहरण को कंपाइल करके चलाया गया है, और इसे यहीं GitHub पर पढ़ने के लिए लिखा गया है। यह अंग्रेज़ी और 14 अन्य भाषाओं में है। अनुवाद ड्राफ़्ट हैं, और मातृभाषा बोलने वालों का उन्हें सुधारने के लिए स्वागत है ([कैसे](../book/REVIEWING.md))।
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [सभी 15 भाषाएँ](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## लाइसेंस
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman)। आपकी रिपॉज़िटरी में पोर्ट और जनरेट किया गया कोड

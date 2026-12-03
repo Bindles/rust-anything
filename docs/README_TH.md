@@ -185,6 +185,8 @@ rust-anything doctor          # ตรวจรันไทม์ที่โค
 
 เพิ่งเริ่มกับ Rust หรือมาจากภาษาอื่น? [**Rust for Everyone**](../book/) เป็นหนังสือสำหรับผู้เริ่มต้นที่อ่านได้ฟรี ตัวอย่างโค้ดทุกตัวในเล่มถูกคอมไพล์และรันจริง และเขียนขึ้นให้อ่านบน GitHub ได้เลย มีทั้งภาษาอังกฤษและอีก 14 ภาษา ฉบับแปลเป็นฉบับร่าง และยินดีให้เจ้าของภาษาช่วยแก้ ([วิธีทำ](../book/REVIEWING.md))
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [ทั้ง 15 ภาษา](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## สัญญาอนุญาต
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman) โค้ดที่พอร์ตและโค้ดที่สร้างขึ้นในคลังของคุณเป็นกรรมสิทธิ์ของคุณทั้งหมด

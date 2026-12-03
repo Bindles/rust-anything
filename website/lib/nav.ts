@@ -93,6 +93,11 @@ export const docsNav: NavGroup[] = [
     ],
   },
   {
+    key: 'learn',
+    title: 'Learn Rust',
+    items: [{ title: 'Rust for Everyone', path: '/docs/learn/rust-for-everyone' }],
+  },
+  {
     key: 'project',
     title: 'Project',
     items: [

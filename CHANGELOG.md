@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Claude directory copy of the plugin (`directory/`) no longer tells Claude to add the local MCP
+  server (`rust-anything mcp`, `rust-anything setup`), which the directory refuses for plugins
+  that are not from a Verified organization. It uses the CLI only; the plugin in `plugin/` keeps
+  the MCP server. A test keeps the two skills the same apart from that paragraph.
 - `book/`: *Rust for Everyone*, a free beginner Rust book, as Markdown in 15 languages (English and 14 draft
   translations), licensed CC BY 4.0. It is not part of the crate or the npm package (`exclude` in `Cargo.toml`).
 - `app record --normalize name=regex` refuses, before it runs the app, a pattern that matches the

@@ -187,6 +187,8 @@ rust-anything doctor          # உங்க original code-க்குத் �
 
 Rust-க்கு புதுசா, இல்ல வேற language-ல இருந்து வர்றீங்களா? [**Rust for Everyone**](../book/) ஒரு இலவச beginner book. இதுல இருக்கிற ஒவ்வொரு code example-உம் compile பண்ணி run பண்ணது, இதை GitHub-லயே படிக்கிற மாதிரி எழுதியிருக்கு. இது English-லயும் இன்னும் 14 மொழிகள்லயும் இருக்கு. Translations இன்னும் drafts தான்; தாய்மொழி பேசுறவங்க திருத்தினா வரவேற்போம் ([எப்படி](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [15 மொழிகளும்](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## License
 
 உங்க விருப்பப்படி [MIT](../LICENSE-MIT) அல்லது [Apache-2.0](../LICENSE-APACHE) license. © [Erkam Yaman](https://github.com/erkamyaman). உங்க repo-ல இருக்கும் ports மற்றும் generate ஆன code உங்களோடது.

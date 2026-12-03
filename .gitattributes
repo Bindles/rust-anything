@@ -4,3 +4,5 @@
 * text=auto eol=lf
 
 tests/fixtures/cli/**/input.txt text eol=lf
+
+*.pdf binary

@@ -183,6 +183,8 @@ rust-anything doctor          # orijinalınızın ehtiyac duyduğu runtime-ları
 
 Rust-a təzə başlayırsınız, yoxsa başqa dildən gəlirsiniz? [**Rust for Everyone**](../book/) pulsuz başlanğıc kitabıdır. İçindəki hər kod nümunəsi tərtib edilib və işə salınıb, kitab da elə burada, GitHub-da oxunmaq üçün yazılıb. O, ingilis dilindədir və 14 digər dildədir. Tərcümələr qaralamadır, ana dilli oxucuların onları düzəltməsi xoş qarşılanır ([necə](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [bütün 15 dil](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## Lisenziya
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Repozitoriyanızdakı portlar və yaradılmış kod sizindir.

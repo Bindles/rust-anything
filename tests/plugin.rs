@@ -21,14 +21,63 @@ fn the_plugin_ships_the_same_skill_and_mcp_server() {
     }
     for dir in ["plugin", "directory"] {
         for file in &files {
+            let source = read(&format!("skills/rust-anything/{file}"));
+            let expected = if dir == "directory" && file == "SKILL.md" {
+                directory_skill(&source)
+            } else {
+                source
+            };
             assert_eq!(
                 read(&format!("{dir}/skills/rust-anything/{file}")),
-                read(&format!("skills/rust-anything/{file}")),
+                expected,
                 "{dir}/skills/rust-anything/{file} differs from skills/rust-anything/{file}"
             );
         }
     }
     assert_eq!(read("plugin/.mcp.json"), read(".mcp.json"));
+}
+
+const DIRECTORY_TOOLS: &str = "Tools: the `rust-anything` CLI (`rust-anything --help` lists every command). `obligations waive`,
+`obligations attest` and rust/obligations-bindings.toml hold the user's decisions: do not run or
+write them yourself, see \"Rules\" in [whole-app.md](whole-app.md). If `rust-anything` is not
+installed, ask the user to install it (`cargo install rust-anything`). When a step fails because a
+runtime is missing or out of date, run `rust-anything doctor`: it checks each one and prints the
+command that fixes it.";
+
+fn directory_skill(source: &str) -> String {
+    let start = source
+        .find("Tools: the `rust-anything` CLI, or")
+        .expect("the skill's Tools paragraph moved: update directory_skill");
+    let end_marker = "prints the command that fixes it.";
+    let end = start
+        + source[start..]
+            .find(end_marker)
+            .expect("the skill's Tools paragraph moved: update directory_skill")
+        + end_marker.len();
+    let skill = format!("{}{DIRECTORY_TOOLS}{}", &source[..start], &source[end..]);
+    assert!(
+        skill.contains("rust-anything CLI or MCP tools,"),
+        "the skill description moved: update directory_skill"
+    );
+    skill.replacen("rust-anything CLI or MCP tools,", "rust-anything CLI,", 1)
+}
+
+#[test]
+fn the_directory_skill_never_asks_for_the_mcp_server() {
+    let skill = read("directory/skills/rust-anything/SKILL.md");
+    for needle in [
+        "rust-anything mcp",
+        "rust-anything setup",
+        "MCP tools",
+        "MCP server",
+    ] {
+        assert!(!skill.contains(needle), "directory skill mentions {needle}");
+    }
+    let plugin = read("directory/.claude-plugin/plugin.json");
+    assert!(
+        !plugin.contains("mcp"),
+        "directory plugin.json mentions mcp"
+    );
 }
 
 /// The help of a command of the binary, as a person reads it; `None` if it does not exist.

@@ -183,6 +183,8 @@ rust-anything doctor          # asl dasturingizga kerak bo'lgan runtime'larni te
 
 Rust'ga yangimisiz yoki boshqa tildan kelyapsizmi? [**Rust for Everyone**](../book/) — bepul boshlang'ich kitob. Undagi har bir kod misoli kompilyatsiya qilingan va ishga tushirilgan, kitob esa to'g'ridan-to'g'ri shu yerda, GitHub'da o'qish uchun yozilgan. U ingliz tilida va yana 14 ta tilda mavjud. Tarjimalar qoralama; ona tilida so'zlashuvchilar ularni tuzatsa, xursand bo'lamiz ([qanday](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [barcha 15 til](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## Litsenziya
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Repozitoriyingizdagi portlar va generatsiya qilingan kod sizniki.

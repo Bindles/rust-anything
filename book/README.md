@@ -8,23 +8,23 @@ need Rust Anything to read it.
 - Each chapter has questions to try before you read the answer, puzzles, and a small project to make.
 - You can read it right here on GitHub. Pick a language:
 
-| Language | Read it | Title |
-| --- | --- | --- |
-| English | [book/en](en/README.md) | Rust for Everyone |
-| Türkçe | [book/tr](tr/README.md) | Herkes İçin Rust |
-| Українська | [book/uk](uk/README.md) | Rust для всіх |
-| 简体中文 | [book/zh](zh/README.md) | 写给所有人的Rust |
-| Deutsch | [book/de](de/README.md) | Rust für alle |
-| Français | [book/fr](fr/README.md) | Rust pour tous |
-| Русский | [book/ru](ru/README.md) | Rust для всех |
-| 日本語 | [book/ja](ja/README.md) | みんなのRust |
-| 한국어 | [book/ko](ko/README.md) | 모두를 위한 Rust |
-| Português (Brasil) | [book/pt](pt/README.md) | Rust para todos |
-| العربية | [book/ar](ar/README.md) | Rust للجميع |
-| Tiếng Việt | [book/vi](vi/README.md) | Rust cho mọi người |
-| हिन्दी | [book/hi](hi/README.md) | सबके लिए Rust |
-| Español | [book/es](es/README.md) | Rust para todos |
-| Bahasa Indonesia | [book/id](id/README.md) | Rust untuk Semua |
+| Language | Read it | Title | PDF |
+| --- | --- | --- | --- |
+| English | [book/en](en/README.md) | Rust for Everyone | [PDF](en/rust-for-everyone-en.pdf) |
+| Türkçe | [book/tr](tr/README.md) | Herkes İçin Rust | [PDF](tr/rust-for-everyone-tr.pdf) |
+| Українська | [book/uk](uk/README.md) | Rust для всіх || [PDF](uk/rust-for-everyone-uk.pdf) |
+| 简体中文 | [book/zh](zh/README.md) | 写给所有人的Rust | [PDF](zh/rust-for-everyone-zh.pdf) |
+| Deutsch | [book/de](de/README.md) | Rust für alle || [PDF](de/rust-for-everyone-de.pdf) |
+| Français | [book/fr](fr/README.md) | Rust pour tous || [PDF](fr/rust-for-everyone-fr.pdf) |
+| Русский | [book/ru](ru/README.md) | Rust для всех | [PDF](ru/rust-for-everyone-ru.pdf) |
+| 日本語 | [book/ja](ja/README.md) | みんなのRust || [PDF](ja/rust-for-everyone-ja.pdf) |
+| 한국어 | [book/ko](ko/README.md) | 모두를 위한 Rust || [PDF](ko/rust-for-everyone-ko.pdf) |
+| Português (Brasil) | [book/pt](pt/README.md) | Rust para todos || [PDF](pt/rust-for-everyone-pt.pdf) |
+| العربية | [book/ar](ar/README.md) | Rust للجميع || [PDF](ar/rust-for-everyone-ar.pdf) |
+| Tiếng Việt | [book/vi](vi/README.md) | Rust cho mọi người || [PDF](vi/rust-for-everyone-vi.pdf) |
+| हिन्दी | [book/hi](hi/README.md) | सबके लिए Rust || [PDF](hi/rust-for-everyone-hi.pdf) |
+| Español | [book/es](es/README.md) | Rust para todos | [PDF](es/rust-for-everyone-es.pdf) |
+| Bahasa Indonesia | [book/id](id/README.md) | Rust untuk Semua || [PDF](id/rust-for-everyone-id.pdf) |
 
 ## The translations are drafts
 

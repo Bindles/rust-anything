@@ -183,6 +183,8 @@ rust-anything doctor          # 원본에 필요한 런타임을 점검하고, �
 
 Rust가 처음이신가요, 아니면 다른 언어를 쓰다 오셨나요? [**모두를 위한 Rust**](../book/ko/README.md)는 무료 입문서입니다. 이 책의 모든 코드 예제는 컴파일하고 실행해 확인했으며, 바로 여기 GitHub에서 읽을 수 있도록 썼습니다. 영어와 다른 14개 언어로 제공됩니다. 번역은 초안이며, 원어민의 수정을 환영합니다([방법](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [15개 언어 전체](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## 라이선스
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). 저장소 내 포팅 결과물과 생성된 코드는 여러분의 것입니다.

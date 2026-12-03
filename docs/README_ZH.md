@@ -183,6 +183,8 @@ rust-anything doctor          # 检查原始代码需要的运行时，并给出
 
 刚接触 Rust，或者从其他编程语言转过来？[**写给所有人的Rust**](../book/zh/README.md)是一本免费的入门书。书中每个代码示例都经过编译并运行，并且是为了直接在 GitHub 上阅读而写。本书有英文版和另外 14 种语言的版本。翻译目前是草稿，欢迎母语者来修正（[怎么做](../book/REVIEWING.md)）。
 
+PDF：[English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [全部 15 种语言](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## 许可证
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman)。你在自己仓库中生成的移植代码与产物均归你所有。

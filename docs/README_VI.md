@@ -183,6 +183,8 @@ rust-anything doctor          # kiểm tra các runtime mà bản gốc cần, k
 
 Bạn mới làm quen với Rust, hay đến từ một ngôn ngữ khác? [**Rust cho mọi người**](../book/vi/README.md) là cuốn sách miễn phí dành cho người mới bắt đầu. Mọi ví dụ code trong sách đều đã được biên dịch và chạy, và sách được viết để đọc ngay tại đây trên GitHub. Sách có bản tiếng Anh và 14 ngôn ngữ khác. Các bản dịch chỉ là bản nháp, và người bản ngữ được hoan nghênh sửa ([cách làm](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [cả 15 ngôn ngữ](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## Giấy phép
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Các bản port và code được tạo trong repo thuộc về bạn.

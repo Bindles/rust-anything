@@ -185,6 +185,8 @@ rust-anything doctor          # memeriksa runtime yang dibutuhkan versi asli And
 
 Baru mengenal Rust, atau datang dari bahasa lain? [**Rust untuk Semua**](../book/id/README.md) adalah buku pemula yang gratis. Setiap contoh kode di dalamnya sudah dikompilasi dan dijalankan, dan buku ini ditulis untuk dibaca langsung di sini, di GitHub. Buku ini tersedia dalam bahasa Inggris dan 14 bahasa lain. Terjemahannya masih draf, dan penutur asli dipersilakan memperbaikinya ([cara](../book/REVIEWING.md)).
 
+PDF: [English](../book/en/rust-for-everyone-en.pdf) · [简体中文](../book/zh/rust-for-everyone-zh.pdf) · [Español](../book/es/rust-for-everyone-es.pdf) · [Türkçe](../book/tr/rust-for-everyone-tr.pdf) · [Русский](../book/ru/rust-for-everyone-ru.pdf) · [Українська](../book/uk/rust-for-everyone-uk.pdf) · [Deutsch](../book/de/rust-for-everyone-de.pdf) · [Français](../book/fr/rust-for-everyone-fr.pdf) · [日本語](../book/ja/rust-for-everyone-ja.pdf) · [한국어](../book/ko/rust-for-everyone-ko.pdf) · [Português](../book/pt/rust-for-everyone-pt.pdf) · [العربية](../book/ar/rust-for-everyone-ar.pdf) · [Tiếng Việt](../book/vi/rust-for-everyone-vi.pdf) · [हिन्दी](../book/hi/rust-for-everyone-hi.pdf) · [Bahasa Indonesia](../book/id/rust-for-everyone-id.pdf) · [semua 15 bahasa](https://rustanything.ai/docs/learn/rust-for-everyone)
+
 ## Lisensi
 
 [MIT](../LICENSE-MIT) / [Apache-2.0](../LICENSE-APACHE) © [Erkam Yaman](https://github.com/erkamyaman). Port dan kode yang dihasilkan di repositori Anda adalah milik Anda.
