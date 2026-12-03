@@ -26,5 +26,6 @@ const STATIC = [
 ]
 
 config.assets.run_worker_first = ['/**', ...STATIC.map((p) => `!${p}`)]
+config.previews ??= {}
 writeFileSync(wranglerPath, `${JSON.stringify(config, null, 2)}\n`)
 console.log(`asset-bypass: ${STATIC.length} static paths skip the Worker`)
