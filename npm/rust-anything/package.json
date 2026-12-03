@@ -18,7 +18,7 @@
   "bin": {
     "rust-anything": "bin/rust-anything.js"
   },
-  "files": ["bin", "binaries", "LICENSE-MIT", "LICENSE-APACHE"],
+  "files": ["bin", "LICENSE-MIT", "LICENSE-APACHE"],
   "engines": {
     "node": ">=18"
   }
