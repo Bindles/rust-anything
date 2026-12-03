@@ -106,13 +106,11 @@ pub struct Options<'a> {
 
 pub fn report(opts: &Options) -> Result<Card> {
     anyhow::ensure!(opts.min_ms > 0, "`--min-ms` must be at least 1");
-    let crate_dir = opts.crate_dir.canonical().with_context(|| {
-        format!(
-            "resolving {} (run `rust-anything bridge` first)",
-            opts.crate_dir.display()
-        )
-    })?;
-    let manifest = Manifest::load(&crate_dir)?;
+    let manifest = Manifest::load(opts.crate_dir)?;
+    let crate_dir = opts
+        .crate_dir
+        .canonical()
+        .with_context(|| format!("resolving {}", opts.crate_dir.display()))?;
     let port = crate::state::port_version(&crate_dir);
     let _lock = crate::fuzz::RecordingLock::take_recovered(&crate_dir)?;
     // A card says what the recorded cases showed, so the recording has to be the one `record`

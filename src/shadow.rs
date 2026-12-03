@@ -53,13 +53,10 @@ pub(crate) fn manual_switch_advice(crate_dir: &Path, manifest: &Manifest) -> Opt
 }
 
 pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
-    let crate_dir = crate_dir.canonical().with_context(|| {
-        format!(
-            "resolving {} (run `rust-anything bridge` first)",
-            crate_dir.display()
-        )
-    })?;
-    let manifest = Manifest::load(&crate_dir)?;
+    let manifest = Manifest::load(crate_dir)?;
+    let crate_dir = crate_dir
+        .canonical()
+        .with_context(|| format!("resolving {}", crate_dir.display()))?;
     if manifest.language == crate::lang::Lang::Python {
         return shadow_python(&crate_dir, &manifest, out);
     }

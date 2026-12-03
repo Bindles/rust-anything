@@ -153,6 +153,34 @@ fn map_says_which_units_are_on_and_which_port_version_it_saw() {
 }
 
 #[test]
+fn a_failure_under_json_from_usage_is_json_on_stdout() {
+    for args in [
+        vec!["gate", "--json", "--held-out-cases", "many"],
+        vec!["analyze", ".", "--json", "--lang", "klingon"],
+    ] {
+        let out = run(&args, None);
+        assert_eq!(out.status.code(), Some(2));
+        let v = json(&out);
+        assert_eq!(v["schema"], "rust-anything/error@1");
+        assert_eq!(v["error"]["code"], "usage");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            v["error"]["message"],
+            stderr
+                .lines()
+                .next()
+                .unwrap()
+                .strip_prefix("error: ")
+                .unwrap()
+        );
+        let plain: Vec<_> = args.into_iter().filter(|arg| *arg != "--json").collect();
+        let out = run(&plain, None);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty(), "without --json stdout stays empty");
+    }
+}
+
+#[test]
 fn a_failure_under_json_is_json_on_stdout() {
     for args in [["gate", "--json"], ["diff", "--json"]] {
         let out = run(&args, Some(Path::new("/no/such/rust-anything-crate")));

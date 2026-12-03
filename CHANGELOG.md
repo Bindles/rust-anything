@@ -7,6 +7,21 @@
   `-linux-x64`, `-win32-x64`), listed as an optional dependency, so `npm install` and `npx` fetch only
   the one for the machine (about 35 MB unpacked, 9 MB download). The `rust-anything` command is
   unchanged; when the platform package is missing (installed with `--omit=optional`) it says so.
+- Every command that takes a crate folder (`diff`, `gate`, `record`, `build`, `fuzz`, `bench`,
+  `report`, `shadow`, `enable`, `disable`, `refresh` and `package`) says ``no folder <path> (run
+  `rust-anything bridge` first)`` for a folder that is not there and ``no rust-anything.json in
+  <path> (run `rust-anything bridge` first)`` for one with no manifest, on one line with no
+  operating system error. A manifest that exists but cannot be read keeps its error. Before, they
+  said ``reading <path>/rust-anything.json (run `rust-anything bridge` first): No such file or
+  directory (os error 2)`` or ``resolving <path> (...): No such file or directory (os error 2)``
+  (#1355 by @kolinabir).
+- PHP: `shuffle()`, `str_shuffle()`, `array_rand()`, `random_bytes()` and `lcg_value()` count as
+  randomness, as `rand()` does. Before, a function that picked or shuffled with them was bridged as
+  pure, and each recorded case was one draw no port could repeat (#1340 by @Alkhanizi-hashem).
+- A usage error under `--json` (a bad flag value, an unknown option, a missing argument) prints
+  the error JSON on stdout with code `usage` and clap's first line as the message, like every other
+  failure. Before, clap exited before `run()` and stdout stayed empty. `--help`, `--version` and
+  runs without `--json` print what they did before (#1351 by @zichen0116).
 - Picking at random from a collection counts as randomness: Swift `.shuffled()` and
   `.randomElement()` (the entries never matched, since a name after `.` is skipped), Ruby `.shuffle`
   and `.sample`, and Java and Kotlin `.shuffled()`, `.random()` and `Collections.shuffle(`. Before,
@@ -182,6 +197,35 @@
   fails. Before, a Python unit built on `BeautifulSoup(html, "html.parser")`, which no crate
   reproduces, could only meet the cap by dropping behavior. The skill and TASK.md tell the agent
   to ask the user instead of writing one (#1189 by @sungkilhan221).
+- Java: `Set.of`, `Set.copyOf`, `Map.of`, `Map.ofEntries`, `Map.copyOf`, `Collectors.toSet`,
+  `Collectors.toMap` and `Collectors.groupingBy` (with or without their package) are a hash iteration
+  order risk, as `new HashSet` already was. `Set.of` and `Map.of` order their elements differently
+  from one JVM start to the next. `List.of` and `Collectors.toList` are not (#1343 by @jakalijey).
+- Ruby: `Time.new` counts as reading the clock only with no arguments (`Time.new`, `Time.new()`,
+  `Time.new.year`). `Time.new(2000, 1, 1)` builds a fixed date, so a function that calls it is
+  bridged, and `analyze` no longer counts it as a clock risk (#1337 by @jakalijey).
+- Java and Kotlin: `ThreadLocalRandom.`, `SecureRandom(` and a full `new java.util.Random(` count
+  as randomness, so `bridge` keeps a function that rolls with one of them and `analyze` lists it as
+  a clock and random risk. Before, only `new Random(` and `Random.` were seen (#1339 by @jakalijey).
+- Swift: `NSHomeDirectory()`, `NSTemporaryDirectory()`, `getenv()` and
+  `FileManager.default.homeDirectoryForCurrentUser` count as reading the environment, so `bridge`
+  keeps a function that reads one in Swift and `analyze` lists it. Before, only `ProcessInfo` and
+  the current directory were seen, and the recording held this machine's folders and variables
+  (#1348 by @jakalijey).
+- C#: `Directory.GetCurrentDirectory()` and `Path.GetTempPath()` count as reading the environment,
+  as `Environment.CurrentDirectory` already did, so `bridge` keeps a function that builds a path from
+  one in C# and `analyze` lists it. Before, its recording held this machine's folders (#1347 by
+  @jakalijey).
+- Java and Kotlin: `ThreadLocalRandom.` and `SecureRandom(`, with or without their package, and a
+  full `new java.util.Random(` count as randomness, so `bridge` keeps a function that rolls with one
+  of them and `analyze` lists it as a clock and random risk. Before, only `new Random(` and
+  `Random.` were seen (#1339 by @jakalijey).
+- Ruby: `Time.new` counts as reading the clock only with no arguments or a zone alone (`Time.new`,
+  `Time.new()`, `Time.new.year`, `Time.new(in: "+09:00")`). `Time.new(2000, 1, 1)` builds a fixed
+  date, so a function that calls it is bridged, and `analyze` no longer counts it as a clock risk
+  (#1337 by @jakalijey).
+  from one JVM start to the next. `List.of`, `Collectors.toList`, and a `toMap` or `groupingBy`
+  given a `TreeMap` or `LinkedHashMap` supplier are not (#1343 by @jakalijey).
 
 ## 5.1.1 (2026-12-02)
 

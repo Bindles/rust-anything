@@ -163,3 +163,47 @@ fn app_spec_map_and_obligations_name_a_missing_folder_once() {
         assert_eq!(err.trim(), format!("error: no folder {path}"), "{args:?}");
     }
 }
+
+#[test]
+fn crate_commands_name_a_missing_or_empty_folder_once() {
+    // A folder that is not there, and one with no manifest: one line each, no operating system
+    // error, and the `bridge` hint that `--json` keys `not_bridged` on.
+    let missing_dir = missing("crate-commands");
+    let empty_dir = missing("crate-commands-empty");
+    let _ = std::fs::remove_dir_all(&empty_dir);
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    for (dir, line) in [
+        (&missing_dir, "no folder"),
+        (&empty_dir, "no rust-anything.json in"),
+    ] {
+        let path = dir.display().to_string();
+        let expected = format!("error: {line} {path} (run `rust-anything bridge` first)");
+        for command in [
+            "diff", "gate", "record", "build", "fuzz", "bench", "report", "shadow", "enable",
+            "disable", "refresh", "package",
+        ] {
+            let out = common::cli().args([command, &path]).output().unwrap();
+            assert_eq!(out.status.code(), Some(2), "{command} {path}");
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(err.trim(), expected, "{command} {path}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&empty_dir);
+}
+
+#[test]
+fn a_manifest_that_cannot_be_read_keeps_its_os_error() {
+    let dir = missing("unreadable-manifest");
+    let _ = std::fs::remove_dir_all(&dir);
+    // A directory where the file should be: it exists, so it is not "missing".
+    std::fs::create_dir_all(dir.join("rust-anything.json")).unwrap();
+    let out = common::cli()
+        .args(["gate", &dir.display().to_string()])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(out.status.code(), Some(2), "{err}");
+    assert!(err.contains("reading"), "{err}");
+    assert!(!err.contains("no rust-anything.json"), "{err}");
+}

@@ -315,6 +315,9 @@ pub fn scan(source: &str) -> FileFacts {
                 "hashCode" => add(&mut facts, Risk::IntegerSemantics, node),
                 _ => {}
             }
+            if unordered_factory(node, source, name) {
+                add(&mut facts, Risk::UnorderedIteration, node);
+            }
             let owner = match node.child_by_field_name("object") {
                 None => Some("Self".to_string()),
                 Some(o) if matches!(o.kind(), "identifier" | "field_access") => {
@@ -874,6 +877,48 @@ pub fn receiver(f: &ExportedFn) -> (String, String) {
     }
 }
 
+/// `Set.of(...)`, `Map.of(...)` and the like, and `Collectors.toSet()`, `toMap(...)` and
+/// `groupingBy(...)`, with or without their package: a set or map whose order is not the order its
+/// elements were given in. `Set.of` and `Map.of` even salt it per JVM start. `List.of` and
+/// `Collectors.toList` keep the order.
+fn unordered_factory(node: Node, source: &str, name: &str) -> bool {
+    let Some(object) = node.child_by_field_name("object") else {
+        return false;
+    };
+    if !matches!(
+        object.kind(),
+        "identifier" | "field_access" | "scoped_identifier"
+    ) {
+        return false;
+    }
+    let object: String = text(object, source).split_whitespace().collect();
+    let class = object.rsplit('.').next().unwrap_or(&object);
+    match class {
+        "Set" => matches!(name, "of" | "copyOf"),
+        "Map" => matches!(name, "of" | "ofEntries" | "copyOf"),
+        "Collectors" => match name {
+            "toSet" => true,
+            "toMap" | "groupingBy" => !ordered_map_supplier(node, source, name),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn ordered_map_supplier(node: Node, source: &str, name: &str) -> bool {
+    let args = node
+        .child_by_field_name("arguments")
+        .map(named_children)
+        .unwrap_or_default();
+    let (count, at) = if name == "toMap" { (4, 3) } else { (3, 1) };
+    args.len() == count && {
+        let supplier = text(args[at], source);
+        ["TreeMap", "LinkedHashMap", "EnumMap", "SkipListMap"]
+            .iter()
+            .any(|m| supplier.contains(m))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1028,6 +1073,53 @@ public class Totals {
             "package a;\npublic class A {\n  void f() { Object m = new TreeMap<String, java.lang.Integer>(); }\n}\n",
         );
         assert!(!ordered.risks.contains_key(&Risk::UnorderedIteration));
+    }
+
+    #[test]
+    fn a_set_or_map_factory_and_an_unordered_collector_are_found() {
+        for call in [
+            "Set.of(\"a\")",
+            "Set.copyOf(xs)",
+            "Map.of(\"a\", 1)",
+            "Map.ofEntries(Map.entry(\"a\", 1))",
+            "Map.copyOf(m)",
+            "java.util.Set.of(\"a\")",
+            "java.util.Map.of(\"a\", 1)",
+            "xs.stream().collect(Collectors.toSet())",
+            "xs.stream().collect(Collectors.toMap(x -> x, x -> 1))",
+            "xs.stream().collect(Collectors.groupingBy(String::length))",
+            "xs.stream().collect(java.util.stream.Collectors.toSet())",
+            "xs.stream().collect(Collectors.toMap(x -> x, x -> 1, (a, b) -> a))",
+            "xs.stream().collect(Collectors.groupingBy(String::length, java.util.HashMap::new, Collectors.toList()))",
+        ] {
+            let source = format!(
+                "package a;\npublic class A {{\n  Object f(java.util.List<String> xs, java.util.Map<String, Integer> m) {{ return {call}; }}\n}}\n"
+            );
+            let facts = scan(&source);
+            assert!(
+                facts.risks.contains_key(&Risk::UnorderedIteration),
+                "{call}: {:?}",
+                facts.risks
+            );
+        }
+        for call in [
+            "List.of(\"a\")",
+            "xs.stream().collect(Collectors.toList())",
+            "Optional.of(\"a\")",
+            "xs.of(\"a\")",
+            "xs.stream().collect(Collectors.groupingBy(String::length, java.util.TreeMap::new, Collectors.toList()))",
+            "xs.stream().collect(Collectors.toMap(x -> x, x -> 1, (a, b) -> a, java.util.LinkedHashMap::new))",
+        ] {
+            let source = format!(
+                "package a;\npublic class A {{\n  Object f(java.util.List<String> xs) {{ return {call}; }}\n}}\n"
+            );
+            let facts = scan(&source);
+            assert!(
+                !facts.risks.contains_key(&Risk::UnorderedIteration),
+                "{call}: {:?}",
+                facts.risks
+            );
+        }
     }
 
     #[test]

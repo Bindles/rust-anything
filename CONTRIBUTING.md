@@ -128,8 +128,8 @@ paths in what you commit. CI runs it on every file.
     node, python or go, with "no built library ... (run `rust-anything build <crate>` first)".
   - `tests/diff_missing_folder.rs` and `tests/missing_crate.rs`: commands run on a crate folder
     that is missing (e.g. `diff` not suggesting `record` when the crate folder has no manifest,
-    and `disable`, `report` and `shadow` on a non-existent crate folder naming the folder and
-    suggesting `bridge` first).
+    and every crate command on a non-existent or empty crate folder naming it and suggesting
+    `bridge` first).
   - `tests/error_messages.rs`: recorded exception messages and the comparison verdict.
   - `tests/go_shadow.rs`: the Go shadow wrapper running a port once per call.
   - `tests/held_out.rs`: fresh gate inputs and ports that only match their recordings.

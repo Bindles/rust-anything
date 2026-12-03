@@ -139,13 +139,10 @@ pub fn enable_only(
     only: Option<&[String]>,
     extra_skipped: &[String],
 ) -> Result<Switched> {
-    let crate_dir = crate_dir.canonical().with_context(|| {
-        format!(
-            "resolving {} (run `rust-anything bridge` first)",
-            crate_dir.display()
-        )
-    })?;
-    let manifest = Manifest::load(&crate_dir)?;
+    let manifest = Manifest::load(crate_dir)?;
+    let crate_dir = crate_dir
+        .canonical()
+        .with_context(|| format!("resolving {}", crate_dir.display()))?;
     supported_in(&crate_dir, &manifest)?;
     let selected: Option<Vec<&str>> = match only {
         Some(names) => {
@@ -518,13 +515,10 @@ pub fn select_matching(
 }
 
 pub fn disable(crate_dir: &Path) -> Result<Switched> {
-    let crate_dir = crate_dir.canonical().with_context(|| {
-        format!(
-            "resolving {} (run `rust-anything bridge` first)",
-            crate_dir.display()
-        )
-    })?;
-    let manifest = Manifest::load(&crate_dir)?;
+    let manifest = Manifest::load(crate_dir)?;
+    let crate_dir = crate_dir
+        .canonical()
+        .with_context(|| format!("resolving {}", crate_dir.display()))?;
     let mut out = Switched {
         schema: crate::state::schema("disable"),
         at: crate::state::now(),

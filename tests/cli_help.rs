@@ -112,3 +112,26 @@ fn website_cli_help_matches_the_binary() {
         stale.join("; ")
     );
 }
+
+#[test]
+fn website_gate_page_names_all_checks() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("website/pages/en/docs/concepts/gate.md");
+    let text = std::fs::read_to_string(&path).unwrap();
+    for check in [
+        "held-out",
+        "literals",
+        "spawns",
+        "runtime",
+        "tests",
+        "lockfile",
+        "advisories",
+    ] {
+        let needle = format!("`{check}`");
+        assert!(
+            text.contains(&needle),
+            "{} is missing {needle}",
+            path.display()
+        );
+    }
+}

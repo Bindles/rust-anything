@@ -18,7 +18,12 @@ Done means `gate` passes. It checks:
 - the port at most 3x the original's lines (plus 50 lines for imports and signatures), unless the user allowed the unit more with a `[[size]]` decision and its ADR;
 - the module builds, and every export is present;
 - every recorded case matches, [known diffs](/docs/concepts/diff#known-diffs) included, and the recording is not [stale](/docs/concepts/diff#stale-recordings);
-- a recorded case for every export, or a waiver ([coverage](/docs/concepts/coverage)); the line count next to it is information only.
+- `held-out`: fresh inputs from a new seed, and recorded ones with one change, must match the original (TS/JS napi and Python PyO3 ports; `--held-out-cases 0` turns it off);
+- `literals`: no recorded values hard-coded in the port;
+- `spawns` and `runtime`: the port does not run the original, start another program, or read the recording;
+- `tests`: no tests or assertions removed since the last passing gate;
+- a recorded case for every export, or a waiver ([coverage](/docs/concepts/coverage)); the line count next to it is information only;
+- `lockfile` and `advisories` (warnings only): reported in gate output without failing the gate.
 
 Each failed check carries a `fix`: run that first.
 

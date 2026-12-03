@@ -1293,7 +1293,39 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode> {
-    match Cli::parse().command {
+    // Parse with `try_parse()` so a usage error under `--json` can be reported
+    // as error JSON on stdout, like every other failure (#1351). `Cli::parse()`
+    // exits the process before `main()` gets a chance to do that.
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(e) => {
+            use clap::error::ErrorKind::{DisplayHelp, DisplayVersion};
+            match e.kind() {
+                // Not errors: print exactly what `Cli::parse()` prints today.
+                DisplayHelp | DisplayVersion => {
+                    let _ = e.print();
+                    return Ok(ExitCode::SUCCESS);
+                }
+                _ => {
+                    if wants_json() {
+                        let rendered = e.to_string();
+                        let first_line = rendered.lines().next().unwrap_or_default();
+                        let message = first_line.strip_prefix("error: ").unwrap_or(first_line);
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "schema": rust_anything::state::schema("error"),
+                                "error": { "code": "usage", "message": message },
+                            })
+                        );
+                    }
+                    let _ = e.print();
+                    return Ok(ExitCode::from(2));
+                }
+            }
+        }
+    };
+    match command {
         Cmd::Analyze {
             root,
             json,
@@ -1672,16 +1704,8 @@ fn run() -> Result<ExitCode> {
             if let Some(t) = float_tolerance {
                 rust_anything::tolerance::check_bounded(t, allow_large_tolerance)?;
             }
-            // The same missing-folder hint the other commands give before they
-            // read the manifest. Otherwise a missing crate reaches the harness
-            // and reports "run record first", which cannot work yet.
-            let manifest_path = crate_dir.join(rust_anything::bridge::MANIFEST);
-            if !manifest_path.exists() {
-                anyhow::bail!(
-                    "reading {} (run `rust-anything bridge` first)",
-                    manifest_path.display()
-                );
-            }
+            // Before the harness, which would otherwise say "run record first" for a crate that is not there.
+            rust_anything::bridge::Manifest::load(&crate_dir)?;
             let opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: module.as_deref(),

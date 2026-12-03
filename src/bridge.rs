@@ -752,13 +752,28 @@ fn keep_php_classes_together(planned: &mut [(ExportedFn, Option<String>)]) {
 impl Manifest {
     pub fn load(crate_dir: &Path) -> Result<Self> {
         let path = crate_dir.join(MANIFEST);
-        let text = std::fs::read_to_string(&path).with_context(|| {
-            format!(
-                "reading {} (run `rust-anything bridge` first)",
-                path.display()
-            )
-        })?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(Self::missing(crate_dir));
+            }
+            Err(e) => {
+                return Err(anyhow::Error::new(e).context(format!(
+                    "reading {} (run `rust-anything bridge` first)",
+                    path.display()
+                )));
+            }
+        };
         Self::parse(&text, crate_dir)
+    }
+
+    fn missing(crate_dir: &Path) -> anyhow::Error {
+        let dir = crate_dir.display();
+        if crate_dir.is_dir() {
+            anyhow::anyhow!("no {MANIFEST} in {dir} (run `rust-anything bridge` first)")
+        } else {
+            anyhow::anyhow!("no folder {dir} (run `rust-anything bridge` first)")
+        }
     }
 
     /// The manifest written in `text`, as found in `crate_dir`: `load` without the reading, for a
