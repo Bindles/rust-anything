@@ -391,7 +391,9 @@ pub(crate) fn parse_inputs(
         let mut case: Value = parse_deep(line).with_context(|| {
             format!(
                 "{} (values use the record codec: {{\"$undefined\": true}}, {{\"$num\": \"NaN\"}}, \
-                 and {{\"$utf16\": [code units]}} for strings with lone surrogates)",
+                 {{\"$utf16\": [code units]}} for strings with lone surrogates, and in Python \
+                 {{\"$codepoints\": [code points]}} for those where a high surrogate comes right \
+                 before a low one)",
                 at(i + 1)
             )
         })?;

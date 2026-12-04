@@ -537,6 +537,142 @@ fn pyo3_lone_surrogates_round_trip_through_utf16_marker() {
 }
 
 #[test]
+fn pyo3_a_surrogate_pair_of_code_points_stays_apart_from_the_astral_character() {
+    // Issue #1477: "\udc00\ud800\udc00" (three code points) and "\udc00\U00010000" (two) have
+    // the same UTF-16 units, so `$utf16` recorded and bridged them alike.
+    let Some(python) = common::python() else {
+        return;
+    };
+    let root = project(
+        "pyo3-codepoints",
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"pairkit\"\nversion = \"0.1.0\"\n",
+            ),
+            ("pairkit/__init__.py", "def echo(s):\n    return s\n"),
+        ],
+    );
+    let dir = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "pairkit/",
+        kind: Some(Kind::Pyo3),
+        out: Some(dir.clone()),
+        name: None,
+        force: false,
+        keep: Vec::new(),
+        lang: None,
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+
+    let inputs = root.join("inputs.jsonl");
+    std::fs::write(
+        &inputs,
+        "{\"fn\": \"echo\", \"args\": [{\"$codepoints\": [56320, 55296, 56320]}]}\n\
+         {\"fn\": \"echo\", \"args\": [{\"$utf16\": [56320, 55296, 56320]}]}\n",
+    )
+    .unwrap();
+    let recorded = harness::record(&RecordOptions {
+        crate_dir: &dir,
+        count: 0,
+        inputs: Some(&inputs),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    assert_eq!(recorded.cases, 2, "{recorded:?}");
+    let cases = std::fs::read_to_string(dir.join("cases.jsonl")).unwrap();
+    assert!(
+        cases.contains(r#""ok": {"$codepoints": [56320, 55296, 56320]}"#),
+        "{cases}"
+    );
+    assert!(
+        cases.contains(r#""ok": {"$utf16": [56320, 55296, 56320]}"#),
+        "{cases}"
+    );
+
+    let port_path = dir.join("src/port.rs");
+    let original = std::fs::read_to_string(&port_path).unwrap();
+    let with_body = |body: &str| {
+        let start = original.find("pub fn echo(").unwrap();
+        let open = start + original[start..].find('{').unwrap();
+        let close = open + original[open..].find("\n}").unwrap();
+        format!("{}{{\n    {body}{}", &original[..open], &original[close..])
+    };
+    let diff = || {
+        harness::build(&dir).unwrap();
+        harness::diff(&DiffOptions {
+            crate_dir: &dir,
+            module: None,
+            ignore_key_order: false,
+            node_args: &[],
+            float_tolerance: None,
+        })
+        .unwrap()
+    };
+
+    std::fs::write(&port_path, with_body("Ok(s)")).unwrap();
+    let outcome = diff();
+    assert_eq!(
+        (outcome.failed, outcome.passed),
+        (0, 2),
+        "{:#?}",
+        outcome.mismatches
+    );
+
+    let check = Command::new(python)
+        .env("PYTHONPATH", dir.join("python"))
+        .args([
+            "-c",
+            "import pairkit_rs as m\n\
+             pair = chr(0xDC00) + chr(0xD800) + chr(0xDC00)\n\
+             astral = chr(0xDC00) + chr(0x10000)\n\
+             assert [ord(c) for c in m.echo(pair)] == [0xDC00, 0xD800, 0xDC00], repr(m.echo(pair))\n\
+             assert [ord(c) for c in m.echo(astral)] == [0xDC00, 0x10000], repr(m.echo(astral))\n",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&check.stdout),
+        String::from_utf8_lossy(&check.stderr)
+    );
+
+    // A port that folds the code points into UTF-16 units, as the bridge used to, is not exact.
+    let folding = "Ok(match s.get(\"$codepoints\").and_then(|v| v.as_array()) {\n        \
+                   Some(points) => {\n            \
+                       let mut units: Vec<u64> = Vec::new();\n            \
+                       for p in points.iter().filter_map(|p| p.as_u64()) {\n                \
+                           if p > 0xFFFF {\n                    \
+                               units.push(0xD800 + ((p - 0x10000) >> 10));\n                    \
+                               units.push(0xDC00 + ((p - 0x10000) & 0x3FF));\n                \
+                           } else {\n                    \
+                               units.push(p);\n                \
+                           }\n            \
+                       }\n            \
+                       serde_json::json!({ \"$utf16\": units })\n        \
+                   }\n        \
+                   None => s,\n    \
+                   })";
+    std::fs::write(&port_path, with_body(folding)).unwrap();
+    let outcome = diff();
+    assert_eq!(
+        (outcome.failed, outcome.passed),
+        (1, 1),
+        "{:#?}",
+        outcome.mismatches
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn pyo3_lone_surrogate_in_a_string_parameter_is_refused_by_name() {
     let Some(python) = common::python() else {
         return;

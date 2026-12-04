@@ -352,6 +352,10 @@ def enc_str(v):
         v.encode("utf-8")
     except UnicodeEncodeError:
         raw = v.encode("utf-16-le", "surrogatepass")
+        if raw.decode("utf-16-le", "surrogatepass") != v:
+            # A high then a low surrogate code point: their units read back as one character, so
+            # "\udc00\ud800\udc00" and "\udc00\U00010000" would record alike.
+            return {"$codepoints": [ord(c) for c in v]}
         return {"$utf16": [int.from_bytes(raw[i:i + 2], "little") for i in range(0, len(raw), 2)]}
     return v
 
@@ -415,6 +419,8 @@ def dec(v):
             return {dec(k): dec(x) for k, x in inner}
         if key == "$utf16" and isinstance(inner, list) and all(isinstance(u, int) and not isinstance(u, bool) and 0 <= u <= 0xFFFF for u in inner):
             return b"".join(u.to_bytes(2, "little") for u in inner).decode("utf-16-le", "surrogatepass")
+        if key == "$codepoints" and isinstance(inner, list) and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 0x10FFFF for c in inner):
+            return "".join(chr(c) for c in inner)
     if set(v) == {"$object", "attrs"} and isinstance(v["attrs"], dict):
         cls = dataclass_named(v["$object"])
         if cls is not None:
@@ -1074,6 +1080,12 @@ out["surrogate_decodes"] = m.dec(encoded) == surr
 out["surrogate_empty_utf16"] = m.dec({"$utf16": []}) == ""
 out["surrogate_non_list_stays_dict"] = m.dec({"$utf16": "literal"}) == {"$utf16": "literal"}
 surr_dict = m.enc({surr: surr})
+pair = chr(0xDC00) + chr(0xD800) + chr(0xDC00)
+astral = chr(0xDC00) + chr(0x10000)
+out["surrogate_pair_of_code_points_differs"] = m.enc(pair) != m.enc(astral)
+out["surrogate_pair_of_code_points_marker"] = m.enc(pair) == {"$codepoints": [0xDC00, 0xD800, 0xDC00]}
+out["surrogate_pair_of_code_points_decodes"] = m.dec(m.enc(pair)) == pair and m.dec(m.enc(astral)) == astral
+out["surrogate_codepoints_out_of_range_stays_dict"] = m.dec({"$codepoints": [0x110000]}) == {"$codepoints": [0x110000]}
 out["surrogate_dict_key"] = surr_dict == {"$dict": [[encoded, encoded]]} and m.dec(surr_dict) == {surr: surr}
 print(json.dumps(out))
 "#;

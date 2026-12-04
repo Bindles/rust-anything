@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Python: a `str` where a high surrogate code point comes right before a low one
+  (`chr(0xDC00) + chr(0xD800) + chr(0xDC00)`) now crosses the PyO3 bindings and the recordings as
+  `{"$codepoints": [...]}`, so it no longer becomes the same `{"$utf16": [...]}` as
+  `"\udc00\U00010000"` and a replay that confuses the two fails. Other strings with lone
+  surrogates keep `$utf16`, so existing recordings stay valid. A `record --inputs` line that fails
+  to parse (a JSON escape of a lone surrogate) names both markers (#1477, reported by @alfa-reza).
 - `obligations` reads `rust/obligations-source.toml` when the repository does not show the
   original: `lang` forces the language, `entry` names its executables (read even when ignored or
   without an extension, so the app counts as a CLI and its error paths count, but not its
