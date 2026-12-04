@@ -6,8 +6,9 @@
   "commits": 110,
   "rank": 2,
   "total": 86,
-  "since": "Nov 21, 2026",
+  "first": "2026-11-21T10:31:07Z",
   "added": "+7,625",
   "stars": "13.7K",
-  "tier": "Top contributor"
+  "tier": "Top contributor",
+  "zh": true
 }
