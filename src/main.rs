@@ -614,9 +614,12 @@ enum Cmd {
         /// recorded case, no registry entry and no waiver covers. It is an error when rust/obligations-bindings.toml or
         /// rust/obligations-decisions.toml is invalid. With `--json` it prints the standing
         /// (schema `rust-anything/standing@1`).
-        #[arg(long, conflicts_with_all = ["lang", "write", "evidence"])]
+        #[arg(long, conflicts_with_all = ["write", "evidence"])]
         check: bool,
-        /// Source language; detected from the repository when omitted.
+        /// Source language; rust/obligations-source.toml gives it when omitted, or it is detected
+        /// from the repository. With `--check` it must match that file, which `app lift` reads
+        /// too. The same file names the original's executables (`entry`, read even when ignored
+        /// or extensionless) and the commands and flags no detector can see.
         #[arg(long, value_enum)]
         lang: Option<rust_anything::lang::Lang>,
         /// Write the ledger to rust/OBLIGATIONS.json in the repository instead of printing it.
@@ -2476,8 +2479,25 @@ fn run() -> Result<ExitCode> {
             repo,
             check: true,
             json,
+            lang,
             ..
         } => {
+            if let Some(lang) = lang {
+                let root = rust_anything::walk::resolve_root(&repo)?;
+                let declared = rust_anything::obligations::source::read(&root)?;
+                if declared.lang != Some(lang) {
+                    anyhow::bail!(
+                        "`--check` reads the language from {file}, as `app lift` does: write \
+                         `lang = \"{name}\"` there (and `entry = [\"path/to/script\"]` for an \
+                         executable that is ignored or has no extension), then run \
+                         `rust-anything obligations --check` again",
+                        file = rust_anything::obligations::source::SOURCE_FILE,
+                        name = clap::ValueEnum::to_possible_value(&lang)
+                            .map(|v| v.get_name().to_string())
+                            .unwrap_or_default(),
+                    );
+                }
+            }
             let standing = rust_anything::obligations::standing::standing(&repo)?;
             if json {
                 say!("{}", serde_json::to_string_pretty(&standing)?);

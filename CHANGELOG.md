@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `obligations` reads `rust/obligations-source.toml` when the repository does not show the
+  original: `lang` forces the language, `entry` names its executables (read even when ignored or
+  without an extension, so the app counts as a CLI and its error paths count, but not its
+  functions as exports), and `commands` and `flags` list what no detector can see (a dispatch
+  table, `getattr`). `obligations --check` and `app lift` read the same file; `--check --lang`
+  is accepted when it matches the file and otherwise says to write it there, instead of being
+  refused. An entry where no command or flag was detected is reported as a site on that family,
+  never as a library (#1477, reported by @alfa-reza).
 - PHP: `sys_get_temp_dir()`, `getmypid()`, `getmyuid()`, `get_current_user()` and `php_uname()`
   count as reading the environment, as `getcwd()` and `gethostname()` do, so `bridge` keeps a
   function that calls one in PHP and `analyze` lists it under "State outside the arguments" (#1448).

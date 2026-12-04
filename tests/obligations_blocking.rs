@@ -1071,16 +1071,26 @@ fn check_json_has_a_schema_and_the_blocking_items() {
 #[test]
 fn check_is_refused_next_to_the_options_it_does_not_take() {
     let root = repo("ts-cli", "cli-conflict");
-    for extra in [["--lang", "ts"], ["--write", ""], ["--evidence", ""]] {
-        let mut args = vec!["obligations", root.to_str().unwrap(), "--check"];
-        args.push(extra[0]);
-        if !extra[1].is_empty() {
-            args.push(extra[1]);
-        }
+    for extra in ["--write", "--evidence"] {
+        let args = ["obligations", root.to_str().unwrap(), "--check", extra];
         let o = run(&args);
         assert_eq!(o.status.code(), Some(2), "{args:?}: {}", out(&o));
         assert!(out(&o).contains("cannot be used with"), "{}", out(&o));
     }
+    // `--lang` that rust/obligations-source.toml does not give points there: `app lift` reads it.
+    let o = run(&[
+        "obligations",
+        root.to_str().unwrap(),
+        "--check",
+        "--lang",
+        "ts",
+    ]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(
+        out(&o).contains("rust/obligations-source.toml") && out(&o).contains("lang = \"ts\""),
+        "{}",
+        out(&o)
+    );
 }
 
 #[test]

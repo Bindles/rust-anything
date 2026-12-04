@@ -31,6 +31,7 @@ mod facts;
 mod gaps;
 mod py_file;
 mod python;
+pub mod source;
 pub mod standing;
 pub mod surface;
 mod ts;
@@ -325,8 +326,8 @@ fn package_of(lang: Lang, spec: &str) -> Option<&str> {
 /// The surface detector of a file: `(path, text)`.
 pub type Detector<'a> = &'a dyn Fn(&str, &str) -> Surface;
 
-/// The obligation registry of the repository `root`. `lang` forces the language; otherwise it is
-/// detected.
+/// The obligation registry of the repository `root`. `lang` forces the language; otherwise
+/// `rust/obligations-source.toml` does, or it is detected.
 pub fn ledger(root: &Path, lang: Option<Lang>) -> Result<Ledger> {
     build(root, lang, None)
 }
@@ -339,10 +340,17 @@ pub fn ledger_with(root: &Path, lang: Option<Lang>, detector: Detector) -> Resul
 
 fn build(root: &Path, lang: Option<Lang>, injected: Option<Detector>) -> Result<Ledger> {
     let root = crate::walk::resolve_root(root)?;
+    let declared_source = source::read(&root)?;
+    let lang = lang.or(declared_source.lang);
     // `analyze` recurses into the files: on the calling thread, a file with a chain of tens of
     // thousands of links overflows the stack. So the analysis runs on a thread whose stack
     // follows the biggest file of the repository; nothing is written before the end.
-    let biggest = gaps::largest_file(&root, lang);
+    let biggest = declared_source
+        .entries
+        .iter()
+        .filter_map(|e| std::fs::metadata(root.join(e)).ok())
+        .map(|m| usize::try_from(m.len()).unwrap_or(usize::MAX))
+        .fold(gaps::largest_file(&root, lang), usize::max);
     let (report, app) = facts::on_stack_of(biggest, &|| {
         let report = match lang {
             Some(lang) => crate::analyze::analyze_lang(&root, lang),
@@ -436,6 +444,14 @@ fn build(root: &Path, lang: Option<Lang>, injected: Option<Detector>) -> Result<
     let mut read: HashSet<String> = inventoried.clone();
     let mut queue: VecDeque<(String, Depth)> =
         sources.iter().map(|s| (s.clone(), Depth::Whole)).collect();
+    for entry in &declared_source.entries {
+        if read.insert(entry.clone()) {
+            known.insert(entry.clone());
+            queue.push_back((entry.clone(), Depth::Entry));
+        } else if let Some(queued) = queue.iter_mut().find(|(p, _)| p == entry) {
+            queued.1 = Depth::Entry;
+        }
+    }
     let mut configs_queued = false;
     // The external packages unknown to the detectors, (package, file, line), and the packages
     // with an import that is already an "is not followed" site.
@@ -503,14 +519,21 @@ fn build(root: &Path, lang: Option<Lang>, injected: Option<Detector>) -> Result<
     inventory.add_gaps(gaps::find(&root, lang, &workspace, &inventoried, &read));
     inventory.add_gaps(entries.gaps);
     inventory.scan_lines(lang, &root, &units);
+    inventory.declared_source(&declared_source);
 
     let has_cli = app.entry_points.iter().any(|e| e.kind == "cli")
         || (lang == Lang::Ts && gaps::declares_bin(&root, &workspace))
-        || entries.cli;
+        || entries.cli
+        || !declared_source.entries.is_empty();
     let has_server = app.entry_points.iter().any(|e| e.kind == "server");
+    let shape = if app.shape == "library" && !declared_source.entries.is_empty() {
+        "cli"
+    } else {
+        app.shape
+    };
     let context = App {
         lang,
-        shape: app.shape.to_string(),
+        shape: shape.to_string(),
         reader: detector.map(|_| surface_reader(lang)),
         has_cli,
         has_server,
@@ -580,6 +603,9 @@ enum Depth {
     /// raises is a tool's configuration, not a function of the application; what it reads from
     /// the environment counts.
     Surface,
+    /// An executable named in `rust/obligations-source.toml`: its surface and its error paths.
+    /// Its functions are not exports: nobody calls them from outside the program.
+    Entry,
 }
 
 struct Reader<'a> {
@@ -634,8 +660,8 @@ impl Reader<'_> {
         for (line, reason) in &facts.unreadable {
             inv.site_at(depth, path, *line, reason);
         }
-        if depth == Depth::Whole {
-            self.record(inv, path, unit, facts);
+        if depth != Depth::Surface {
+            self.record(inv, path, unit, facts, depth == Depth::Whole);
         }
         if let Some(detect) = self.detector {
             self.surface(inv, path, unit, detect(path, &text));
@@ -674,24 +700,37 @@ impl Reader<'_> {
             .collect()
     }
 
-    fn record(&self, inv: &mut Inventory, path: &str, unit: Option<&str>, facts: FileFacts) {
+    /// Records what the file offers; its exports only when `exports` (an executable's functions
+    /// are not called from outside, but their error paths count).
+    fn record(
+        &self,
+        inv: &mut Inventory,
+        path: &str,
+        unit: Option<&str>,
+        facts: FileFacts,
+        exports: bool,
+    ) {
         let ast = ast_errors(self.lang);
         for n in facts.named {
-            inv.exports.push(draft(
-                Family::Export,
-                export_id(path, &n.name),
-                &n.name,
-                path,
-                n.line,
-                unit,
-                n.detail.clone(),
-            ));
+            if exports {
+                inv.exports.push(draft(
+                    Family::Export,
+                    export_id(path, &n.name),
+                    &n.name,
+                    path,
+                    n.line,
+                    unit,
+                    n.detail.clone(),
+                ));
+            }
             if !ast {
                 inv.raisers.push((n.name, path.to_string(), n.line));
             }
         }
-        for (line, reason) in facts.unresolved {
-            inv.site(Family::Export, path, line, &reason);
+        if exports {
+            for (line, reason) in facts.unresolved {
+                inv.site(Family::Export, path, line, &reason);
+            }
         }
         for (line, spec) in facts.relative_reexports {
             inv.reexports.push((path.to_string(), line, spec));
@@ -822,10 +861,82 @@ impl Inventory {
     fn site_at(&mut self, depth: Depth, file: &str, line: u32, reason: &str) {
         match depth {
             Depth::Whole => self.site_all(file, line, reason),
+            Depth::Entry => {
+                for family in SURFACE_FAMILIES.into_iter().chain([Family::ErrorPath]) {
+                    self.site(family, file, line, reason);
+                }
+            }
             Depth::Surface => {
                 for family in SURFACE_FAMILIES {
                     self.site(family, file, line, reason);
                 }
+            }
+        }
+    }
+
+    /// What `rust/obligations-source.toml` adds: a site on the commands and the flags of an entry
+    /// where no detector saw any, unless a person listed them; then the commands and the flags
+    /// that person listed, as obligations of the first entry (of the file itself without one).
+    fn declared_source(&mut self, declared: &source::Source) {
+        let from_file = |family: Family, file: &str, drafts: &[Draft], sites: &[Site]| {
+            drafts
+                .iter()
+                .any(|d| d.obligation.family == family && d.file == file)
+                || sites.iter().any(|s| s.family == family && s.file == file)
+        };
+        for entry in &declared.entries {
+            for (family, listed, key) in [
+                (Family::Command, !declared.commands.is_empty(), "commands"),
+                (Family::Flag, !declared.flags.is_empty(), "flags"),
+            ] {
+                if listed || from_file(family, entry, &self.surface, &self.sites) {
+                    continue;
+                }
+                let reason = format!(
+                    "no {} was detected in this entry point: a dispatch the detectors cannot \
+                     follow (a table of handlers, getattr, argv read by hand) hides them; list \
+                     them under `{key}` in {}, or attest the family if it has none",
+                    family.noun(),
+                    source::SOURCE_FILE
+                );
+                self.site(family, entry, 1, &reason);
+            }
+        }
+        let owner = declared
+            .entries
+            .first()
+            .map_or(source::SOURCE_FILE, String::as_str);
+        let detail = Some(format!("declared in {}", source::SOURCE_FILE));
+        let commands = declared.commands.iter().map(|c| Found {
+            family: Family::Command,
+            name: c.clone(),
+            line: 1,
+            scope: None,
+            detail: detail.clone(),
+        });
+        let flags = declared.flags.iter().map(|(scope, f)| Found {
+            family: Family::Flag,
+            name: f.clone(),
+            line: 1,
+            scope: scope.clone(),
+            detail: detail.clone(),
+        });
+        for found in commands.chain(flags) {
+            let Some(id) = surface_id(&found, owner) else {
+                continue;
+            };
+            if !self.surface.iter().any(|d| d.obligation.id == id) {
+                self.surface.push(draft(
+                    found.family,
+                    id,
+                    &found.name,
+                    owner,
+                    found.line,
+                    None,
+                    found.detail.clone(),
+                ));
+                self.recognised
+                    .insert((found.family, source::SOURCE_FILE.to_string()));
             }
         }
     }

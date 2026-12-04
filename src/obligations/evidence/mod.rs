@@ -31,7 +31,7 @@ mod bindings;
 mod cli;
 mod lens;
 mod routes;
-mod sources;
+pub(in crate::obligations) mod sources;
 mod unit;
 
 pub(crate) use lens::{CliProbe, Digest, HttpProbe, Lens};
