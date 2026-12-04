@@ -98,6 +98,13 @@ is what moves well.
 it is. Moving the UI to Tauri (the same web UI on a Rust backend) is a separate step once the logic
 is Rust.
 
+**Can it port my Laravel app?** It plans the move and checks it; it does not write the Laravel Rust
+code for you. `analyze --whole-app` sees `laravel/framework` in `composer.json` and proposes
+[Laravel Rust](https://laravel.com/rust) (the `laravel-rust` crate, beta), which keeps routes,
+middleware, models, validation, jobs and mail in Laravel's shape on axum. Record every route of the
+PHP app first (`app record --http`), so each route the Rust app serves is checked against the
+original. Pin an exact 0.x version: the API may change before 1.0.
+
 **What about C#, Kotlin or Swift?** C# is verified for units of `public static` methods through
 P/Invoke and supported for whole apps, Kotlin is tested for Gradle modules of
 top-level functions and `@JvmStatic` methods (and Android JNI; see [Languages](languages.md#languages)),

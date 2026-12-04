@@ -22,12 +22,45 @@
   is accepted when it matches the file and otherwise says to write it there, instead of being
   refused. An entry where no command or flag was detected is reported as a site on that family,
   never as a library (#1477, reported by @alfa-reza).
+- C: `putc`, `fputc`, `dprintf`, `vprintf` and `vfprintf` count as printing, as `printf` does,
+  so `bridge` keeps a function that calls one in C with the reason ``prints (`putc`)``. Before, a
+  port that dropped the output passed `diff`. A member call such as `ops->putc(c)` is still not a
+  print (#1500, #1501 by @iyazici00).
+- C#: `Environment.ProcessId`, `Environment.ProcessorCount`, `Environment.OSVersion`,
+  `Environment.UserDomainName`, `Environment.GetCommandLineArgs` and `AppContext.BaseDirectory`
+  count as reading the environment, as `Environment.CurrentDirectory` does, so `bridge` keeps a
+  method that reads one in C# and `analyze` lists it under "State outside the arguments" (#1449).
+- `docs/STATUS.md` and its Tamil copy no longer list a CLI front door under Python's `package`
+  cell: `package` lays out npm packages only for the front door of a Node CLI (run as
+  `node node_modules/<package>/<file>`) and refuses any other, such as `python3 tool.py`. The test
+  of that refusal now checks its message (#1472, #1494 by @iyazici00).
+- A missing argument under `--json` names every missing argument in the error's message, as in
+  `the following required arguments were not provided: <REPO>, <UNIT>`, where it stopped at the
+  colon. Other usage errors keep their message (#1459, #1493 by @P-r-e-m-i-u-m).
+- `enable`'s refusal when recorded cases differ names the crate in the command it points at
+  (`` `rust-anything diff <crate>` shows them ``), and `gate`'s fix for a failed `ported` check
+  names the crate's `src/port.rs` and `rust-anything gate <crate>`. Before, both left the crate
+  out, so the command failed when run from the repository root (#1485, #1487 by @badrisatyam1-ctrl).
+- Python bridge: a function named `error`, `port`, `native_module` or `unpickled_error`, or two
+  named `area` and `area_inner`, gives a PyO3 crate that builds. Each `#[pyfunction]` wrapper and
+  method is written as `<name>_py` in Rust, so it no longer clashes with the crate's own items;
+  Python still calls `shapes.error(3)`, through the unchanged `#[pyo3(name = "error")]` (#1482).
+- `analyze` maps `laravel/framework` to Laravel Rust (`laravel-rust`, beta), with fit `partial`.
+  Units that import `Illuminate\...` are no longer Blocked with "`laravel/framework` has no Rust
+  equivalent". `analyze --whole-app` on an app whose `composer.json` requires `laravel/framework`
+  asks whether to port to Laravel Rust or to a plain axum app, and recommends Laravel Rust, pinned
+  to an exact 0.x version, with every route recorded first. Slim, Symfony, Laminas, CakePHP and Yii
+  still map to axum with fit `none` (#1486).
 - PHP: `sys_get_temp_dir()`, `getmypid()`, `getmyuid()`, `get_current_user()` and `php_uname()`
   count as reading the environment, as `getcwd()` and `gethostname()` do, so `bridge` keeps a
   function that calls one in PHP and `analyze` lists it under "State outside the arguments" (#1448).
 - Go: `os.Getpid()`, `os.Getppid()`, `os.Getuid()` and `os.Getgid()` count as reading the
   environment, and `time.Until()` as reading the clock, the mirror of `time.Since()`, so `bridge`
   keeps a function that calls one in Go and `analyze` counts it (#1455).
+- Swift: `FileManager.default.temporaryDirectory`, `NSUserName()` and `NSFullUserName()` count as
+  reading the environment, as `NSTemporaryDirectory()` and `NSHomeDirectory()` do, so `bridge` keeps
+  a function that calls one in Swift and `analyze` lists it under "State outside the arguments"
+  (#1457).
 - npm: `rust-anything` no longer bundles the binaries of all five platforms (210 MB unpacked). Each
   platform's binary is its own package (`rust-anything-darwin-arm64`, `-darwin-x64`, `-linux-arm64`,
   `-linux-x64`, `-win32-x64`), listed as an optional dependency, so `npm install` and `npx` fetch only

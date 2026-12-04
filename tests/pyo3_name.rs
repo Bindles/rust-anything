@@ -71,7 +71,7 @@ fn a_crate_named_like_its_export_still_passes_cargo_test() {
 
     let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
     assert!(
-        lib.contains("wrap_pyfunction!(crate::slug, m)"),
+        lib.contains("wrap_pyfunction!(crate::slug_py, m)"),
         "the registration is qualified: {lib}"
     );
 

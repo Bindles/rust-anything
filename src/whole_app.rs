@@ -534,6 +534,19 @@ pub fn whole_app(root: &Path, report: &Report) -> WholeApp {
                 .into(),
         );
     }
+    if lang == Lang::Php && declared.contains("laravel/framework") {
+        ask(
+            "framework".into(),
+            "This is a Laravel app. Laravel Rust (the `laravel-rust` crate, beta) keeps its \
+             routes, middleware, models, validation, jobs and mail in Laravel's shape, on axum. \
+             Port to Laravel Rust, or to a plain axum app?"
+                .into(),
+            "Laravel Rust, pinned to an exact 0.x version, since its API may change before 1.0. \
+             Record every route of the PHP app first (`app record --http`), so each route the \
+             Rust app serves is checked against the original"
+                .into(),
+        );
+    }
     for unit in report.units.iter().filter(|u| u.status == Status::Keep) {
         ask(
             format!("keep {}", unit.id),

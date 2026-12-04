@@ -92,7 +92,18 @@ fn prints(lang: Lang) -> &'static [&'static str] {
         ],
         Lang::Python => &["print(", "sys.stdout.write(", "sys.stderr.write("],
         Lang::C => &[
-            "printf(", "puts(", "putchar(", "fputs(", "fprintf(", "fwrite(", "perror(",
+            "printf(",
+            "puts(",
+            "putchar(",
+            "putc(",
+            "fputc(",
+            "fputs(",
+            "fprintf(",
+            "dprintf(",
+            "vprintf(",
+            "vfprintf(",
+            "fwrite(",
+            "perror(",
         ],
         Lang::Go => &[
             "fmt.Print",
@@ -225,6 +236,12 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "Environment.GetFolderPath",
             "Directory.GetCurrentDirectory(",
             "Path.GetTempPath(",
+            "Environment.ProcessId",
+            "Environment.ProcessorCount",
+            "Environment.OSVersion",
+            "Environment.UserDomainName",
+            "Environment.GetCommandLineArgs",
+            "AppContext.BaseDirectory",
         ],
         Lang::Powershell => &["$env:", "[environment]::", "get-location", "$pwd", "$home"],
         Lang::Swift => &[
@@ -232,8 +249,11 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "FileManager.default.currentDirectoryPath",
             // In full: a name after `.` is skipped, so `homeDirectoryForCurrentUser` alone never matches.
             "FileManager.default.homeDirectoryForCurrentUser",
+            "FileManager.default.temporaryDirectory",
             "NSHomeDirectory(",
             "NSTemporaryDirectory(",
+            "NSUserName(",
+            "NSFullUserName(",
             "getenv(",
         ],
         Lang::C => &[
@@ -1711,6 +1731,38 @@ mod tests {
         assert!(reason(Lang::Ruby, &[], "def f\n  puts 1\n  2\nend").is_some());
         assert!(reason(Lang::Php, &[], "function f() { echo 1; return 2; }").is_some());
         assert!(reason(Lang::Powershell, &[], "function F { Write-Host 1; 2 }").is_some());
+        assert!(
+            reason(
+                Lang::C,
+                &[],
+                "int f(int d) { putc('0' + d, stdout); return d; }"
+            )
+            .is_some()
+        );
+        assert!(
+            reason(
+                Lang::C,
+                &[],
+                "int f(int d) { fputc('*', stdout); return d; }"
+            )
+            .is_some()
+        );
+        assert!(
+            reason(
+                Lang::C,
+                &[],
+                "int f(int d) { dprintf(2, \"%d\\n\", d); return d; }"
+            )
+            .is_some()
+        );
+        assert!(
+            reason(
+                Lang::C,
+                &[],
+                "int f(struct ops *ops, int c) { ops->putc(c); return c; }"
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -1742,6 +1794,14 @@ mod tests {
                 Lang::Java,
                 "String f(String x){ return System.getenv(\"HOME\") + x; }",
             ),
+            (
+                Lang::Csharp,
+                "public static int F(int x) => Environment.ProcessorCount * x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(string x) => Path.Combine(AppContext.BaseDirectory, x);",
+            ),
             (Lang::Ruby, "def self.f(x)\n  ENV.fetch('HOME') + x\nend"),
             (Lang::Ruby, "def self.f(x)\n  File.join(Dir.tmpdir, x)\nend"),
             (Lang::Ruby, "def self.f(x)\n  Socket.gethostname + x\nend"),
@@ -1751,6 +1811,18 @@ mod tests {
                 "function f($x) { return sys_get_temp_dir() . $x; }",
             ),
             (Lang::Php, "function f($x) { return getmypid() . $x; }"),
+            (
+                Lang::Swift,
+                "public func f(_ x: String) -> String {\n    return FileManager.default.temporaryDirectory.path + x\n}",
+            ),
+            (
+                Lang::Swift,
+                "public func f(_ x: String) -> String {\n    return NSUserName() + x\n}",
+            ),
+            (
+                Lang::Swift,
+                "public func f(_ x: String) -> String {\n    return NSFullUserName() + x\n}",
+            ),
             (Lang::Powershell, "function F { param($X) $env:HOME + $X }"),
             (
                 Lang::C,

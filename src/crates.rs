@@ -417,6 +417,26 @@ mod tests {
     }
 
     #[test]
+    fn laravel_maps_to_laravel_rust_and_other_php_frameworks_stay_rewrites() {
+        let laravel = find("php", "laravel/framework").unwrap();
+        assert_eq!(
+            (laravel.crates, laravel.fit),
+            ("laravel-rust", Fit::Partial)
+        );
+        assert!(laravel.note.contains("beta"), "{}", laravel.note);
+        for name in [
+            "slim/slim",
+            "symfony/framework-bundle",
+            "laminas/laminas-mvc",
+            "cakephp/cakephp",
+            "yiisoft/yii2",
+        ] {
+            let m = find("php", name).unwrap_or_else(|| panic!("php: {name}"));
+            assert_eq!((m.crates, m.fit), ("axum", Fit::None), "php: {name}");
+        }
+    }
+
+    #[test]
     fn python_service_libraries_map_or_are_kept() {
         for (name, crates, fit) in [
             ("redis", "redis", Fit::Good),

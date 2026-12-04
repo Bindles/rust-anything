@@ -190,6 +190,18 @@ fn a_failure_under_json_from_usage_is_json_on_stdout() {
         assert_eq!(out.status.code(), Some(2));
         assert!(out.stdout.is_empty(), "without --json stdout stays empty");
     }
+
+    let out = run(&["app", "wire", "--json"], None);
+    assert_eq!(out.status.code(), Some(2));
+    let v = json(&out);
+    assert_eq!(v["schema"], "rust-anything/error@1");
+    assert_eq!(v["error"]["code"], "usage");
+    let message = v["error"]["message"].as_str().unwrap();
+    assert!(message.contains("<REPO>"), "{message}");
+    assert!(message.contains("<UNIT>"), "{message}");
+    let plain = run(&["app", "wire"], None);
+    assert_eq!(plain.status.code(), Some(2));
+    assert!(plain.stdout.is_empty(), "without --json stdout stays empty");
 }
 
 #[test]

@@ -77,8 +77,8 @@ description: "இன்னைக்கு rust-anything-ல என்னென�
 
 | மொழி | `analyze` | whole app | unit bridge | `record`/`diff` | `shadow` | `enable` | `profile` | `package` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TypeScript/JavaScript | yes | yes | napi-rs, wasm-bindgen | yes | yes | yes (napi, wasm) | yes (22.6+ல `node`; Node `NODE_OPTIONS`-ல `--cpu-prof`-ஐ அனுமதிக்குற இடத்துல `npx` மற்றும் `npm run`, 24 மாதிரி) | napi, wasm, CLI front door |
-| Python | yes | yes | PyO3 | yes | yes (module) | yes (PyO3) | yes | PyO3, CLI front door |
+| TypeScript/JavaScript | yes | yes | napi-rs, wasm-bindgen | yes | yes | yes (napi, wasm) | yes (22.6+ல `node`; Node `NODE_OPTIONS`-ல `--cpu-prof`-ஐ அனுமதிக்குற இடத்துல `npx` மற்றும் `npm run`, 24 மாதிரி) | napi, wasm, CLI front door (Node CLIs) |
+| Python | yes | yes | PyO3 | yes | yes (module) | yes (PyO3) | yes | PyO3 |
 | C | yes | yes | `extern "C"` drop-in | yes | yes (`CAbi` file) | no | no (`perf record -g`) | no |
 | Go | yes | yes | dispatcher + generated driver | yes | yes | no | yes | no |
 | Ruby | yes | yes | magnus, FFI | yes | yes | no | yes | no |
@@ -93,7 +93,7 @@ description: "இன்னைக்கு rust-anything-ல என்னென�
 | CUDA | no | yes (எந்த program-உம்: `app record`/`app replay`) | no | no | no | no | no | no |
 | Assembly | no | yes (எந்த program-உம்: `app record`/`app replay`) | no | no | no | no | no | no |
 
-ஒரு column-ல `no` இருக்குறது scope முடிவு, அந்த row-ல இருக்குற குறையல்ல: `package` napi-rs, wasm-bindgen மற்றும் PyO3 crates-ஐயும் CLI front doors-ஐயும் cover பண்ணுது, ஒரு `c-abi` crate கொடுத்தா அதையே சொல்லும்; `enable` TS/JS, Python மற்றும் PowerShell ports-ஐ இடத்திலேயே மாத்தி, மத்த எல்லாத்தையும் `shadow`-வைக் காட்டும்.
+ஒரு column-ல `no` இருக்குறது scope முடிவு, அந்த row-ல இருக்குற குறையல்ல: `package` napi-rs, wasm-bindgen மற்றும் PyO3 crates-ஐயும், Node CLIs-க்கான CLI front doors-ஐயும் மட்டுமே cover பண்ணுது, ஒரு `c-abi` crate கொடுத்தா அதையே சொல்லும்; `enable` TS/JS, Python மற்றும் PowerShell ports-ஐ இடத்திலேயே மாத்தி, மத்த எல்லாத்தையும் `shadow`-வைக் காட்டும்.
 
 இந்த cells எங்க இருந்து வருது: `whole_app.rs`-ல இருக்குற entry points, `lang/mod.rs`-ல இருக்குற unit-bridge guard, `shadow.rs`-ல இருக்குற per-shape branches, `enable.rs`-ஓட `is_supported`, C, Kotlin, PHP, C#, PowerShell மற்றும் Swift-க்கான `profile.rs`-ஓட மாற்று வழிகள், மற்றும் `package.rs`-ஓட layout match.
 

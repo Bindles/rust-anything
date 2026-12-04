@@ -1084,6 +1084,32 @@ fn enable_cli(crate_dir: &Path, extra: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn enable_names_the_crate_in_the_diff_it_points_at() {
+    if common::python().is_none() {
+        return;
+    }
+    let (root, crate_dir) = recorded_unit("enable-diff-hint");
+    let original = std::fs::read(root.join("fuzzy.py")).unwrap();
+
+    let out = enable_cli(&crate_dir, &[]);
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(!out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("recorded cases match; switch it on once they all do"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!(
+            "(`rust-anything diff {}` shows them)",
+            rust_anything::app::cli_path(&crate_dir)
+        )),
+        "{stderr}"
+    );
+    assert_eq!(std::fs::read(root.join("fuzzy.py")).unwrap(), original);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn enable_checks_the_recording_before_it_edits_a_source_file() {
     if common::python().is_none() {
         return;

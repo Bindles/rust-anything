@@ -96,8 +96,8 @@ prints what to use instead.
 
 | Language | `analyze` | whole app | unit bridge | `record`/`diff` | `shadow` | `enable` | `profile` | `package` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TypeScript/JavaScript | yes | yes | napi-rs, wasm-bindgen | yes | yes | yes (napi, wasm) | yes (`node` on 22.6+; `npx` and `npm run` where Node allows `--cpu-prof` in `NODE_OPTIONS`, as 24 does) | napi, wasm, CLI front door |
-| Python | yes | yes | PyO3 | yes | yes (module) | yes (PyO3) | yes | PyO3, CLI front door |
+| TypeScript/JavaScript | yes | yes | napi-rs, wasm-bindgen | yes | yes | yes (napi, wasm) | yes (`node` on 22.6+; `npx` and `npm run` where Node allows `--cpu-prof` in `NODE_OPTIONS`, as 24 does) | napi, wasm, CLI front door (Node CLIs) |
+| Python | yes | yes | PyO3 | yes | yes (module) | yes (PyO3) | yes | PyO3 |
 | C | yes | yes | `extern "C"` drop-in | yes | yes (`CAbi` file) | no | no (`perf record -g`) | no |
 | Go | yes | yes | dispatcher + generated driver | yes | yes | no | yes | no |
 | Ruby | yes | yes | magnus, FFI | yes | yes | no | yes | no |
@@ -113,8 +113,9 @@ prints what to use instead.
 | Assembly | no | yes (any program: `app record`/`app replay`) | no | no | no | no | no | no |
 
 A `no` in one column is a scope decision, not a gap in the row: `package` covers napi-rs,
-wasm-bindgen and PyO3 crates plus CLI front doors, and says so when handed a `c-abi` crate; `enable`
-switches TS/JS, Python and PowerShell ports in place and points everything else at `shadow`.
+wasm-bindgen and PyO3 crates plus CLI front doors of Node CLIs only, and says so when handed a
+`c-abi` crate; `enable` switches TS/JS, Python and PowerShell ports in place and points everything
+else at `shadow`.
 
 Where the cells come from: entry points in `whole_app.rs`, the unit-bridge guard in `lang/mod.rs`,
 the per-shape branches in `shadow.rs`, `enable.rs`'s `is_supported`, `profile.rs`'s alternatives for

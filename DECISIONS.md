@@ -27,6 +27,7 @@ Choices made so far, with reasons. Each one can be revisited.
 | A8 | Priority = half readiness, half value (loops and string work per line, tests, size between 80 and 600 lines). | Readiness alone picks trivial declaration files. A first port should be safe and worth the bridge. |
 | A9 | The library-to-crate table (`src/crates.toml`, every language) is hand-curated; unknown packages are reported as `unknown`, never guessed. | The prompt: flag missing equivalents instead of hand-rolling silently. |
 | A10 | JSON output carries `schema: rust-anything/analyze@1`. | Agents read it; it is a wire contract and gets versioned. |
+| A11 | `laravel/framework` maps to `laravel-rust` with fit `partial`, and `--whole-app` on a Laravel app proposes Laravel Rust over plain axum; the other PHP web frameworks stay `axum` with fit `none`. | Laravel Rust (beta since December 2026) keeps the app's routes, models, jobs and mail in Laravel's shape, so the plan names a destination instead of "no Rust equivalent". It is 0.x, hence `partial` and an exact version pin. The other frameworks have no such counterpart. |
 
 ## The loop
 
