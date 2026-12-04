@@ -1653,7 +1653,14 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
         .unwrap_or_else(|_| repo.join("rust"));
     let mut blockers = Vec::new();
     if state.units.is_empty() {
-        blockers.push("no unit is wired yet: run `rust-anything app wire` first".to_string());
+        blockers.push(if state.kind == AppKind::Cli {
+            format!(
+                "no unit is wired yet: run `rust-anything app wire` first ({})",
+                front_door::WHOLE_COMMANDS
+            )
+        } else {
+            "no unit is wired yet: run `rust-anything app wire` first".to_string()
+        });
     }
     let mut units = Vec::new();
     for unit in &state.units {

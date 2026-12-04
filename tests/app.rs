@@ -530,6 +530,86 @@ fn write_unit(repo: &Path, name: &str, port: &str) {
     std::fs::write(unit.join("src/port.rs"), port).unwrap();
 }
 
+/// Issue #1477: a front door that answers commands in Rust before `units::dispatch` never reaches a
+/// wired unit, and a helper cannot be wired on its own. `wire` and `lift` say so instead of
+/// wiring a unit nothing calls.
+#[test]
+fn wire_requires_whole_command_routing_and_says_so() {
+    let repo = fixture("python");
+    app::record(&RecordOptions {
+        repo: &repo,
+        run: &words("python3 tcli.py"),
+        inputs: None,
+        normalize: &[],
+        name: None,
+        traps: false,
+        timeout_secs: None,
+        http: None,
+        server_args: None,
+        fresh: None,
+        pace_ms: None,
+        port: None,
+        float_tolerance: None,
+        float_files: &[],
+        effects: None,
+        ready_secs: None,
+        ready_request: None,
+        sandbox: false,
+    })
+    .unwrap();
+    front_door::front_door(&FrontDoorOptions {
+        repo: &repo,
+        library: false,
+        check: false,
+        commands: &[],
+    })
+    .unwrap();
+    write_unit(&repo, "helpers-rs", WORDCOUNT_PORT);
+
+    let blocked = lift::lift(&LiftOptions { repo: &repo }).unwrap();
+    let blocker = blocked
+        .blockers
+        .iter()
+        .find(|b| b.contains("no unit is wired"))
+        .unwrap_or_else(|| panic!("{:?}", blocked.blockers));
+    assert!(
+        blocker.contains("whole commands") && blocker.contains("glue"),
+        "{blocker}"
+    );
+
+    let wire = |commands: &[&str]| {
+        front_door::wire(&WireOptions {
+            repo: &repo,
+            unit: "helpers",
+            commands: &commands.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
+            routes: &[],
+            skip_gate: true,
+            check: false,
+        })
+    };
+    let unnamed = format!("{:#}", wire(&[]).unwrap_err());
+    assert!(
+        unnamed.contains("--command") && unnamed.contains("hands whole commands"),
+        "{unnamed}"
+    );
+
+    let main = repo.join("rust/app/src/main.rs");
+    std::fs::write(
+        &main,
+        "mod cli;\nmod original;\nmod units;\n\nfn main() -> std::process::ExitCode {\n    \
+         let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();\n    \
+         original::run(&argv[1..])\n}\n",
+    )
+    .unwrap();
+    let native = format!("{:#}", wire(&["words"]).unwrap_err());
+    assert!(
+        native.contains("never calls `units::dispatch`")
+            && native.contains("move its Rust code into the glue"),
+        "{native}"
+    );
+    std::fs::remove_dir_all(&repo).unwrap();
+}
+
 /// How the original counts and uppercases: a faithful port matches its own language.
 struct Semantics {
     count: &'static str,

@@ -187,6 +187,13 @@ rust-anything app wire . textkit                          # 100% again, lower fa
 Wire the app's own name as a command (`--command mytool`) for argv that names no command: no
 arguments, unknown commands, usage errors.
 
+`app wire` routes whole commands, never single call sites. A unit can hold only helpers (an
+escaping function, a parser) that several commands call: wire those commands to it, and write each
+command's Rust code in the unit's glue, which calls as many `<crate>::port` functions as it needs.
+Rust code that answers a command in `rust/app/src/main.rs` before `units::dispatch` never reaches
+a wired unit, so `app wire` refuses a `main.rs` that does not call `units::dispatch`, and `app
+lift` counts a helper as ported only through a wired command.
+
 When replay passes with fallback rate 0 and every unit passes gate, make it a pure Rust app:
 
 ```sh

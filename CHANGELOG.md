@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `app wire` and `app lift` say that a CLI unit is reached through whole commands: `app wire`
+  refuses a `rust/app/src/main.rs` that never calls `units::dispatch` (a command answered in Rust
+  before it would never reach the unit), its "name the commands" error and lift's "no unit is
+  wired" blocker explain that a unit's helpers are called from the glue of a wired command, and
+  `docs/whole-apps.md` describes moving that Rust code into the glue (#1477, reported by
+  @alfa-reza).
 - Python: a `str` where a high surrogate code point comes right before a low one
   (`chr(0xDC00) + chr(0xD800) + chr(0xDC00)`) now crosses the PyO3 bindings and the recordings as
   `{"$codepoints": [...]}`, so it no longer becomes the same `{"$utf16": [...]}` as

@@ -20,6 +20,15 @@ pub const KILL_SWITCH_PREFIX: &str = "RUST_ANYTHING_UNIT_";
 const SCHEMA: &str = "rust-anything/front-door@1";
 const GLUE_MARKER: &str = "unimplemented!(\"glue for";
 
+/// How a unit is reached in a CLI, for the errors of `wire` and `lift`: whole commands, never
+/// call sites.
+pub(crate) const WHOLE_COMMANDS: &str = "`app wire` hands whole commands to a unit: \
+    `units::dispatch` in rust/app/src/main.rs routes each one to the unit's glue \
+    (rust/app/src/units/<unit>.rs), and the glue calls the unit's helpers in `<crate>::port`. A \
+    helper called from Rust code that answers a command before `units::dispatch` is not reached \
+    and cannot be wired on its own: wire that command to the unit and move its Rust code into the \
+    glue, which may call any number of the unit's functions";
+
 /// The glue file still holds the stub `wire` wrote, however rustfmt wrapped it.
 pub(crate) fn is_stub(glue: &str) -> bool {
     let squash = |s: &str| s.split_whitespace().collect::<String>();
@@ -1246,6 +1255,16 @@ fn wire_unit(opts: &WireOptions) -> Result<WireOutcome> {
         "the app is lifted: there is no fallback left to wire around; call the crate from src/units directly"
     );
     let app_dir = repo.join(APP_DIR);
+    if state.kind == AppKind::Cli {
+        let main = app_dir.join("src/main.rs");
+        let text = std::fs::read_to_string(&main)
+            .with_context(|| format!("reading {}", main.display()))?;
+        ensure!(
+            text.contains("units::dispatch("),
+            "{} never calls `units::dispatch`, so no command wired to a unit would reach it. {WHOLE_COMMANDS}",
+            main.display()
+        );
+    }
     let crate_dir = find_unit(&repo, opts.unit)?;
     let manifest_text = std::fs::read_to_string(crate_dir.join("Cargo.toml"))?;
     let unit_doc: DocumentMut = manifest_text.parse()?;
@@ -1336,7 +1355,9 @@ fn wire_unit(opts: &WireOptions) -> Result<WireOutcome> {
     } else if opts.commands.is_empty() {
         previous
             .map(|i| state.units[i].commands.clone())
-            .with_context(|| format!("name the commands {name} answers with --command"))?
+            .with_context(|| {
+                format!("name the commands {name} answers with --command. {WHOLE_COMMANDS}")
+            })?
     } else {
         opts.commands.to_vec()
     };
@@ -1646,6 +1667,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(app.join("src/units/mod.rs"), "").unwrap();
+        std::fs::write(app.join("src/main.rs"), MAIN_RS).unwrap();
         for name in crates {
             let dir = repo.join("rust").join(name);
             std::fs::create_dir_all(&dir).unwrap();

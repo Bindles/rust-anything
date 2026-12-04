@@ -182,7 +182,10 @@ of SKILL.md with `--end-state scaffold` (the lift deletes its bindings), then:
    `--route 'GET /users/{id}'` (axum syntax; `/path` for any method, `*` for every route no
    other unit answers). Write the glue in `rust/app/src/units/<unit>.rs` (read the arguments or
    the request, call `<crate>::port`, answer what the original answers: output and exit code, or
-   status, headers and body), then run `app wire <repo> <unit>` again. For a library,
+   status, headers and body), then run `app wire <repo> <unit>` again. A CLI unit is reached
+   through whole commands only: for a unit of helpers (an escaping function, a parser), wire the
+   commands that call them and write those commands' Rust code in the glue; never answer a
+   command in `rust/app/src/main.rs` before `units::dispatch`. For a library,
    `app wire <repo> <unit crate>` with no command or route: the unit's exports become a module of
    `rust/app`, and `wire` writes the unit's shadow; change the original package to import the
    shadow in place of the unit, so its callers reach the Rust.
