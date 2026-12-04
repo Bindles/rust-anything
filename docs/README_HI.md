@@ -96,6 +96,16 @@ rust-anything setup           # इसे Claude Code, Codex, Cursor, Gemini CLI
 rust-anything doctor          # आपके मूल कोड को जिन रनटाइम की ज़रूरत है उन्हें जाँचता है, हर एक का समाधान भी बताता है
 ```
 
+या किसी पैकेज मैनेजर से (`.deb` हर [रिलीज़](https://github.com/erkamyaman/rust-anything/releases/latest) के साथ मिलता है; ज़्यादा जानकारी [इंस्टॉल](install.md#package-managers) में):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > रिकॉर्डिंग मूल कोड को सच में चलाती है। एक कॉपी पर काम करें, और सर्वर को टेस्ट डेटाबेस से जोड़ें।
 > `record --sandbox` और `app record --sandbox` इसे बिना नेटवर्क, रिपॉज़िटरी को सिर्फ़ पढ़ने लायक रखकर और CPU व मेमोरी की सीमाओं के साथ चलाते हैं (Linux पर bubblewrap, macOS पर sandbox-exec; `doctor` इसकी जाँच करता है)।

@@ -1,6 +1,6 @@
 # Status
 
-What works, and how each part was last checked. Updated 2026-12-02.
+What works, and how each part was last checked. Updated 2026-12-04.
 
 **Verified**: run end to end (bridge, record, port, diff, gate) on real code someone else wrote,
 named below, and only for the languages and tools the row names. **Tested**: covered by this
@@ -81,6 +81,7 @@ Details of every run: [real-world.md](real-world.md) (TS/JS) and
 | The skill (`skills/rust-anything`) | Tested (static), Not yet measured (agent runs) | `tests/skill.rs`: front matter, every `rust-anything` command and `app` subcommand it names exists, links resolve. `scripts/skill-eval/run.py` A/Bs skill versions by gate pass rate, turns and cost on a fixed task; its harness has not been run end to end with an agent yet and only one task (`py-slug`) exists, so no skill-wording result is claimed |
 | `setup` | Tested | registers the MCP server (and the skill, where the agent reads skills) with Claude Code, Codex, Cursor, Gemini CLI and OpenCode; per-agent tests in `src/setup.rs`, read back in `src/doctor.rs` and `tests/doctor.rs`. The OpenCode entry was also confirmed by OpenCode 2.3.2 itself (`mcp.servers`, `command` as an array). A copy run from npx's cache writes `npx -y rust-anything@<version> mcp` (unit test only; not yet run through a real `npx`) |
 | GitHub Action (`action.yml`) | Tested | its gate step was run by hand on `demo/fixtures/async-rs` (900/900, exit 0) and on a copy whose `upper` lowercases (607/900, exit 1); the npm install step and a real Actions run are not yet tried |
+| Package managers (Homebrew, Scoop, `.deb`, Nix) | Tested (Homebrew), Not yet run (Scoop, `.deb`, Nix) | the 5.1.1 formula passed `brew style` and `brew audit --strict --online`, installed from a local tap on macOS arm64 and passed `brew test` (2026-12-04); the Scoop manifest passes Scoop's `schema.json` and its autoupdate hash regex finds the 5.1.1 zip in `SHA256SUMS`, not installed on Windows; cargo-deb packed the 5.1.1 Linux binaries into `.deb` files on macOS, not installed; `flake.nix` parses (nixfmt) but has not been built. The release jobs that build the `.deb` files and update the tap have not run yet |
 | `bridge --end-state`, `gate`'s count of new known diffs | Tested | `tests/end_state.rs` bridges a Python unit with and without the flag; unit tests in `src/bridge.rs` (old manifests load without one), `src/gate.rs` and `src/mcp.rs`; not yet run on a real port |
 | MCP skills extension (`skills/list`, `skills/get`, `resources/read`) | Tested | unit tests in `src/mcp.rs` against the SEP-2640 message shapes, SHA-256 checked on known vectors; not yet tried with a real client such as VS Code |
 | Evals (`evals/`) | Tested | cases load with `claude plugin eval --max-cost-usd 0`; `score.py` checked on hand-made workspaces (rust-anything's flow and hand-written bindings pass the runs-in-Rust probe, untouched originals fail it); no agent has run the current prompts |

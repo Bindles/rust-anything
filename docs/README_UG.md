@@ -98,6 +98,16 @@ rust-anything setup           # ئۇنى Claude Code، Codex، Cursor، Gemini C
 rust-anything doctor          # ئەسلىي پروگراممىڭىزغا كېرەكلىك ئىجرا مۇھىتلىرىنى تەكشۈرىدۇ، ھەر بىرى ئۈچۈن تۈزىتىش ئۇسۇلىنىمۇ كۆرسىتىدۇ
 ```
 
+Or with a package manager (the `.deb` is attached to each [release](https://github.com/erkamyaman/rust-anything/releases/latest); more in [ئورنىتىش](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > خاتىرىلەش ئەسلىي پروگراممىنىڭ ھەقىقىي كودىنى ئىجرا قىلىدۇ. بىر نۇسخىسى ئۈستىدە ئىشلەڭ، ھەمدە مۇلازىمېتىرنى سىناق ساندانىغا قارىتىڭ.
 > `record --sandbox` ۋە `app record --sandbox` ئۇنى تورسىز، ئامبارنى پەقەت ئوقۇشقىلا بولىدىغان ھالەتتە ۋە CPU بىلەن ئىچكى ساقلىغۇچ چەكلىمىسى بىلەن ئىجرا قىلىدۇ (Linux تا bubblewrap، macOS تا sandbox-exec؛ `doctor` ئۇنىڭ بار-يوقلۇقىنى تەكشۈرىدۇ).

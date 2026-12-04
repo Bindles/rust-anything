@@ -96,6 +96,16 @@ rust-anything setup           # аны Claude Code, Codex, Cursor, Gemini CLI һ
 rust-anything doctor          # оригиналыгызга кирәк булган эшләү мохитләрен тикшерә, һәрберсе өчен төзәтү юлын күрсәтә
 ```
 
+Яки пакет менеджеры белән (`.deb` һәр [релизга](https://github.com/erkamyaman/rust-anything/releases/latest) беркетелгән; тулырак: [урнаштыру](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > Язу оригиналның чын кодын эшләтә. Күчермә белән эшләгез һәм серверны тест мәгълүмат базасына юнәлтегез.
 > `record --sandbox` һәм `app record --sandbox` аны челтәрсез, репозиторийны укыр өчен генә хәлдә һәм CPU белән хәтер чикләүләре белән эшләтә (Linux'та bubblewrap, macOS'та sandbox-exec; `doctor` аның барлыгын тикшерә).

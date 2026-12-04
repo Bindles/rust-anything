@@ -96,6 +96,16 @@ rust-anything setup           # adiciona-o ao Claude Code, Codex, Cursor, Gemini
 rust-anything doctor          # verifica os runtimes de que o seu original precisa, com a correção para cada um
 ```
 
+Ou com um gerenciador de pacotes (o `.deb` vem em cada [release](https://github.com/erkamyaman/rust-anything/releases/latest); mais em [instalação](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > A gravação executa o código real do original. Trabalhe numa cópia e aponte um servidor para uma base de dados de teste.
 > `record --sandbox` e `app record --sandbox` executam-no sem rede, com o repositório só de leitura e com limites de CPU e memória (bubblewrap no Linux, sandbox-exec no macOS; `doctor` verifica se está disponível).

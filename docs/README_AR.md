@@ -98,6 +98,16 @@ rust-anything setup           # يضيفه إلى Claude Code وCodex وCursor �
 rust-anything doctor          # يفحص بيئات التشغيل التي يحتاجها الأصل، مع طريقة الإصلاح لكل منها
 ```
 
+أو باستخدام مدير حزم (ملف `.deb` مرفق بكل [إصدار](https://github.com/erkamyaman/rust-anything/releases/latest)؛ التفاصيل في [التثبيت](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > التسجيل يشغّل الشيفرة الحقيقية للأصل. اعمل على نسخة، ووجّه أي خادم إلى قاعدة بيانات اختبارية.
 > يشغّله `record --sandbox` و`app record --sandbox` دون شبكة، مع مستودع للقراءة فقط وحدود للمعالج والذاكرة (bubblewrap على Linux، وsandbox-exec على macOS؛ ويتحقق `doctor` من وجوده).

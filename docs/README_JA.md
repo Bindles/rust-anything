@@ -96,6 +96,16 @@ rust-anything setup           # Claude Code、Codex、Cursor、Gemini CLI、Open
 rust-anything doctor          # オリジナルに必要なランタイムを確認し、それぞれの直し方を示します
 ```
 
+またはパッケージマネージャーで (`.deb` は各[リリース](https://github.com/erkamyaman/rust-anything/releases/latest)に添付されています。詳しくは[インストール](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > 記録はオリジナルの実際のコードを実行します。コピーで作業し、サーバーはテスト用データベースに向けてください。
 > `record --sandbox` と `app record --sandbox` は、ネットワークなし、リポジトリは読み取り専用、CPU とメモリの制限付きで実行します（Linux では bubblewrap、macOS では sandbox-exec。`doctor` がその有無を確認します）。

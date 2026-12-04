@@ -98,6 +98,16 @@ rust-anything setup           # آن را به Claude Code، Codex، Cursor، Ge
 rust-anything doctor          # محیط‌های اجرایی موردنیاز نسخهٔ اصلی شما را بررسی می‌کند، با راه‌حل هر کدام
 ```
 
+یا با یک مدیر بسته (فایل `.deb` به هر [انتشار](https://github.com/erkamyaman/rust-anything/releases/latest) پیوست است؛ جزئیات در [نصب](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > ضبط، کد واقعی نسخهٔ اصلی را اجرا می‌کند. روی یک کپی کار کنید، و سرور را به یک پایگاه دادهٔ آزمایشی وصل کنید.
 > `record --sandbox` و `app record --sandbox` آن را بدون شبکه، با مخزن فقط‌خواندنی و با محدودیت CPU و حافظه اجرا می‌کنند (bubblewrap روی Linux، sandbox-exec روی macOS؛ `doctor` وجود آن را بررسی می‌کند).

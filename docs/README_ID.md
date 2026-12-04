@@ -98,6 +98,16 @@ rust-anything setup           # menambahkannya ke Claude Code, Codex, Cursor, Ge
 rust-anything doctor          # memeriksa runtime yang dibutuhkan versi asli Anda, beserta perbaikan untuk masing-masing
 ```
 
+Atau dengan manajer paket (`.deb` tersedia di setiap [rilis](https://github.com/erkamyaman/rust-anything/releases/latest); selengkapnya di [instalasi](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > Perekaman menjalankan kode sungguhan dari versi asli. Bekerjalah pada salinan, dan arahkan server ke basis data uji.
 > `record --sandbox` dan `app record --sandbox` menjalankannya tanpa jaringan, dengan repositori hanya-baca dan batas CPU serta memori (bubblewrap di Linux, sandbox-exec di macOS; `doctor` memeriksa keberadaannya).

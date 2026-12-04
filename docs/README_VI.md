@@ -96,6 +96,16 @@ rust-anything setup           # thêm nó vào Claude Code, Codex, Cursor, Gemin
 rust-anything doctor          # kiểm tra các runtime mà bản gốc cần, kèm cách sửa cho từng cái
 ```
 
+Hoặc dùng trình quản lý gói (tệp `.deb` có trong mỗi [bản phát hành](https://github.com/erkamyaman/rust-anything/releases/latest); xem thêm ở [cài đặt](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > Việc ghi sẽ chạy code thật của bản gốc. Hãy làm trên một bản sao, và trỏ server vào một cơ sở dữ liệu thử nghiệm.
 > `record --sandbox` và `app record --sandbox` chạy nó không có mạng, repo ở chế độ chỉ đọc, kèm giới hạn CPU và bộ nhớ (bubblewrap trên Linux, sandbox-exec trên macOS; `doctor` kiểm tra xem có sẵn chưa).

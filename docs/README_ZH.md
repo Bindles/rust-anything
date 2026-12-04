@@ -96,6 +96,16 @@ rust-anything setup           # 把它添加到 Claude Code、Codex、Cursor、G
 rust-anything doctor          # 检查原始代码需要的运行时，并给出每一项的修复方法
 ```
 
+或者用包管理器安装（`.deb` 附在每个[发布版本](https://github.com/erkamyaman/rust-anything/releases/latest)中；详见[安装](install.md#package-managers)）：
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > 录制会真正运行原始代码。请在副本上操作，并让服务器连接测试数据库。
 > `record --sandbox` 和 `app record --sandbox` 会在无网络、仓库只读、限制 CPU 和内存的环境中运行它（Linux 上用 bubblewrap，macOS 上用 sandbox-exec；`doctor` 会检查它是否可用）。

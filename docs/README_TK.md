@@ -96,6 +96,16 @@ rust-anything setup           # ony Claude Code, Codex, Cursor, Gemini CLI we Op
 rust-anything doctor          # asyl programmaňyza gerek bolan işleýiş gurşawlaryny barlaýar, her biri üçin düzediş bilen
 ```
 
+Ýa-da paket dolandyryjy bilen (`.deb` her [relize](https://github.com/erkamyaman/rust-anything/releases/latest) goşulýar; jikme-jik: [gurnamak](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > Ýazga almak asyl programmanyň hakyky kodyny işledýär. Göçürmäniň üstünde işläň we serweri synag maglumat bazasyna gönükdiriň.
 > `record --sandbox` we `app record --sandbox` ony torsuz, repozitoriýi diňe okalýan ýagdaýda we CPU hem-de ýat çäklendirmeleri bilen işledýär (Linux-da bubblewrap, macOS-da sandbox-exec; `doctor` onuň bardygyny barlaýar).

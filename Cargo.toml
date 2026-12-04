@@ -13,6 +13,21 @@ homepage = "https://rustanything.ai"
 documentation = "https://rustanything.ai/docs/introduction/what-is-rust-anything"
 exclude = ["demo/", "npm/", "docs/", "book/", ".github/", "scripts/", "server.json", "tests/fixtures/**/node_modules"]
 
+[package.metadata.deb]
+maintainer = "Erkam Yaman <hello@rustanything.ai>"
+copyright = "Rust Anything contributors"
+section = "devel"
+priority = "optional"
+depends = "$auto"
+extended-description = "Records what the original app does, then checks each Rust port against that recording. Documentation: https://rustanything.ai"
+assets = [
+    ["target/release/rust-anything", "usr/bin/", "755"],
+    ["README.md", "usr/share/doc/rust-anything/", "644"],
+    ["CHANGELOG.md", "usr/share/doc/rust-anything/", "644"],
+    ["LICENSE-MIT", "usr/share/doc/rust-anything/", "644"],
+    ["LICENSE-APACHE", "usr/share/doc/rust-anything/", "644"],
+]
+
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }

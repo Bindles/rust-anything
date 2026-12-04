@@ -100,6 +100,16 @@ rust-anything setup           # Claude Code, Codex, Cursor, Gemini CLI மற்
 rust-anything doctor          # உங்க original code-க்குத் தேவையான runtimes-ஐ check பண்ணி, ஒவ்வொண்ணுக்கும் fix சொல்லும்
 ```
 
+இல்லன்னா ஒரு package manager மூலம் install பண்ணுங்க (`.deb` ஒவ்வொரு [release](https://github.com/erkamyaman/rust-anything/releases/latest)-லயும் இருக்கு; மேலும் [install](install.md#package-managers)-ல பாருங்க):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > Recording உங்க original-ஓட real code-ஐ run பண்ணும். ஒரு copy-ல வேலை செய்யுங்க, server-ஐ test database கூட connect பண்ணுங்க.
 > `record --sandbox` மற்றும் `app record --sandbox` internet இல்லாம, repo-வை read-only-ஆ வச்சு, CPU மற்றும் memory limits-ஓட run ஆகும் (Linux-ல bubblewrap, macOS-ல sandbox-exec; `doctor` இதை check பண்ணும்).

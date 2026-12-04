@@ -96,6 +96,16 @@ rust-anything setup           # додає його до Claude Code, Codex, Cur
 rust-anything doctor          # перевіряє середовища виконання, потрібні вашому оригіналу, і для кожного дає виправлення
 ```
 
+Або через менеджер пакетів (`.deb` додано до кожного [релізу](https://github.com/erkamyaman/rust-anything/releases/latest); докладніше: [встановлення](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > Запис запускає справжній код оригіналу. Працюйте з копією і спрямовуйте сервер на тестову базу даних.
 > `record --sandbox` і `app record --sandbox` запускають його без мережі, з репозиторієм лише для читання і з обмеженнями CPU та пам'яті (bubblewrap у Linux, sandbox-exec у macOS; `doctor` перевіряє, чи він є).

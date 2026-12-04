@@ -96,6 +96,16 @@ rust-anything setup           # onu Claude Code, Codex, Cursor, Gemini CLI və O
 rust-anything doctor          # orijinalınızın ehtiyac duyduğu runtime-ları yoxlayır, hər biri üçün həll yolu ilə
 ```
 
+Ya da paket meneceri ilə (`.deb` hər [buraxılışa](https://github.com/erkamyaman/rust-anything/releases/latest) əlavə olunur; ətraflı: [quraşdırma](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > Qeydə alma orijinalın real kodunu işə salır. Surət üzərində işləyin və serveri test verilənlər bazasına yönəldin.
 > `record --sandbox` və `app record --sandbox` onu şəbəkəsiz, repozitoriya yalnız oxunan rejimdə və CPU ilə yaddaş limitləri ilə işə salır (Linux-da bubblewrap, macOS-da sandbox-exec; `doctor` onun olub-olmadığını yoxlayır).

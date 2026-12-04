@@ -98,6 +98,16 @@ rust-anything setup           # เพิ่มเข้าไปใน Claude C
 rust-anything doctor          # ตรวจรันไทม์ที่โค้ดต้นฉบับของคุณต้องใช้ พร้อมวิธีแก้สำหรับแต่ละตัว
 ```
 
+หรือติดตั้งด้วยตัวจัดการแพ็กเกจ (ไฟล์ `.deb` แนบมากับทุก [รีลีส](https://github.com/erkamyaman/rust-anything/releases/latest) ดูเพิ่มเติมที่ [การติดตั้ง](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
+```
+
 > [!WARNING]
 > การบันทึกจะรันโค้ดจริงของต้นฉบับ ให้ทำงานบนสำเนา และชี้เซิร์ฟเวอร์ไปที่ฐานข้อมูลทดสอบ
 > `record --sandbox` และ `app record --sandbox` รันโดยไม่มีเครือข่าย รีโปเป็นแบบอ่านอย่างเดียว และจำกัด CPU กับหน่วยความจำ (bubblewrap บน Linux, sandbox-exec บน macOS; `doctor` ตรวจว่ามีหรือไม่)
