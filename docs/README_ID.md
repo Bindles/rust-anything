@@ -21,6 +21,8 @@
 Tulis ulang aplikasi Anda dalam Rust, dan buktikan perilakunya tetap sama.
 </p>
 
+<p align="center">🚀 <b>Rust Anything hari ini tayang di Product Hunt.</b> Kalau alat ini menyelamatkan Anda dari menulis ulang, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">mampir dan sapa kami</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -94,6 +96,16 @@ Atau pasang sendiri:
 cargo install rust-anything   # atau: npm install -g rust-anything
 rust-anything setup           # menambahkannya ke Claude Code, Codex, Cursor, Gemini CLI, dan OpenCode
 rust-anything doctor          # memeriksa runtime yang dibutuhkan versi asli Anda, beserta perbaikan untuk masing-masing
+```
+
+Atau dengan manajer paket (`.deb` tersedia di setiap [rilis](https://github.com/erkamyaman/rust-anything/releases/latest); selengkapnya di [instalasi](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

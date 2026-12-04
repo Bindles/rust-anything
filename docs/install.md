@@ -2,6 +2,29 @@
 
 Every way to install rust-anything, keep it up to date, remove it, and build it from source. Back to the [README](../README.md).
 
+## Package managers
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # Homebrew (macOS, Linux)
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Scoop (Windows)
+scoop install erkamyaman/rust-anything
+nix run github:erkamyaman/rust-anything -- --version                    # Nix, one run
+nix profile install github:erkamyaman/rust-anything                     # Nix, on your PATH
+```
+
+Homebrew and Scoop install the prebuilt binary from the GitHub release. Nix builds it from source
+with the Rust toolchain from nixpkgs-unstable.
+
+On Debian and Ubuntu, each [release](https://github.com/erkamyaman/rust-anything/releases/latest)
+has a `.deb` for x86_64 (`amd64`) and arm64. Download the one for your machine, then:
+
+```sh
+sudo apt install ./rust-anything_*_amd64.deb   # or ./rust-anything_*_arm64.deb
+```
+
+There is no apt repository yet, so `apt upgrade` does not update it; install the next release's
+`.deb` the same way.
+
 ## Install
 
 ```sh
@@ -160,9 +183,14 @@ Design choices and their reasons: [DECISIONS.md](../DECISIONS.md).
 ```sh
 cargo install rust-anything                                    # update (Cargo)
 npm install -g rust-anything@latest                            # update (npm)
+brew upgrade rust-anything                                     # update (Homebrew)
+scoop update rust-anything                                     # update (Scoop)
 rust-anything setup                                            # refresh agent settings
 rust-anything setup --remove && cargo uninstall rust-anything  # remove (Cargo)
 rust-anything setup --remove && npm uninstall -g rust-anything # remove (npm)
+rust-anything setup --remove && brew uninstall rust-anything   # remove (Homebrew)
+rust-anything setup --remove && scoop uninstall rust-anything  # remove (Scoop)
+rust-anything setup --remove && sudo apt remove rust-anything  # remove (.deb)
 ```
 
 `setup --remove` takes out only rust-anything's entries; the copies it saved

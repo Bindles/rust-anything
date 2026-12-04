@@ -21,6 +21,8 @@
 Tətbiqinizi Rust-da yenidən yazın və onun hələ də eyni davrandığını sübut edin.
 </p>
 
+<p align="center">🚀 <b>Rust Anything bu gün Product Hunt-dadır.</b> Sizi yenidən yazmaqdan xilas edibsə, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">gəlin salam deyin</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Ya da özünüz quraşdırın:
 cargo install rust-anything   # və ya: npm install -g rust-anything
 rust-anything setup           # onu Claude Code, Codex, Cursor, Gemini CLI və OpenCode-a əlavə edir
 rust-anything doctor          # orijinalınızın ehtiyac duyduğu runtime-ları yoxlayır, hər biri üçün həll yolu ilə
+```
+
+Ya da paket meneceri ilə (`.deb` hər [buraxılışa](https://github.com/erkamyaman/rust-anything/releases/latest) əlavə olunur; ətraflı: [quraşdırma](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

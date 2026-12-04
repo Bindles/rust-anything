@@ -55,6 +55,11 @@ jobs:
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then 7z a "$name.zip" "$name" > /dev/null; else tar czf "$name.tar.gz" "$name"; fi
           rm -rf "$name"
+      - name: Debian package
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-deb --locked
+          cargo deb --no-build --no-strip --target ${{ matrix.target }} --output dist/
       - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.target }}
@@ -91,6 +96,34 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
           fi
+
+  homebrew:
+    needs: github
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: erkamyaman/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+      - name: Update the Homebrew formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --clobber
+          sh scripts/homebrew-formula.sh "$version" SHA256SUMS > homebrew-tap/Formula/rust-anything.rb
+          cd homebrew-tap
+          git add Formula/rust-anything.rb
+          if git diff --cached --quiet; then
+            echo "Formula/rust-anything.rb is already at $version"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "rust-anything $version"
+          git push
 
   npm:
     needs: build

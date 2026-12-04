@@ -103,6 +103,34 @@ fn contributing_lists_every_integration_test_suite() {
 }
 
 #[test]
+fn contributing_setup_table_lists_every_language() {
+    let guide = include_str!("../CONTRIBUTING.md");
+    let (_, after_heading) = guide
+        .split_once("## Set up")
+        .expect("CONTRIBUTING.md has a Set up section");
+    let (_, table_start) = after_heading
+        .split_once("| For | Install |")
+        .expect("Set up section has a For | Install table");
+    let rows: Vec<&str> = table_start
+        .lines()
+        .skip(1)
+        .take_while(|line| line.starts_with('|'))
+        .collect();
+    let mut missing = Vec::new();
+    for lang in rust_anything::lang::Lang::ALL {
+        let prefix = format!("| {} |", lang.name());
+        if !rows.iter().any(|row| row.starts_with(&prefix)) {
+            missing.push(lang.name());
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "Add these languages to the Set up table in CONTRIBUTING.md: {}",
+        missing.join(", ")
+    );
+}
+
+#[test]
 fn skill_front_matter_names_the_folder_and_describes_when_to_use_it() {
     let text = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();
     let rest = text.strip_prefix("---\n").expect("front matter");
@@ -414,7 +442,7 @@ fn the_skill_names_every_language_profile_refuses() {
             .expect_err(&format!("{} should be refused", lang.name()))
             .to_string();
         assert!(
-            err.contains("workloads"),
+            err.contains("does not run"),
             "{}: not the language refusal: {err}",
             lang.name()
         );

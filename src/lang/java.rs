@@ -716,12 +716,6 @@ fn reads_environment(calls: &[String]) -> Option<String> {
         "OffsetDateTime.now",
         "Clock.systemUTC",
     ];
-    const LOCALE: [&str; 4] = [
-        "Locale.getDefault",
-        "TimeZone.getDefault",
-        "ZoneId.systemDefault",
-        "Charset.defaultCharset",
-    ];
     let hit = |set: &[&str]| {
         calls
             .iter()
@@ -731,9 +725,7 @@ fn reads_environment(calls: &[String]) -> Option<String> {
     if let Some(call) = hit(&CLOCK) {
         return Some(format!("reads the clock (`{call}`)"));
     }
-    hit(&LOCALE)
-        .map(|call| format!("reads the default locale (`{call}`)"))
-        .or_else(|| super::reads_singleton(calls))
+    super::reads_default_locale(calls).or_else(|| super::reads_singleton(calls))
 }
 
 /// Whether a field declaration is `static` and not `final`.

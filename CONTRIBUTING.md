@@ -22,10 +22,11 @@ skip a part whose runtime is missing, so install the ones you touch:
 | --- | --- |
 | TypeScript/JavaScript | Node 24 (22.6+ works except for `profile`) |
 | Python | Python 3.9+ |
-| C | a C compiler (`cc`) |
+| C | a C compiler (`cc`) and Python 3.9+ (the recorder calls the library through ctypes) |
 | Go | Go 1.22+ |
 | Ruby | Ruby 3.x |
 | Java | a JDK (17+) |
+| Kotlin | the Kotlin compiler (`kotlinc`) and a JDK 17+ |
 | PHP | PHP 8 |
 | C# | the .NET SDK |
 | PowerShell | PowerShell 7.4+ (`pwsh`) |

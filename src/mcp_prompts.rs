@@ -98,23 +98,27 @@ pub fn get(name: &str, arguments: &Value) -> Result<Value, String> {
     }))
 }
 
-/// The skill's `languages/<name>.md` files, each as `(name, text)`, in the order they ship.
-fn languages() -> impl Iterator<Item = (&'static str, &'static str)> {
+/// The skill's `languages/<file>.md` files, each as `(name, file, text)`, in the order they ship.
+/// `name` is the language as analyze and the tools spell it: `typescript.md` is `ts`.
+fn languages() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     crate::setup::SKILL_FILES.iter().filter_map(|(file, text)| {
-        Some((file.strip_prefix("languages/")?.strip_suffix(".md")?, *text))
+        let file = file.strip_prefix("languages/")?.strip_suffix(".md")?;
+        let name = if file == "typescript" { "ts" } else { file };
+        Some((name, file, *text))
     })
 }
 
-/// The names `language` accepts: every language file the skill ships.
+/// The names `language` lists: one per language file the skill ships, spelled as the tools do.
 fn language_names() -> Vec<&'static str> {
-    languages().map(|(name, _)| name).collect()
+    languages().map(|(name, _, _)| name).collect()
 }
 
-/// `languages/<name>.md` from the skill, or the names there are.
+/// `languages/<name>.md` from the skill, or the names there are. Takes the tools' name for the
+/// language or the file's (`ts` or `typescript`).
 fn language_file(name: &str) -> Result<&'static str, String> {
     languages()
-        .find(|(lang, _)| *lang == name)
-        .map(|(_, text)| text)
+        .find(|(lang, file, _)| *lang == name || *file == name)
+        .map(|(_, _, text)| text)
         .ok_or_else(|| {
             format!(
                 "`language` is one of {}, not `{name}`",
@@ -152,8 +156,16 @@ mod tests {
         let python = include_str!("../skills/rust-anything/languages/python.md");
         assert!(!text(json!({ "path": dir })).contains(python.trim()));
         assert!(text(json!({ "path": dir, "language": "python" })).contains(python.trim()));
+        let typescript = include_str!("../skills/rust-anything/languages/typescript.md");
+        for name in ["ts", "typescript"] {
+            assert!(
+                text(json!({ "path": dir, "language": name })).contains(typescript.trim()),
+                "{name}"
+            );
+        }
         let err = get("port_unit", &json!({ "path": dir, "language": "cobol" })).unwrap_err();
-        assert!(err.contains("typescript"), "{err}");
+        assert!(err.contains("is one of ts, "), "{err}");
+        assert!(!err.contains("typescript"), "{err}");
     }
 
     #[test]
@@ -164,6 +176,8 @@ mod tests {
             .to_string();
         let names = language_names();
         assert!(names.contains(&"swift"), "{names:?}");
+        assert!(names.contains(&"ts"), "{names:?}");
+        assert!(!description.contains("typescript"), "{description}");
         for name in &names {
             assert!(description.contains(name), "{name}: {description}");
         }

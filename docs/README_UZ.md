@@ -21,6 +21,8 @@
 Ilovangizni Rust'da qayta yozing va u hamon xuddi shunday ishlashini isbotlang.
 </p>
 
+<p align="center">🚀 <b>Rust Anything bugun Product Hunt'da.</b> Agar u sizni qayta yozishdan qutqargan bo'lsa, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">kelib salom bering</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Yoki o'zingiz o'rnating:
 cargo install rust-anything   # yoki: npm install -g rust-anything
 rust-anything setup           # uni Claude Code, Codex, Cursor, Gemini CLI va OpenCode'ga qo'shadi
 rust-anything doctor          # asl dasturingizga kerak bo'lgan runtime'larni tekshiradi, har biri uchun tuzatish yo'li bilan
+```
+
+Yoki paket menejeri orqali (`.deb` har bir [relizga](https://github.com/erkamyaman/rust-anything/releases/latest) biriktirilgan; batafsil: [o'rnatish](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

@@ -2809,8 +2809,9 @@ fn readme(m: &Manifest) -> String {
         ),
         Lang::Csharp => format!(
             "\nC# has no shadow module: once `diff` passes, compile `{}` into the project and call \
-             the `<namespace>.Rust` classes, with the built library next to the app.\n",
-            crate::codegen_csharp::wrapper_path(m)
+             the {} classes, with the built library next to the app.\n",
+            crate::codegen_csharp::wrapper_path(m),
+            crate::codegen_csharp::rust_namespaces_text(m)
         ),
         Lang::Swift => format!(
             "\nSwift has no shadow module: once `diff` passes, compile `{}` into the target in place \

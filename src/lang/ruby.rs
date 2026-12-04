@@ -834,6 +834,17 @@ fn doc_above(lines: &[&str], row: usize) -> Vec<String> {
     out
 }
 
+/// The first constant a default reads (`SEP`, `Core::SEP`, the `DEFAULTS` of `DEFAULTS[:sep]`),
+/// written as in the source.
+fn first_constant<'a>(node: Node, source: &'a str) -> Option<&'a str> {
+    if matches!(node.kind(), "constant" | "scope_resolution") {
+        return Some(text(node, source));
+    }
+    let mut cursor = node.walk();
+    let children: Vec<Node> = node.named_children(&mut cursor).collect();
+    children.into_iter().find_map(|c| first_constant(c, source))
+}
+
 /// The dialect type of a literal default (`"-"`, `0`, `1.5`, `true`, `[]`).
 fn literal_type(value: &str) -> Option<&'static str> {
     let v = value.trim();
@@ -912,9 +923,15 @@ fn method_fn(
                 || text(p, source).to_string(),
                 |n| text(n, source).to_string(),
             );
-            let value = p
-                .child_by_field_name("value")
-                .map(|v| text(v, source).to_string());
+            let value_node = p.child_by_field_name("value");
+            // The wrapper and the shadow define the method outside the original's module, so a
+            // constant the default reads is not found there.
+            if let Some(constant) = value_node.and_then(|v| first_constant(v, source)) {
+                blocker.get_or_insert_with(|| {
+                    format!("has a default that names a constant (`{constant}`)")
+                });
+            }
+            let value = value_node.map(|v| text(v, source).to_string());
             let (keyword_only, optional) = match p.kind() {
                 "identifier" => (false, false),
                 "optional_parameter" => (false, true),
@@ -1486,6 +1503,44 @@ group :test {
         let fns = exports("lib/pad.rb", src);
         assert_eq!(signature(&fns[0]), "text, width = (4 * 2)");
         assert_eq!(signature(&fns[1]), "text, width = (4 * 2)");
+    }
+
+    #[test]
+    fn a_default_that_names_a_constant_stays_in_ruby() {
+        let src = "module Dd\n  module Core\n    SEP = \"-\"\n    DEFAULTS = { sep: \"-\" }\n\
+                   def self.slug(text, sep = SEP)\n      text.split(\" \").join(sep)\n    end\n\
+                   def self.scoped(text, sep = Core::SEP)\n      text.split(\" \").join(sep)\n    end\n\
+                   def self.table(text, sep = DEFAULTS[:sep])\n      text.split(\" \").join(sep)\n    end\n\
+                   def self.keyword(text, sep: SEP)\n      text.split(\" \").join(sep)\n    end\n\
+                   def self.plain(text, sep = \"-\")\n      text.split(\" \").join(sep)\n    end\n\
+                   def self.many(text, n = 0, w = (4 * 2), xs = [], on = true, x = nil)\n      text * n\n    end\n\
+                   end\nend\n";
+        let fns = exports("lib/dd/core.rb", src);
+        let blocker = |name: &str| {
+            fns.iter()
+                .find(|f| f.name == name)
+                .unwrap_or_else(|| panic!("{name} not in {fns:?}"))
+                .blocker
+                .clone()
+        };
+        assert_eq!(
+            blocker("slug").as_deref(),
+            Some("has a default that names a constant (`SEP`)")
+        );
+        assert_eq!(
+            blocker("scoped").as_deref(),
+            Some("has a default that names a constant (`Core::SEP`)")
+        );
+        assert_eq!(
+            blocker("table").as_deref(),
+            Some("has a default that names a constant (`DEFAULTS`)")
+        );
+        assert_eq!(
+            blocker("keyword").as_deref(),
+            Some("has a default that names a constant (`SEP`)")
+        );
+        assert_eq!(blocker("plain"), None);
+        assert_eq!(blocker("many"), None);
     }
 
     #[test]

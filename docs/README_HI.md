@@ -21,6 +21,8 @@
 अपने ऐप को Rust में दोबारा लिखें, और साबित करें कि वह अब भी ठीक वैसे ही चलता है।
 </p>
 
+<p align="center">🚀 <b>Rust Anything आज Product Hunt पर है।</b> अगर इसने आपको दोबारा लिखने से बचाया, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">तो आकर नमस्ते कहिए</a>।</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # या: npm install -g rust-anything
 rust-anything setup           # इसे Claude Code, Codex, Cursor, Gemini CLI और OpenCode में जोड़ता है
 rust-anything doctor          # आपके मूल कोड को जिन रनटाइम की ज़रूरत है उन्हें जाँचता है, हर एक का समाधान भी बताता है
+```
+
+या किसी पैकेज मैनेजर से (`.deb` हर [रिलीज़](https://github.com/erkamyaman/rust-anything/releases/latest) के साथ मिलता है; ज़्यादा जानकारी [इंस्टॉल](install.md#package-managers) में):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

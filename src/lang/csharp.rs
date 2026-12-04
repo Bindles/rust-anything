@@ -815,10 +815,24 @@ fn method_export(
             let after = p
                 .child_by_field_name("name")
                 .map_or(usize::MAX, |n| n.end_byte());
-            let default = named_children(p)
+            let default_node = named_children(p)
                 .into_iter()
-                .find(|c| c.start_byte() >= after)
-                .map(|d| text(d, source).to_string());
+                .find(|c| c.start_byte() >= after);
+            if let Some(d) = default_node.filter(|d| !literal_default(*d)) {
+                // The wrapper is another class, so a name the default reads is not in scope there.
+                let d = text(d, source).trim();
+                blocker.get_or_insert_with(|| {
+                    if matches!(
+                        default_node.map(|n| n.kind()),
+                        Some("identifier" | "member_access_expression")
+                    ) {
+                        format!("has a default that names `{d}`, which the wrapper cannot see")
+                    } else {
+                        format!("has a default (`{d}`) that is not a literal, which the wrapper cannot copy")
+                    }
+                });
+            }
+            let default = default_node.map(|d| text(d, source).to_string());
             signature.push(format!("{ty} {pname}"));
             params.push(Param {
                 name: pname,
@@ -907,6 +921,33 @@ fn collect(node: Node, namespace: &str, path: &str, source: &str, out: &mut Vec<
             }
             _ => {}
         }
+    }
+}
+
+/// Whether a parameter's default can be copied into the wrapper as it is written: a number (a
+/// negative one too), a string, a char, `true`, `false`, `null` or `default`.
+fn literal_default(node: Node) -> bool {
+    match node.kind() {
+        "integer_literal"
+        | "real_literal"
+        | "string_literal"
+        | "verbatim_string_literal"
+        | "raw_string_literal"
+        | "character_literal"
+        | "boolean_literal"
+        | "null_literal" => true,
+        "default_expression" => named_children(node)
+            .iter()
+            .all(|t| t.kind() == "predefined_type"),
+        "prefix_unary_expression" => {
+            let operand = named_children(node);
+            operand.len() == 1
+                && matches!(operand[0].kind(), "integer_literal" | "real_literal")
+                && node
+                    .child(0)
+                    .is_some_and(|op| matches!(op.kind(), "-" | "+"))
+        }
+        _ => false,
     }
 }
 
@@ -1054,6 +1095,57 @@ mod tests {
         let block = "namespace Acme { namespace Text { public class A { public static bool B() => true; } } }";
         let fns = exports("A.cs", block);
         assert_eq!(fns[0].prototype.as_deref(), Some("Acme.Text.A.B()"));
+    }
+
+    #[test]
+    fn a_default_that_names_a_constant_stays_in_csharp() {
+        let src = "namespace Acme.Textkit.Text;\n\
+                   public static class Pad {\n\
+                   public const int Width = 8;\n\
+                   public static string Left(string @class, int width = Width, string sep = \"\\\"\\\\\") => @class;\n\
+                   public static string Right(string s, int width = Pad.Width) => s;\n\
+                   public static int Twice(int n = Width * 2) => n;\n\
+                   public static string Name(string @event, int @params = 0) => @event;\n\
+                   public static string Lit(int n = 0, string s = \"a\", bool b = false, double d = -1.5, int m = -3, string? t = null, int z = default, long l = 10L, string v = @\"x\\y\") => s;\n\
+                   public static int Typed(int n = default(int)) => n;\n\
+                   public static int Hidden(System.Collections.Generic.List<int> xs = default(Inner)) => 1;\n\
+                   }\n";
+        let fns = exports("src/Text/Pad.cs", src);
+        let blocker = |name: &str| {
+            fns.iter()
+                .find(|f| f.name == name)
+                .unwrap_or_else(|| panic!("{name} not in {fns:?}"))
+                .blocker
+                .clone()
+        };
+        assert_eq!(
+            blocker("Left").as_deref(),
+            Some("has a default that names `Width`, which the wrapper cannot see")
+        );
+        assert_eq!(
+            blocker("Right").as_deref(),
+            Some("has a default that names `Pad.Width`, which the wrapper cannot see")
+        );
+        assert!(
+            blocker("Twice")
+                .as_deref()
+                .is_some_and(|b| b.contains("`Width * 2`")),
+            "{:?}",
+            blocker("Twice")
+        );
+        assert_eq!(blocker("Name"), None);
+        assert_eq!(blocker("Lit"), None);
+        assert_eq!(blocker("Typed"), None);
+        assert!(
+            blocker("Hidden")
+                .as_deref()
+                .is_some_and(|b| b.contains("`default(Inner)`")),
+            "{:?}",
+            blocker("Hidden")
+        );
+        let lit = fns.iter().find(|f| f.name == "Lit").unwrap();
+        assert_eq!(lit.params[0].default.as_deref(), Some("0"));
+        assert_eq!(lit.params[3].default.as_deref(), Some("-1.5"));
     }
 
     #[test]

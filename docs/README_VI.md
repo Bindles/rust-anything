@@ -21,6 +21,8 @@
 Viết lại ứng dụng bằng Rust, và chứng minh nó vẫn hoạt động y như cũ.
 </p>
 
+<p align="center">🚀 <b>Rust Anything ra mắt trên Product Hunt hôm nay.</b> Nếu nó giúp bạn khỏi phải viết lại, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">hãy ghé qua chào nhé</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Hoặc tự cài đặt:
 cargo install rust-anything   # hoặc: npm install -g rust-anything
 rust-anything setup           # thêm nó vào Claude Code, Codex, Cursor, Gemini CLI và OpenCode
 rust-anything doctor          # kiểm tra các runtime mà bản gốc cần, kèm cách sửa cho từng cái
+```
+
+Hoặc dùng trình quản lý gói (tệp `.deb` có trong mỗi [bản phát hành](https://github.com/erkamyaman/rust-anything/releases/latest); xem thêm ở [cài đặt](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

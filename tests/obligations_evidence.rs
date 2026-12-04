@@ -2742,6 +2742,55 @@ fn app_record_ends_with_the_obligations_that_have_no_case() {
     serde_json::from_str::<Value>(&stdout(&out)).unwrap();
 }
 
+#[test]
+fn app_record_on_a_script_with_no_obligations_says_so_instead_of_0_of_0() {
+    if !common::have("python3") {
+        return;
+    }
+    // It reads sys.argv directly, so no command or flag can be listed.
+    let root = scratch("record-none");
+    put(
+        &root,
+        "hello.py",
+        "import sys\nprint(\"hi \" + sys.argv[1])\n",
+    );
+    let inputs = root.join("in.jsonl");
+    std::fs::write(&inputs, "{\"name\":\"world\",\"args\":[\"world\"]}\n").unwrap();
+    let script = root.join("hello.py");
+    let out = run(&[
+        "app",
+        "record",
+        root.to_str().unwrap(),
+        "--inputs",
+        inputs.to_str().unwrap(),
+        "--",
+        "python3",
+        script.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = stdout(&out);
+    assert!(!text.contains("0 of 0"), "{text}");
+    assert!(
+        text.contains(
+            "No obligations were listed; run `rust-anything obligations` to see which \
+             families could not be enumerated\n"
+        ),
+        "{text}"
+    );
+
+    let out = run(&["obligations", "--evidence", root.to_str().unwrap()]);
+    let text = stdout(&out);
+    assert!(!text.contains("0 of 0"), "{text}");
+    assert!(
+        text.ends_with(")\n\nNo obligations were listed; run `rust-anything obligations` to see which families could not be enumerated\n"),
+        "{text}"
+    );
+}
+
 // The recorded exit code, the absent subcommands and the scope of same-named options.
 
 /// A CLI case written as is, for the headers that `cli_case` cannot write.

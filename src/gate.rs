@@ -110,7 +110,8 @@ fn fix_for(check: &Check, crate_dir: &Path) -> Option<String> {
         }
         "accepted diffs" => format!(
             "read each entry of {c}/{}; if they are meant, run `rust-anything gate {q} \
-             --accept-known-diffs <how many>`",
+             --accept-known-diffs <how many>` (entries added since the last passing gate, or, when \
+             the entries accept more than a tenth of the cases, the number of cases they accept)",
             crate::recording::KNOWN_DIFFS
         ),
         "tests" => format!(
@@ -1413,12 +1414,13 @@ fn accepted_diffs_check(
         .as_ref()
         .and_then(|b| b.known_diffs_accepted)
         .unwrap_or(0);
+    let added_fails = added > said;
+    let share_fails = accepted * 10 > total && accepted > said.max(before);
     let mut problems = Vec::new();
-    if added > said {
+    if added_fails {
         problems.push(format!(
             "{} {} added to {} since the last passing gate{}: each one makes a case that differs \
-             count as a match; read them, and if they are meant, run `rust-anything gate {} \
-             --accept-known-diffs {entries}`",
+             count as a match",
             added,
             if added == 1 {
                 "entry was"
@@ -1431,17 +1433,28 @@ fn accepted_diffs_check(
             } else {
                 ""
             },
-            crate::app::cli_path(crate_dir)
         ));
     }
-    if accepted * 10 > total && accepted > said.max(before) {
+    if share_fails {
         problems.push(format!(
             "{accepted} of {total} recorded cases ({}%) are accepted as known differences, more than a \
-             tenth: that is a different port, not an intended change; if it is meant, run \
-             `rust-anything gate {} --accept-known-diffs {accepted}`",
+             tenth: that is a different port, not an intended change",
             accepted * 100 / total.max(1),
-            crate::app::cli_path(crate_dir)
         ));
+    }
+    if !problems.is_empty() {
+        let needed = match (added_fails, share_fails) {
+            (true, true) => entries.max(accepted),
+            (true, false) => entries,
+            (false, true) => accepted,
+            (false, false) => 0,
+        };
+        if let Some(last) = problems.last_mut() {
+            last.push_str(&format!(
+                "; read them, and if they are meant, run `rust-anything gate {} --accept-known-diffs {needed}`",
+                crate::app::cli_path(crate_dir)
+            ));
+        }
     }
     let said_note = if said > 0 {
         format!("; {said} named by --accept-known-diffs")
@@ -2981,8 +2994,9 @@ fn coverage_check(crate_dir: &Path, manifest: &Manifest) -> Check {
         name: "coverage",
         passed: false,
         detail: with_line(format!(
-            "{} of the unit's exports have no recorded case: {}",
+            "{} of the unit's exports {} no recorded case: {}",
             missing.len(),
+            if missing.len() == 1 { "has" } else { "have" },
             named.join(", ")
         )),
     }
@@ -3404,7 +3418,7 @@ mod tests {
         assert!(fix_for(&check("fmt", ""), dir).is_some_and(|f| f.starts_with("cargo fmt")));
         assert!(
             fix_for(
-                &check("coverage", "1 of the unit's exports have no recorded case"),
+                &check("coverage", "1 of the unit's exports has no recorded case"),
                 dir
             )
             .is_some_and(|f| f.starts_with("rust-anything record port")
@@ -4731,6 +4745,24 @@ mod guard_tests {
                 .unwrap()
                 .passed
         );
+        // Both rules fail at once (1 added entry accepting 20 of 100 cases):
+        // one failure command naming the number that clears both (`20`, not `1`).
+        let dir_both = crate::app::temp_dir("guard-known-both").unwrap();
+        std::fs::write(dir_both.join("known-diffs.jsonl"), format!("{entry}\n")).unwrap();
+        let c = accepted_diffs_check(&dir_both, 20, 100, &opts(None)).unwrap();
+        assert!(!c.passed, "{c:?}");
+        assert!(c.detail.contains("--accept-known-diffs 20"), "{}", c.detail);
+        assert!(!c.detail.contains("--accept-known-diffs 1"), "{}", c.detail);
+        let c1 = accepted_diffs_check(&dir_both, 20, 100, &opts(Some(1))).unwrap();
+        assert!(!c1.passed, "{c1:?}");
+        assert!(
+            c1.detail.contains("--accept-known-diffs 20"),
+            "{}",
+            c1.detail
+        );
+        let c20 = accepted_diffs_check(&dir_both, 20, 100, &opts(Some(20))).unwrap();
+        assert!(c20.passed, "{c20:?}");
+        std::fs::remove_dir_all(dir_both).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -4814,7 +4846,7 @@ mod guard_tests {
         assert!(
             check
                 .detail
-                .contains("1 of the unit's exports have no recorded case")
+                .contains("1 of the unit's exports has no recorded case")
         );
         assert!(
             check.detail.contains("export:src/a.ts#g"),

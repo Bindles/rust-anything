@@ -1304,6 +1304,27 @@ fn replay_fails_on_every_planted_difference() {
     std::fs::write(case.with_extension("stdout"), &stdout).unwrap();
     passes("python3 same.py");
 
+    // A case added by hand is not in the case list: the note counts it in the singular and names it.
+    let hand = repo.join("rust/app-cases/handwritten");
+    for ext in ["toml", "stderr"] {
+        std::fs::copy(case.with_extension(ext), hand.with_extension(ext)).unwrap();
+    }
+    std::fs::write(
+        hand.with_extension("stdout"),
+        "Loading\n[..]\nDone\npattern: src/[..]/x\n",
+    )
+    .unwrap();
+    let noted = replay("python3 same.py");
+    assert!(noted.starts_with("2/2 cases passed"), "{noted}");
+    assert!(
+        noted.contains("note: 1 case is not in rust-anything.cases.json"),
+        "{noted}"
+    );
+    assert!(noted.contains(": handwritten; its `[..]`"), "{noted}");
+    for ext in ["toml", "stdout", "stderr"] {
+        std::fs::remove_file(hand.with_extension(ext)).unwrap();
+    }
+
     // A recording from before the case list is read as it always was, with a note.
     std::fs::remove_file(repo.join("rust/app-cases/rust-anything.cases.json")).unwrap();
     let legacy = replay("python3 garbage.py");
@@ -1608,6 +1629,51 @@ fn a_library_front_door_prints_one_export_in_the_singular() {
         printed.contains("public API: one.ts (1 export)\n"),
         "{printed}"
     );
+}
+
+#[test]
+fn a_front_door_with_no_commands_names_the_root_command() {
+    let Some(python) = common::python() else {
+        return;
+    };
+    let repo = one_off(
+        "root-only",
+        &[("cli.py", "import sys\nprint('hello', *sys.argv[1:])\n")],
+    );
+    let record = common::cli()
+        .args(["app", "record", ".", "--no-traps", "--"])
+        .args([python, "cli.py"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(
+        record.status.success(),
+        "{}",
+        String::from_utf8_lossy(&record.stderr)
+    );
+    let out = common::cli()
+        .args(["app", "front-door", ".", "--no-check"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    let state: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(repo.join("rust/app/rust-anything.json")).unwrap_or_default(),
+    )
+    .unwrap_or_default();
+    std::fs::remove_dir_all(&repo).unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let root = state["name"].as_str().unwrap_or_default();
+    assert!(!root.is_empty(), "{state}");
+    assert!(
+        printed.contains(&format!("commands: none (the root command is `{root}`)")),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(&format!("<unit> --command {}\n", app::cli_path(root))),
+        "{printed}"
+    );
+    assert!(!printed.contains("<name>"), "{printed}");
 }
 
 #[test]

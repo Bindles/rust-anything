@@ -1121,8 +1121,10 @@ fn collect(
             blocker = Some(super::OVERLOADED.into());
         }
         let calls = calls(function, source);
+        // A port would read the machine it runs on, as in Java (issue #1409).
         if blocker.is_none() {
-            blocker = super::reads_singleton(&calls);
+            blocker =
+                super::reads_default_locale(&calls).or_else(|| super::reads_singleton(&calls));
         }
         if blocker.is_none() {
             blocker = state.touched_by(function, source, owner_of(container, source).as_deref());
@@ -1486,6 +1488,43 @@ mod tests {
             None,
             "a local `val` of the same name hides the top-level var, and a `val` is not state"
         );
+    }
+
+    #[test]
+    fn a_function_that_reads_the_default_locale_stays_in_kotlin() {
+        // Issue #1409: the same calls Java keeps, on the same JVM.
+        let source = "import java.time.ZoneId\n\
+             import java.util.Locale\n\
+             \n\
+             fun zone(): String = ZoneId.systemDefault().id\n\
+             \n\
+             fun shout(s: String): String = s.uppercase(Locale.getDefault())\n\
+             \n\
+             fun utf(): String = java.nio.charset.Charset.defaultCharset().name()\n\
+             \n\
+             fun plain(s: String): String = s.uppercase(Locale.ROOT)\n";
+        let fns = exports("src/main/kotlin/When.kt", source);
+        let reason = |name: &str| {
+            fns.iter()
+                .find(|f| f.name == name)
+                .and_then(|f| f.blocker.clone())
+        };
+        assert_eq!(
+            reason("zone").as_deref(),
+            Some("reads the default locale (`ZoneId.systemDefault`)"),
+            "{fns:?}"
+        );
+        assert_eq!(
+            reason("shout").as_deref(),
+            Some("reads the default locale (`Locale.getDefault`)"),
+            "{fns:?}"
+        );
+        assert_eq!(
+            reason("utf").as_deref(),
+            Some("reads the default locale (`java.nio.charset.Charset.defaultCharset`)"),
+            "{fns:?}"
+        );
+        assert_eq!(reason("plain"), None, "a fixed locale is not the machine's");
     }
 
     #[test]

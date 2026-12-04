@@ -109,6 +109,17 @@ fn the_cli_starts_an_app_once_and_check_fails_until_done() {
     let made = common::cli().arg("new").arg(&app).output().unwrap();
     assert!(made.status.success());
     assert!(app.join(spec::SPEC).is_file());
+    let stdout = String::from_utf8_lossy(&made.stdout);
+    let approve = format!(
+        "`rust-anything spec approve {}`",
+        rust_anything::app::cli_path(&app)
+    );
+    assert!(stdout.contains(&approve), "{approve} not in {stdout}");
+    let cases = app.join("spec").join("cases");
+    assert!(
+        stdout.contains(&format!("its cases in {} ", cases.display())),
+        "{stdout}"
+    );
 
     let again = common::cli().arg("new").arg(&app).output().unwrap();
     assert!(!again.status.success(), "new never writes over files");
@@ -132,6 +143,26 @@ fn the_cli_starts_an_app_once_and_check_fails_until_done() {
     let rules = std::fs::read_to_string(app.join(spec::RULES)).unwrap();
     assert!(rules.contains("- Names keep their case."));
     assert!(!app.join("rust").exists());
+}
+
+#[test]
+fn new_quotes_a_folder_with_a_space_in_its_next_step() {
+    let root = temp("space");
+    let app = root.join("my tool");
+    let made = common::cli()
+        .arg("new")
+        .arg(&app)
+        .args(["--name", "my-tool"])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let stdout = String::from_utf8_lossy(&made.stdout);
+    let quoted = rust_anything::app::cli_path(&app);
+    assert_ne!(quoted, app.display().to_string(), "a space is quoted");
+    assert!(
+        stdout.contains(&format!("`rust-anything spec approve {quoted}`")),
+        "{stdout}"
+    );
 }
 
 #[test]

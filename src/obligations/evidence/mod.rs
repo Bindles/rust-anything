@@ -379,13 +379,27 @@ fn render(out: &mut String, evidence: &Evidence) -> std::fmt::Result {
             writeln!(out, "  ... and {more} more (see --json)")?;
         }
     }
+    // With no families listed, the header's blank line already separates this one.
+    let gap = if out.ends_with("\n\n") { "" } else { "\n" };
     writeln!(
         out,
-        "\n{} of {} obligations have no recorded case",
-        uncovered.len(),
-        evidence.entries.len()
+        "{gap}{}",
+        summary(uncovered.len(), evidence.entries.len())
     )
 }
+
+/// The line that says how many obligations have no case. "0 of 0" would read like a pass, while
+/// nothing was checked, so no obligations at all is said in words.
+fn summary(uncovered: usize, total: usize) -> String {
+    if total == 0 {
+        return NONE_LISTED.to_string();
+    }
+    let verb = if uncovered == 1 { "has" } else { "have" };
+    format!("{uncovered} of {total} obligations {verb} no recorded case")
+}
+
+const NONE_LISTED: &str = "No obligations were listed; run `rust-anything obligations` to see \
+                           which families could not be enumerated";
 
 /// The block `app record` prints after a recording: how many obligations have no case, the
 /// first ones, and where to find the candidates. One note line when the registry or the
@@ -400,6 +414,9 @@ pub fn after_record(repo: &Path) -> String {
             format!("Obligations without a recorded case: not checked ({first})\n")
         }
         Ok(ev) => {
+            if ev.entries.is_empty() {
+                return format!("{NONE_LISTED}\n");
+            }
             let uncovered: Vec<&Entry> = ev.uncovered().collect();
             let mut out = format!(
                 "Obligations without a recorded case: {} of {}\n",
@@ -555,6 +572,39 @@ mod tests {
         assert!(!text.contains("Not read"), "{text}");
         assert!(text.contains("... and 3 more (see --json)"), "{text}");
         assert!(text.contains("env:V0") && !text.contains(&format!("env:V{}", SHOWN_UNRESOLVED)));
+    }
+
+    #[test]
+    fn the_last_line_says_has_for_one_and_names_no_obligations_as_such() {
+        let evidence_of = |entries: Vec<Entry>| Evidence {
+            schema: EVIDENCE_SCHEMA.to_string(),
+            sources: EvidenceSources {
+                cli_cases: 1,
+                http_cases: 0,
+                units: Vec::new(),
+                refused: Vec::new(),
+            },
+            families: Family::ALL.iter().map(|&f| totals(f, &entries)).collect(),
+            entries,
+        };
+        let one = evidence_of(vec![entry(
+            &obligation("export:a.py#slug", Family::Export),
+            Verdict::uncovered("n", None),
+            None,
+        )]);
+        let text = evidence_text(&one);
+        assert!(
+            text.ends_with("\n\n1 of 1 obligations has no recorded case\n"),
+            "{text}"
+        );
+
+        let none = evidence_text(&evidence_of(Vec::new()));
+        assert_eq!(
+            none,
+            "Recorded cases for the obligations (1 CLI, 0 HTTP, 0 unit crates)\n\n\
+             No obligations were listed; run `rust-anything obligations` to see which \
+             families could not be enumerated\n"
+        );
     }
 
     #[test]

@@ -385,8 +385,8 @@ pub fn profile_for(
         ),
         Lang::Ruby => no_waits(ruby(&root, command, work.path())?),
         Lang::C => bail!(
-            "`{caller}` runs TS/JS, Python, Go, Java and Ruby workloads; for C, use `perf record -g` \
-             and port the hot loops it shows"
+            "`{caller}` does not run C workloads yet; use Instruments' Time Profiler on macOS or \
+             `perf record -g` on Linux and port the hot loops it shows"
         ),
         Lang::Php => bail!(
             "`{caller}` does not run PHP workloads yet; use SPX or Xdebug's profiler and port the \

@@ -72,6 +72,32 @@ pub fn is_singleton_call(call: &str) -> bool {
     accessor && (class || (owner.is_empty() && name == "getInstance"))
 }
 
+/// The JVM calls that read the machine's default locale, time zone or charset.
+const DEFAULT_LOCALE: [&str; 4] = [
+    "Locale.getDefault",
+    "TimeZone.getDefault",
+    "ZoneId.systemDefault",
+    "Charset.defaultCharset",
+];
+
+/// Why a Java or Kotlin export that reads the machine's default locale, time zone or charset
+/// stays in the original: case folding, number formatting and the first day of the week follow
+/// the machine the port runs on, not the one the original ran on. `calls` are named as in
+/// `ExportedFn::calls`, so `java.util.Locale.getDefault` matches too.
+pub fn reads_default_locale(calls: &[String]) -> Option<String> {
+    calls
+        .iter()
+        .find(|call| {
+            DEFAULT_LOCALE.iter().any(|name| {
+                call.as_str() == *name
+                    || call
+                        .strip_suffix(name)
+                        .is_some_and(|head| head.ends_with('.'))
+            })
+        })
+        .map(|call| format!("reads the default locale (`{call}`)"))
+}
+
 /// Why a function that calls a singleton's static accessor stays in the original.
 pub fn reads_singleton(calls: &[String]) -> Option<String> {
     calls

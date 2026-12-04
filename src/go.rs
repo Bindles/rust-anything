@@ -654,7 +654,7 @@ pub fn go(opts: &Options) -> Result<Outcome> {
         resolve_from: None,
         node_args: &[],
     })?;
-    let speedup = crate::harness::verdict(&rows, manifest.language).speedup;
+    let speedup = crate::harness::verdict(&rows, manifest.language, &crate_dir).speedup;
     say(
         &mut steps,
         format!(

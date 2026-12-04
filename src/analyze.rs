@@ -533,11 +533,17 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
         // The same call chain `bridge` follows: a helper in another unit carries the state it reads
         // (issue #1042), so `bridgeable` has to count the same exports as `bridge`.
         let outside = crate::bridge::outside_state_calls(lang, root, &mut outside_index, &foreign);
-        bridgeable += foreign
+        // The reason `bridge` gives each kept export, in order: the first one names the note.
+        let kept: Vec<(String, String)> = foreign
             .iter()
             .zip(crate::bridge::state_through_calls_with(&foreign, &outside))
-            .filter(|(f, state)| state.is_none() && crate::bridge::js_only_reason(f, &[]).is_none())
-            .count();
+            .filter_map(|(f, state)| {
+                state
+                    .or_else(|| crate::bridge::js_only_reason(f, &[]))
+                    .map(|why| (f.name.clone(), why))
+            })
+            .collect();
+        bridgeable += foreign.len() - kept.len();
         unit.exports = exports;
         unit.bridgeable = bridgeable;
         // A unit that stays in the original keeps its status, but its exports are still there.
@@ -546,18 +552,27 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
         }
         if exports > 0 && bridgeable == 0 {
             unit.status = Status::Caution;
-            unit.notes.insert(
-                0,
-                if lang == Lang::C {
-                    "No export can cross the C ABI bridge (contexts, function pointers, structs by \
-                     value, pointers it cannot pair with a length): bridge a wrapper with plain \
-                     arguments, an API change."
-                } else {
-                    "Every export is JS-shaped (functions, plugin objects, iterators): porting the \
-                     logic means adding a data-only function, an API change."
-                }
-                .into(),
-            );
+            let note = match lang {
+                Lang::C => "No export can cross the C ABI bridge (contexts, function pointers, \
+                     structs by value, pointers it cannot pair with a length): bridge a wrapper \
+                     with plain arguments, an API change."
+                    .to_string(),
+                Lang::Ts => "Every export is JS-shaped (functions, plugin objects, iterators): \
+                     porting the logic means adding a data-only function, an API change."
+                    .to_string(),
+                // Other languages keep an export for the reason `bridge` gives (#1402): the
+                // clock, the environment, app state, a type the wrapper cannot carry.
+                _ => match kept.first() {
+                    Some((name, why)) => format!(
+                        "No export can be bridged: `{name}` {why}. Pass what it reads in as a \
+                         parameter, or change the signature, an API change."
+                    ),
+                    None => "No export can be bridged as it is: `bridge` names each export's \
+                         reason; porting means an API change."
+                        .to_string(),
+                },
+            };
+            unit.notes.insert(0, note);
         }
     }
     let summary = &mut report.summary;

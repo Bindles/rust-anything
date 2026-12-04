@@ -21,6 +21,8 @@
 เขียนแอปของคุณใหม่ด้วย Rust และพิสูจน์ว่าพฤติกรรมการทำงานยังคงเหมือนเดิมทุกประการ
 </p>
 
+<p align="center">🚀 <b>Rust Anything เปิดตัวบน Product Hunt วันนี้</b> ถ้ามันช่วยให้คุณไม่ต้องเขียนใหม่ <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">แวะมาทักทายกันได้</a></p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -94,6 +96,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # หรือ: npm install -g rust-anything
 rust-anything setup           # เพิ่มเข้าไปใน Claude Code, Codex, Cursor, Gemini CLI และ OpenCode
 rust-anything doctor          # ตรวจรันไทม์ที่โค้ดต้นฉบับของคุณต้องใช้ พร้อมวิธีแก้สำหรับแต่ละตัว
+```
+
+หรือติดตั้งด้วยตัวจัดการแพ็กเกจ (ไฟล์ `.deb` แนบมากับทุก [รีลีส](https://github.com/erkamyaman/rust-anything/releases/latest) ดูเพิ่มเติมที่ [การติดตั้ง](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

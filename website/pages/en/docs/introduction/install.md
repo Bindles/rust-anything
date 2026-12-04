@@ -1,6 +1,6 @@
 ---
 title: Install
-description: Install rust-anything from crates.io, npm or a release binary, and the runtimes each language needs.
+description: Install rust-anything from crates.io, npm, Homebrew, Scoop, a .deb, Nix or a release binary, and the runtimes each language needs.
 ---
 
 # Install
@@ -28,6 +28,10 @@ Prebuilt binaries for macOS, Linux and Windows are attached to each [GitHub rele
 /plugin marketplace add erkamyaman/rust-anything
 /plugin install rust-anything@rust-anything
 ```
+
+## Package managers
+
+<!-- include: docs/install.md#package-managers -->
 
 ## From source
 

@@ -21,6 +21,8 @@
 用 Rust 重写你的应用，并证明它的行为依然完全一致。
 </p>
 
+<p align="center">🚀 <b>Rust Anything 今天登上 Product Hunt。</b>如果它帮你省下了一次重写，<a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">欢迎来打个招呼</a>。</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # 或： npm install -g rust-anything
 rust-anything setup           # 把它添加到 Claude Code、Codex、Cursor、Gemini CLI 和 OpenCode
 rust-anything doctor          # 检查原始代码需要的运行时，并给出每一项的修复方法
+```
+
+或者用包管理器安装（`.deb` 附在每个[发布版本](https://github.com/erkamyaman/rust-anything/releases/latest)中；详见[安装](install.md#package-managers)）：
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

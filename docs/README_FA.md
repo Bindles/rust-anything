@@ -23,6 +23,8 @@
 برنامه‌تان را به Rust بازنویسی کنید و ثابت کنید که هنوز دقیقاً مثل قبل رفتار می‌کند.
 </p>
 
+<p align="center">🚀 <b>Rust Anything امروز در Product Hunt است.</b> اگر شما را از یک بازنویسی نجات داد، <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">سری بزنید و سلام کنید</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -94,6 +96,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # یا: npm install -g rust-anything
 rust-anything setup           # آن را به Claude Code، Codex، Cursor، Gemini CLI و OpenCode اضافه می‌کند
 rust-anything doctor          # محیط‌های اجرایی موردنیاز نسخهٔ اصلی شما را بررسی می‌کند، با راه‌حل هر کدام
+```
+
+یا با یک مدیر بسته (فایل `.deb` به هر [انتشار](https://github.com/erkamyaman/rust-anything/releases/latest) پیوست است؛ جزئیات در [نصب](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

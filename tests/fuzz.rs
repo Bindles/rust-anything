@@ -325,6 +325,73 @@ fn fuzz_finds_a_mismatch_the_recording_missed_and_keep_makes_gate_fail() {
     let repo_path = repo.to_string_lossy().to_string();
     assert!(!saved.to_string().contains(&repo_path), "{saved}");
 
+    // Check `gate --json-events` on the kept-mismatch crate and on a missing crate folder.
+    let ev_out = common::cli()
+        .args(["gate", "--json-events"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(
+        ev_out.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&ev_out.stderr)
+    );
+    let ev_stdout = String::from_utf8_lossy(&ev_out.stdout);
+    let ev_lines: Vec<serde_json::Value> = ev_stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("bad json line {l:?}: {e}")))
+        .collect();
+    assert!(ev_lines.len() >= 2, "{ev_stdout}");
+    let (check_events, last) = ev_lines.split_at(ev_lines.len() - 1);
+    let result_ev = &last[0];
+    assert_eq!(result_ev["event"], "result", "{result_ev}");
+    assert_eq!(result_ev["schema"], "rust-anything/gate@1", "{result_ev}");
+    assert_eq!(result_ev["passed"], false, "{result_ev}");
+    assert!(
+        result_ev["failed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f == "behavior"),
+        "{result_ev}"
+    );
+    let mut emitted_names = Vec::new();
+    let mut seen_names = std::collections::HashSet::new();
+    for ev in check_events {
+        assert_eq!(ev["event"], "check", "{ev}");
+        let name = ev["name"].as_str().unwrap();
+        assert!(
+            seen_names.insert(name),
+            "duplicate check event {name}: {ev}"
+        );
+        emitted_names.push(name);
+    }
+    let result_names: Vec<&str> = result_ev["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(emitted_names, result_names, "{ev_stdout}");
+
+    let missing_out = common::cli()
+        .args(["gate", "--json-events"])
+        .arg(dir.join("missing-crate"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        missing_out.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&missing_out.stderr)
+    );
+    let missing_stdout = String::from_utf8_lossy(&missing_out.stdout);
+    let missing_lines: Vec<&str> = missing_stdout.lines().collect();
+    assert_eq!(missing_lines.len(), 1, "{missing_stdout}");
+    let err_ev: serde_json::Value = serde_json::from_str(missing_lines[0]).unwrap();
+    assert_eq!(err_ev["schema"], "rust-anything/error@1", "{err_ev}");
+
     // Also check the printed line once without --json.
     std::fs::write(dir.join(harness::CASES), &before).unwrap();
     let raw = common::cli()

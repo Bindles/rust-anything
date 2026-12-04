@@ -21,6 +21,8 @@
 Programmaňyzy Rust-da täzeden ýazyň we onuň henizem öňküsi ýaly işleýändigini subut ediň.
 </p>
 
+<p align="center">🚀 <b>Rust Anything şu gün Product Hunt-da.</b> Eger ol sizi täzeden ýazmakdan halas eden bolsa, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">gelip salam beriň</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # ýa-da: npm install -g rust-anything
 rust-anything setup           # ony Claude Code, Codex, Cursor, Gemini CLI we OpenCode-a goşýar
 rust-anything doctor          # asyl programmaňyza gerek bolan işleýiş gurşawlaryny barlaýar, her biri üçin düzediş bilen
+```
+
+Ýa-da paket dolandyryjy bilen (`.deb` her [relize](https://github.com/erkamyaman/rust-anything/releases/latest) goşulýar; jikme-jik: [gurnamak](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

@@ -470,8 +470,9 @@ enum Cmd {
         /// Extra arguments for node, e.g. `--node-arg=--import=tsx`.
         #[arg(long = "node-arg", allow_hyphen_values = true)]
         node_args: Vec<String>,
-        /// You have read the entries of known-diffs.jsonl (this many): cases they accept count
-        /// as matches. Without it, entries added since the last passing gate fail the gate.
+        /// Number of entries added to known-diffs.jsonl since the last passing gate, or, when
+        /// the entries accept more than a tenth of the cases, the number of cases they accept.
+        /// Without it, those fail the gate.
         #[arg(long, value_name = "N")]
         accept_known_diffs: Option<usize>,
         /// The recording has fewer cases than at the last passing gate, and that is meant.
@@ -1123,7 +1124,11 @@ fn say_replay(replay: &app::ReplayOutcome) {
 }
 
 /// Summary lines printed below the `bench` table.
-fn bench_summary_lines(rows: &[harness::BenchRow], v: &harness::Verdict) -> Vec<String> {
+fn bench_summary_lines(
+    rows: &[harness::BenchRow],
+    v: &harness::Verdict,
+    crate_dir: &std::path::Path,
+) -> Vec<String> {
     let compared = rows.len().saturating_sub(v.left_out.len());
     let mut lines = vec![String::new()];
     if compared > 0 {
@@ -1137,8 +1142,9 @@ fn bench_summary_lines(rows: &[harness::BenchRow], v: &harness::Verdict) -> Vec<
     }
     if !v.left_out.is_empty() {
         lines.push(format!(
-            "Left out of the overall: {} (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `diff`).",
-            v.left_out.join(", ")
+            "Left out of the overall: {} (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `rust-anything diff {}`).",
+            v.left_out.join(", "),
+            rust_anything::app::cli_path(crate_dir)
         ));
     }
     lines.push(v.advice.clone());
@@ -1957,8 +1963,8 @@ fn run() -> Result<ExitCode> {
                 let lang = bridge::Manifest::load(&crate_dir)
                     .map(|m| m.language)
                     .unwrap_or_default();
-                let v = harness::verdict(&rows, lang);
-                for line in bench_summary_lines(&rows, &v) {
+                let v = harness::verdict(&rows, lang, &crate_dir);
+                for line in bench_summary_lines(&rows, &v, &crate_dir) {
                     say!("{line}");
                 }
             }
@@ -2542,7 +2548,10 @@ fn run() -> Result<ExitCode> {
                     say!("  {file}");
                 }
                 say!(
-                    "Next: write what the app does in spec/SPEC.md and its cases in spec/cases (hello is an example to replace), then approve them with `rust-anything spec approve`."
+                    "Next: write what the app does in {} and its cases in {} (hello is an example to replace), then approve them with `rust-anything spec approve {}`.",
+                    dir.join("spec").join("SPEC.md").display(),
+                    dir.join("spec").join("cases").display(),
+                    rust_anything::app::cli_path(&dir)
                 );
             }
         }
@@ -2867,6 +2876,16 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
                 check: !no_check,
                 commands: &commands,
             })?;
+            // With no recorded command, `app wire` routes the root under the app's own name, the
+            // one the front door's state keeps (not always the binary's).
+            let root = (outcome.api.is_empty()
+                && outcome.routes.is_empty()
+                && outcome.commands.is_empty())
+            .then(|| {
+                front_door::State::load(&repo)
+                    .map(|s| s.name)
+                    .unwrap_or_else(|_| outcome.binary.clone())
+            });
             if json {
                 say!("{}", serde_json::to_string_pretty(&outcome)?);
             } else {
@@ -2895,8 +2914,8 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
                         )
                     } else if !outcome.routes.is_empty() {
                         format!("requests recorded: {}", outcome.routes.join(", "))
-                    } else if outcome.commands.is_empty() {
-                        "commands: none (one root command)".to_string()
+                    } else if let Some(root) = &root {
+                        format!("commands: none (the root command is `{root}`)")
                     } else {
                         format!("commands: {}", outcome.commands.join(", "))
                     }
@@ -2914,6 +2933,12 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
                     say!(
                         "Every export is still only in the original. After a unit's crate (from `bridge`) passes gate: rust-anything app wire {} <unit crate>",
                         rust_anything::app::cli_path(&repo)
+                    );
+                } else if let Some(root) = &root {
+                    say!(
+                        "Every command runs the original. After a unit passes gate: rust-anything app wire {} <unit> --command {}",
+                        rust_anything::app::cli_path(&repo),
+                        rust_anything::app::cli_path(root)
                     );
                 } else if outcome.routes.is_empty() {
                     say!(
@@ -3183,8 +3208,9 @@ mod tests {
             bench_row("words", 0.02, true),
             bench_row("count", 0.03, true),
         ];
-        let v_all = verdict(&all_failing, Lang::Ts);
-        let lines_all = bench_summary_lines(&all_failing, &v_all);
+        let cd = Path::new("rust/text-rs");
+        let v_all = verdict(&all_failing, Lang::Ts, cd);
+        let lines_all = bench_summary_lines(&all_failing, &v_all, cd);
         let joined_all = lines_all.join("\n");
         assert!(!joined_all.contains("Overall"), "{joined_all}");
         assert!(!joined_all.contains("0 of 0"), "{joined_all}");
@@ -3192,14 +3218,14 @@ mod tests {
             lines_all,
             vec![
                 String::new(),
-                "Left out of the overall: rangeOf, words, count (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `diff`).".to_string(),
-                "Nothing to compare: no function matches all its recorded cases yet. Run `diff`.".to_string(),
+                "Left out of the overall: rangeOf, words, count (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `rust-anything diff rust/text-rs`).".to_string(),
+                "Nothing to compare: no function matches all its recorded cases yet. Run `rust-anything diff rust/text-rs`.".to_string(),
             ]
         );
 
         let empty: Vec<BenchRow> = Vec::new();
-        let v_empty = verdict(&empty, Lang::Ts);
-        let lines_empty = bench_summary_lines(&empty, &v_empty);
+        let v_empty = verdict(&empty, Lang::Ts, cd);
+        let lines_empty = bench_summary_lines(&empty, &v_empty, cd);
         assert_eq!(
             lines_empty,
             vec![
@@ -3209,9 +3235,9 @@ mod tests {
         );
 
         let one = vec![bench_row("double", 2.0, false)];
-        let v_one = verdict(&one, Lang::Ts);
+        let v_one = verdict(&one, Lang::Ts, cd);
         assert_eq!(
-            bench_summary_lines(&one, &v_one),
+            bench_summary_lines(&one, &v_one, cd),
             vec![
                 String::new(),
                 "Timed as callers call it, crossing included. Overall 2.0x faster (geometric mean); 1 of 1 function at least 1.1x faster.".to_string(),
@@ -3224,16 +3250,20 @@ mod tests {
             bench_row("triple", 0.5, false),
             bench_row("broken", 0.01, true),
         ];
-        let v_mixed = verdict(&mixed, Lang::Ts);
+        let v_mixed = verdict(&mixed, Lang::Python, cd);
         assert_eq!(
-            bench_summary_lines(&mixed, &v_mixed),
+            bench_summary_lines(&mixed, &v_mixed, cd),
             vec![
                 String::new(),
                 "Timed as callers call it, crossing included. Overall 1.4x faster (geometric mean); 1 of 2 functions at least 1.1x faster.".to_string(),
-                "Left out of the overall: broken (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `diff`).".to_string(),
-                "Ship the faster functions. Keep the slower one in the original (`bridge --keep`) or move its callers to Rust too: triple.".to_string(),
+                "Left out of the overall: broken (their recorded cases do not all match, so their time is the cost of failing, not of the work; run `rust-anything diff rust/text-rs`).".to_string(),
+                "Ship the faster functions. Keep the slower one in the original (`rust-anything enable rust/text-rs --only double`) or move its callers to Rust too: triple.".to_string(),
             ]
         );
+
+        let v_go = verdict(&mixed, Lang::Go, cd);
+        assert!(!v_go.advice.contains("bridge --keep"));
+        assert!(!v_go.advice.contains("enable"));
     }
 
     #[test]

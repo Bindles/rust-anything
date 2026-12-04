@@ -16,11 +16,20 @@ use sha2::{Digest, Sha256};
 /// The version of the JSON each command prints, `rust-anything/<command>@1` as `report` already
 /// says. It goes up only when a field is removed or changes meaning; new fields keep it.
 pub fn schema(command: &str) -> String {
-    format!("rust-anything/{command}@1")
+    match command {
+        "analyze" => crate::analyze::SCHEMA,
+        "profile" => crate::profile::SCHEMA,
+        "obligations" => crate::obligations::SCHEMA,
+        "evidence" => crate::obligations::evidence::EVIDENCE_SCHEMA,
+        "standing" => crate::obligations::standing::STANDING_SCHEMA,
+        "fallbacks" => crate::obligations::standing::FALLBACKS_SCHEMA,
+        _ => return format!("rust-anything/{command}@1"),
+    }
+    .to_string()
 }
 
 /// The commands whose JSON carries a `schema`, for `--version --json`.
-pub const SCHEMAS: [&str; 10] = [
+pub const SCHEMAS: [&str; 16] = [
     "map",
     "gate",
     "diff",
@@ -31,6 +40,12 @@ pub const SCHEMAS: [&str; 10] = [
     "error",
     "spec-check",
     "spec-approved",
+    "analyze",
+    "profile",
+    "obligations",
+    "evidence",
+    "standing",
+    "fallbacks",
 ];
 
 pub const LAST_GATE: &str = ".rust-anything/last-gate.json";

@@ -519,12 +519,18 @@ pub fn scan(source: &str) -> FileFacts {
                 "globals" | "locals" | "vars" => add(&mut facts, Risk::Reflection, node),
                 "time.time"
                 | "time.time_ns"
+                | "time.localtime"
+                | "time.gmtime"
+                | "time.strftime"
+                | "time.ctime"
+                | "time.asctime"
                 | "datetime.now"
                 | "datetime.utcnow"
                 | "datetime.today"
                 | "date.today"
                 | "datetime.datetime.now"
                 | "datetime.datetime.utcnow"
+                | "datetime.datetime.today"
                 | "datetime.date.today"
                 | "uuid.uuid4"
                 | "os.urandom" => add(&mut facts, Risk::ClockAndRandom, node),
@@ -2403,6 +2409,14 @@ mod tests {
             ),
             (
                 "import datetime as dt\ndef f():\n    return dt.datetime.now()\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "from datetime import datetime\ndef f():\n    return datetime.today()\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "import time\ndef f():\n    return time.localtime().tm_year\n",
                 Risk::ClockAndRandom,
             ),
             (

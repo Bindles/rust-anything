@@ -318,9 +318,11 @@ pub fn scan(source: &str) -> FileFacts {
                 add(&mut facts, Risk::ClockAndRandom, node);
             }
         }
+        "user_type" if hashed(text(node, source)) => {
+            add(&mut facts, Risk::UnorderedIteration, node)
+        }
         "user_type" => match text(node, source) {
             "Character" | "String.Index" => add(&mut facts, Risk::GraphemeStrings, node),
-            "Set" | "Dictionary" => add(&mut facts, Risk::UnorderedIteration, node),
             "Mirror" => add(&mut facts, Risk::Reflection, node),
             "NSRegularExpression" | "Regex" => add(&mut facts, Risk::RegexSyntax, node),
             _ => {}
@@ -332,6 +334,9 @@ pub fn scan(source: &str) -> FileFacts {
                 .into_iter()
                 .next()
                 .map_or("", |c| text(c, source));
+            if hashed(callee) {
+                add(&mut facts, Risk::UnorderedIteration, node);
+            }
             match callee {
                 "Int" | "Int32" | "Int64" | "UInt" | "UInt8" | "fatalError" | "precondition" => {
                     add(&mut facts, Risk::SwiftTraps, node)
@@ -782,6 +787,18 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
     out
 }
 
+/// Whether a type or the callee of a call names `Set` or `Dictionary`, with or without their
+/// generic arguments and the `Swift.` module: Swift seeds their hash per process, so their order
+/// changes from one run to the next.
+fn hashed(name: &str) -> bool {
+    let name = name.trim();
+    let name = name.strip_prefix("Swift.").unwrap_or(name);
+    let base = name.split('<').next().unwrap_or(name).trim_end();
+    let args = name[base.len()..].trim_start();
+    matches!(base, "Set" | "Dictionary")
+        && (args.is_empty() || (args.starts_with('<') && args.ends_with('>')))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -937,6 +954,43 @@ extension S { func more() {} }
             "{:?}",
             not.risks
         );
+    }
+
+    #[test]
+    fn a_generic_set_or_dictionary_and_one_built_by_a_call_are_hash_ordered() {
+        for body in [
+            "let s: Set<String> = []\n    return s.count",
+            "let d: Dictionary<String, Int> = [:]\n    return d.count",
+            "let s: Swift.Set<Int> = []\n    return s.count",
+            "return Array(Set(words)).count",
+            "return Set<String>(words).count",
+            "return Dictionary(grouping: words, by: { $0 }).count",
+            "return Dictionary<String, Int>().count",
+        ] {
+            let src = format!("func f(_ words: [String]) -> Int {{\n    {body}\n}}\n");
+            let facts = scan(&src);
+            assert_eq!(facts.parse_errors, 0, "{body}");
+            assert!(
+                facts.risks.contains_key(&Risk::UnorderedIteration),
+                "{body}: {:?}",
+                facts.risks
+            );
+        }
+        for body in [
+            "let xs: [String] = []\n    return xs.count",
+            "let n: Settings = Settings()\n    return n.count",
+            "return Array(words).count",
+            "let e: Set<Int>.Element = 1\n    return e",
+            "let i: Dictionary<String, Int>.Index? = nil\n    return i == nil ? 0 : 1",
+        ] {
+            let src = format!("func f(_ words: [String]) -> Int {{\n    {body}\n}}\n");
+            let facts = scan(&src);
+            assert!(
+                !facts.risks.contains_key(&Risk::UnorderedIteration),
+                "{body}: {:?}",
+                facts.risks
+            );
+        }
     }
 
     #[test]

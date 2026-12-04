@@ -21,6 +21,8 @@
 Reescreva a sua aplicação em Rust e prove que continua a comportar-se da mesma forma.
 </p>
 
+<p align="center">🚀 <b>Rust Anything está hoje no Product Hunt.</b> Se ele te poupou uma reescrita, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">passe para dizer oi</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Ou instale você mesmo:
 cargo install rust-anything   # ou: npm install -g rust-anything
 rust-anything setup           # adiciona-o ao Claude Code, Codex, Cursor, Gemini CLI e OpenCode
 rust-anything doctor          # verifica os runtimes de que o seu original precisa, com a correção para cada um
+```
+
+Ou com um gerenciador de pacotes (o `.deb` vem em cada [release](https://github.com/erkamyaman/rust-anything/releases/latest); mais em [instalação](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

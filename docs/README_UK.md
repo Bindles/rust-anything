@@ -21,6 +21,8 @@
 Перепишіть свій застосунок на Rust і доведіть, що він поводиться так само.
 </p>
 
+<p align="center">🚀 <b>Rust Anything сьогодні на Product Hunt.</b> Якщо він позбавив вас переписування, <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">завітайте й привітайтеся</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # або: npm install -g rust-anything
 rust-anything setup           # додає його до Claude Code, Codex, Cursor, Gemini CLI і OpenCode
 rust-anything doctor          # перевіряє середовища виконання, потрібні вашому оригіналу, і для кожного дає виправлення
+```
+
+Або через менеджер пакетів (`.deb` додано до кожного [релізу](https://github.com/erkamyaman/rust-anything/releases/latest); докладніше: [встановлення](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

@@ -148,6 +148,28 @@ fn render(out: &mut String, r: &Report, title: &str) -> std::fmt::Result {
                 out,
                 "No unit to port first: every unit stays in the source language.\n"
             )?;
+        } else if r
+            .units
+            .iter()
+            .any(|u| u.status == Status::Caution && u.exports > 0 && u.bridgeable == 0)
+        {
+            // The units export functions, but `bridge` keeps each one (#1402): say why here, as
+            // the per-unit details are only rendered for `start_here`.
+            writeln!(
+                out,
+                "No unit can be bridged as it is: these units export functions that stay in the source language.\n"
+            )?;
+            for u in r
+                .units
+                .iter()
+                .filter(|u| u.status == Status::Caution && u.exports > 0 && u.bridgeable == 0)
+            {
+                match u.notes.first() {
+                    Some(note) => writeln!(out, "- `{}`: {note}", u.id)?,
+                    None => writeln!(out, "- `{}`", u.id)?,
+                }
+            }
+            writeln!(out)?;
         } else {
             writeln!(
                 out,

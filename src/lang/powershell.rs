@@ -539,10 +539,10 @@ pub fn ps_to_ts(t: &str) -> Option<String> {
     let lower = lower.strip_prefix("system.").unwrap_or(&lower);
     Some(
         match lower {
-            "string" | "char" => "string",
+            "string" => "string",
             "int" | "int32" | "long" | "int64" | "int16" | "short" | "byte" | "sbyte"
-            | "uint16" | "ushort" | "uint32" | "uint" | "uint64" | "ulong" => "int",
-            "double" | "single" | "float" | "decimal" => "number",
+            | "uint16" | "ushort" | "uint32" | "uint" => "int",
+            "double" | "single" | "float" => "number",
             "bool" | "boolean" | "switch" | "management.automation.switchparameter" => "boolean",
             "array" | "object[]" | "collections.arraylist" => "unknown[]",
             "hashtable"
@@ -694,7 +694,16 @@ fn wildcard(pattern: &str, name: &str) -> bool {
 /// What keeps a parameter of type `t` in PowerShell, if anything.
 fn parameter_blocker(name: &str, t: &str) -> String {
     let lower = t.to_ascii_lowercase();
-    if lower == "scriptblock" || lower.ends_with(".scriptblock") {
+    let element = lower.trim_end_matches("[]");
+    let element = element.strip_prefix("system.").unwrap_or(element);
+    // The reasons C# gives for the same .NET types.
+    if matches!(element, "uint64" | "ulong") {
+        format!("takes `${name}` (`[{t}]`), wider than a JSON-safe integer")
+    } else if element == "decimal" {
+        format!("takes `${name}` (`[{t}]`), a 128-bit decimal no JSON number keeps exactly")
+    } else if element == "char" {
+        format!("takes `${name}` (`[{t}]`), a UTF-16 code unit")
+    } else if lower == "scriptblock" || lower.ends_with(".scriptblock") {
         format!("takes a script block `${name}`")
     } else if lower == "ref" {
         format!("takes `${name}` by reference (`[ref]`)")
@@ -1064,6 +1073,56 @@ mod tests {
         );
         assert_eq!(ps_to_ts("switch").as_deref(), Some("boolean"));
         assert_eq!(ps_to_ts("DateTime"), None);
+        assert_eq!(ps_to_ts("char"), None);
+        assert_eq!(ps_to_ts("decimal"), None);
+        assert_eq!(ps_to_ts("System.UInt64"), None);
+        assert_eq!(ps_to_ts("ulong"), None);
+        assert_eq!(ps_to_ts("decimal[]"), None);
+        assert_eq!(ps_to_ts("uint32").as_deref(), Some("int"));
+        assert_eq!(ps_to_ts("double").as_deref(), Some("number"));
+        assert_eq!(ps_to_ts("single").as_deref(), Some("number"));
+    }
+
+    #[test]
+    fn char_parameters_stay_in_powershell() {
+        for ty in ["char", "System.Char", "char[]"] {
+            let text = format!("function Get-Code {{ param([{ty}]$C) return [int]$C }}");
+            let fns = exports("Text.psm1", &text);
+            assert_eq!(
+                find(&fns, "Get-Code").blocker,
+                Some(format!("takes `$C` (`[{ty}]`), a UTF-16 code unit"))
+            );
+        }
+
+        let fns = exports(
+            "Text.psm1",
+            "function Get-Text { param([string]$Text) $Text }",
+        );
+        let export = find(&fns, "Get-Text");
+        assert_eq!(export.blocker, None);
+        assert_eq!(export.params[0].ts_type, "string");
+    }
+
+    #[test]
+    fn decimal_and_uint64_stay_in_powershell_with_the_csharp_reasons() {
+        let text = "function Add-Tax {\n    param([decimal]$Amount, [decimal]$Rate)\n    return $Amount * (1 + $Rate)\n}\n\nfunction Get-Next {\n    param([uint64]$Id)\n    return $Id + 1\n}\n\nfunction Get-Big {\n    param([System.UInt64[]]$Ids)\n    $Ids\n}\n\nfunction Get-Half {\n    param([uint32]$N, [double]$X, [single]$Y)\n    $N / 2\n}\n";
+        let fns = exports("Money.psm1", text);
+        assert_eq!(
+            find(&fns, "Add-Tax").blocker.as_deref(),
+            Some("takes `$Amount` (`[decimal]`), a 128-bit decimal no JSON number keeps exactly")
+        );
+        assert_eq!(
+            find(&fns, "Get-Next").blocker.as_deref(),
+            Some("takes `$Id` (`[uint64]`), wider than a JSON-safe integer")
+        );
+        assert_eq!(
+            find(&fns, "Get-Big").blocker.as_deref(),
+            Some("takes `$Ids` (`[System.UInt64[]]`), wider than a JSON-safe integer")
+        );
+        let half = find(&fns, "Get-Half");
+        assert!(half.blocker.is_none(), "{:?}", half.blocker);
+        let types: Vec<&str> = half.params.iter().map(|p| p.ts_type.as_str()).collect();
+        assert_eq!(types, ["int", "number", "number"]);
     }
 
     #[test]

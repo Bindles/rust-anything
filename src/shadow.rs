@@ -41,11 +41,12 @@ pub(crate) fn manual_switch_advice(crate_dir: &Path, manifest: &Manifest) -> Opt
         ),
         Lang::Csharp => format!(
             "C# binds calls when it compiles, so there is no shadow module for C# yet; once `diff` \
-             passes, compile {} into the project and call the `<namespace>.Rust` classes (or alias \
+             passes, compile {} into the project and call the {} classes (or alias \
              them with `using`), with the built library next to the app",
             crate_dir
                 .join(crate::codegen_csharp::wrapper_path(manifest))
-                .display()
+                .display(),
+            crate::codegen_csharp::rust_namespaces_text(manifest)
         ),
         _ => return None,
     };

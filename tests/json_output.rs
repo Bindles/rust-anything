@@ -1,6 +1,6 @@
-//! What tools read from `--json`: every output names its schema, results carry the time and the
-//! port version they ran on, `map` says which units are on, a failure under `--json` is JSON on
-//! stdout, and `--version --json` lists the schemas. The gate's saved result, its events and
+//! What tools read from `--json`: results carry the time and the port version where applicable,
+//! `map` says which units are on, a failure under `--json` is JSON on stdout, and
+//! `--version --json` lists the schemas. The gate's saved result, its events and
 //! `report.json` need a recorded port; they are checked where one is built, in `tests/fuzz.rs`
 //! and `tests/report.rs`.
 
@@ -9,8 +9,8 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-use rust_anything::bridge;
 use rust_anything::walk::Canonical;
+use rust_anything::{bridge, state};
 use serde_json::Value;
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -95,11 +95,23 @@ fn version_json_lists_the_schema_of_every_output() {
     let v = json(&out);
     assert_eq!(v["name"], "rust-anything");
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
-    for command in [
-        "map", "gate", "diff", "report", "enable", "disable", "selftest", "error",
-    ] {
-        assert_eq!(v["schemas"][command], format!("rust-anything/{command}@1"));
+    let schemas = v["schemas"].as_object().expect("schema map");
+    for command in state::SCHEMAS {
+        assert_eq!(schemas[command], state::schema(command), "{command}");
     }
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini");
+    let analysis = run(&["analyze", "--json"], Some(&fixture));
+    assert!(
+        analysis.status.success(),
+        "{}",
+        String::from_utf8_lossy(&analysis.stderr)
+    );
+    let analysis = json(&analysis);
+    let analysis_schema = analysis["schema"].as_str().expect("analyze schema");
+    assert_eq!(schemas["analyze"], analysis_schema);
+    assert_eq!(schemas.len(), state::SCHEMAS.len());
+
     let plain = run(&["--version"], None);
     assert_eq!(
         String::from_utf8_lossy(&plain.stdout).trim(),

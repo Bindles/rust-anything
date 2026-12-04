@@ -1386,7 +1386,7 @@ pub struct Verdict {
 /// Faster means at least 1.1x, slower below 0.9x; between is a tie (timing noise). Functions
 /// whose cases do not all match are left out: their time is the cost of failing (a panic caught
 /// at the bridge), not of the work.
-pub fn verdict(rows: &[BenchRow], lang: crate::lang::Lang) -> Verdict {
+pub fn verdict(rows: &[BenchRow], lang: crate::lang::Lang, crate_dir: &std::path::Path) -> Verdict {
     let left_out: Vec<String> = rows
         .iter()
         .filter(|r| r.failing)
@@ -1408,9 +1408,17 @@ pub fn verdict(rows: &[BenchRow], lang: crate::lang::Lang) -> Verdict {
     } else {
         (rows.iter().map(|r| r.speedup.max(1e-9).ln()).sum::<f64>() / rows.len() as f64).exp()
     };
+    let q = crate::app::cli_path(crate_dir);
+    let can_enable = matches!(lang, crate::lang::Lang::Ts | crate::lang::Lang::Python);
+    let only_flags = faster
+        .iter()
+        .map(|name| format!("--only {name}"))
+        .collect::<Vec<_>>()
+        .join(" ");
     let advice = if rows.is_empty() && !left_out.is_empty() {
-        "Nothing to compare: no function matches all its recorded cases yet. Run `diff`."
-            .to_string()
+        format!(
+            "Nothing to compare: no function matches all its recorded cases yet. Run `rust-anything diff {q}`."
+        )
     } else if rows.is_empty() {
         "Nothing to compare: record cases that do not throw first.".to_string()
     } else if slower.is_empty() && faster.len() == rows.len() {
@@ -1431,15 +1439,29 @@ pub fn verdict(rows: &[BenchRow], lang: crate::lang::Lang) -> Verdict {
             slower.join(", ")
         )
     } else if speedup >= 1.1 && slower.len() == 1 {
-        format!(
-            "Ship the faster functions. Keep the slower one in the original (`bridge --keep`) or move its callers to Rust too: {}.",
-            slower.join(", ")
-        )
+        if can_enable {
+            format!(
+                "Ship the faster functions. Keep the slower one in the original (`rust-anything enable {q} {only_flags}`) or move its callers to Rust too: {}.",
+                slower.join(", ")
+            )
+        } else {
+            format!(
+                "Ship the faster functions. Keep calling the original for the slower one or move its callers to Rust too: {}.",
+                slower.join(", ")
+            )
+        }
     } else if speedup >= 1.1 {
-        format!(
-            "Ship the faster functions. Keep the slower ones in the original (`bridge --keep`) or move their callers to Rust too: {}.",
-            slower.join(", ")
-        )
+        if can_enable {
+            format!(
+                "Ship the faster functions. Keep the slower ones in the original (`rust-anything enable {q} {only_flags}`) or move their callers to Rust too: {}.",
+                slower.join(", ")
+            )
+        } else {
+            format!(
+                "Ship the faster functions. Keep calling the original for the slower ones or move their callers to Rust too: {}.",
+                slower.join(", ")
+            )
+        }
     } else if rows.len() == 1 {
         "Do not ship this unit for speed: calling across costs more than the work this function does. \
          Port a bigger unit (this function together with its callers), so one call does more work."
@@ -5128,6 +5150,7 @@ mod verdict_tests {
             failing: true,
             ..row(name, speedup)
         };
+        let cd = std::path::Path::new("rust/unit-rs");
         let v = verdict(
             &[
                 failing("rangeOf", 0.0012),
@@ -5135,15 +5158,18 @@ mod verdict_tests {
                 row("count", 0.11),
             ],
             crate::lang::Lang::Ts,
+            cd,
         );
         assert_eq!(v.left_out, ["rangeOf", "words"]);
         assert!((v.speedup - 0.11).abs() < 1e-9, "{v:?}");
         assert_eq!(v.slower, ["count"]);
 
-        let none = verdict(&[failing("words", 0.0058)], crate::lang::Lang::Ts);
+        let none = verdict(&[failing("words", 0.0058)], crate::lang::Lang::Ts, cd);
         assert!(
             none.advice
-                .starts_with("Nothing to compare: no function matches")
+                .contains("Run `rust-anything diff rust/unit-rs`"),
+            "{}",
+            none.advice
         );
         assert!((none.speedup - 1.0).abs() < 1e-9);
     }
@@ -5151,29 +5177,65 @@ mod verdict_tests {
     #[test]
     fn advice_follows_the_numbers() {
         let ts = crate::lang::Lang::Ts;
+        let cd = std::path::Path::new("rust/unit-rs");
         assert!(
-            verdict(&[row("a", 3.0), row("b", 2.0)], ts)
+            verdict(&[row("a", 3.0), row("b", 2.0)], ts, cd)
                 .advice
                 .starts_with("Ship it: every")
         );
         assert!(
-            verdict(&[row("a", 3.0), row("b", 1.0)], ts)
+            verdict(&[row("a", 3.0), row("b", 1.0)], ts, cd)
                 .advice
                 .starts_with("Ship it: no function")
         );
-        let mixed = verdict(&[row("a", 4.0), row("b", 0.5)], ts);
-        assert!(mixed.advice.contains("Keep the slower one") && mixed.advice.ends_with("b."));
-        let mixed_many = verdict(&[row("a", 10.0), row("b", 0.5), row("c", 0.5)], ts);
+        let mixed = verdict(&[row("a", 4.0), row("b", 0.5)], ts, cd);
         assert!(
-            mixed_many.advice.contains("Keep the slower ones") && mixed_many.advice.ends_with("c.")
+            mixed.advice.contains("Keep the slower one")
+                && mixed
+                    .advice
+                    .contains("`rust-anything enable rust/unit-rs --only a`")
+                && !mixed.advice.contains("bridge --keep")
+                && mixed.advice.ends_with("b."),
+            "{}",
+            mixed.advice
+        );
+        let mixed_many = verdict(&[row("a", 10.0), row("b", 0.5), row("c", 0.5)], ts, cd);
+        assert!(
+            mixed_many.advice.contains("Keep the slower ones")
+                && mixed_many
+                    .advice
+                    .contains("`rust-anything enable rust/unit-rs --only a`")
+                && mixed_many.advice.ends_with("c."),
+            "{}",
+            mixed_many.advice
+        );
+        let ps_mixed = verdict(
+            &[row("a", 4.0), row("b", 0.5)],
+            crate::lang::Lang::Powershell,
+            cd,
         );
         assert!(
-            verdict(&[row("a", 0.2), row("b", 0.3)], ts)
+            ps_mixed.advice.contains("Keep calling the original")
+                && !ps_mixed.advice.contains("enable"),
+            "{}",
+            ps_mixed.advice
+        );
+        let go_mixed = verdict(&[row("a", 4.0), row("b", 0.5)], crate::lang::Lang::Go, cd);
+        assert!(
+            go_mixed.advice.contains("Keep calling the original")
+                && !go_mixed.advice.contains("enable")
+                && !go_mixed.advice.contains("bridge --keep")
+                && go_mixed.advice.ends_with("b."),
+            "{}",
+            go_mixed.advice
+        );
+        assert!(
+            verdict(&[row("a", 0.2), row("b", 0.3)], ts, cd)
                 .advice
                 .starts_with("Do not ship")
         );
         assert!(
-            verdict(&[row("a", 0.5)], crate::lang::Lang::C)
+            verdict(&[row("a", 0.5)], crate::lang::Lang::C, cd)
                 .advice
                 .starts_with("No call overhead")
         );
@@ -5182,13 +5244,18 @@ mod verdict_tests {
     #[test]
     fn advice_singular_for_one_slower_or_tied_function() {
         let ts = crate::lang::Lang::Ts;
+        let cd = std::path::Path::new("rust/unit-rs");
         // One slower function in C: names it, not "these"/"them".
-        let c_one = verdict(&[row("add", 0.5)], crate::lang::Lang::C);
+        let c_one = verdict(&[row("add", 0.5)], crate::lang::Lang::C, cd);
         assert_eq!(
             c_one.advice,
             "No call overhead in C: add is slower as Rust code. Profile and optimize it, or keep it in C."
         );
-        let c_many = verdict(&[row("add", 0.5), row("sub", 0.5)], crate::lang::Lang::C);
+        let c_many = verdict(
+            &[row("add", 0.5), row("sub", 0.5)],
+            crate::lang::Lang::C,
+            cd,
+        );
         assert!(
             c_many.advice.starts_with(
                 "No call overhead in C: these are slower as Rust code. Profile and optimize them"
@@ -5198,7 +5265,7 @@ mod verdict_tests {
         );
 
         // One slower function mixed with a faster one: "the slower one" and "its callers".
-        let mixed_one = verdict(&[row("a", 4.0), row("b", 0.5)], ts);
+        let mixed_one = verdict(&[row("a", 4.0), row("b", 0.5)], ts, cd);
         assert!(
             mixed_one.advice.contains("the slower one") && mixed_one.advice.contains("its callers"),
             "{}",
@@ -5206,12 +5273,12 @@ mod verdict_tests {
         );
 
         // A single function that only ties (no slower, not all faster) does not say "some".
-        let tie_one = verdict(&[row("twice", 1.0)], ts);
+        let tie_one = verdict(&[row("twice", 1.0)], ts, cd);
         assert_eq!(
             tie_one.advice,
             "Ship it: the function is not slower in Rust; it ties."
         );
-        let tie_many = verdict(&[row("a", 3.0), row("b", 1.0)], ts);
+        let tie_many = verdict(&[row("a", 3.0), row("b", 1.0)], ts, cd);
         assert_eq!(
             tie_many.advice,
             "Ship it: no function is slower in Rust; some only tie."
@@ -5220,7 +5287,11 @@ mod verdict_tests {
 
     #[test]
     fn advice_for_one_function_says_this_function() {
-        let v = verdict(&[row("twice", 0.38)], crate::lang::Lang::Ts);
+        let v = verdict(
+            &[row("twice", 0.38)],
+            crate::lang::Lang::Ts,
+            std::path::Path::new("rust/unit-rs"),
+        );
         assert!(
             v.advice.contains("this function together with its callers"),
             "{}",

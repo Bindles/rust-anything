@@ -7,3 +7,4 @@ website/dist/
 website/.void/
 website/.cloudflare/
 website/.wrangler/
+/result

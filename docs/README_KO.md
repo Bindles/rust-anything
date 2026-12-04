@@ -21,6 +21,8 @@
 앱을 Rust로 다시 작성하고, 여전히 똑같이 동작함을 증명하세요.
 </p>
 
+<p align="center">🚀 <b>Rust Anything가 오늘 Product Hunt에 올라왔습니다.</b> 다시 작성하는 수고를 덜었다면 <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">들러서 인사해 주세요</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # 또는: npm install -g rust-anything
 rust-anything setup           # Claude Code, Codex, Cursor, Gemini CLI, OpenCode에 추가합니다
 rust-anything doctor          # 원본에 필요한 런타임을 점검하고, 각각의 해결 방법을 알려 줍니다
+```
+
+또는 패키지 관리자로 설치하세요 (`.deb`는 각 [릴리스](https://github.com/erkamyaman/rust-anything/releases/latest)에 첨부되어 있습니다. 자세한 내용: [설치](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

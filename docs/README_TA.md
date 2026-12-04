@@ -21,6 +21,8 @@
 உங்க app-ஐ Rust-ல மாற்றி எழுதுங்க, அது பழைய மாதிரியே வேலை செய்யுதுன்னு நிரூபிங்க.
 </p>
 
+<p align="center">🚀 <b>Rust Anything இன்று Product Hunt-இல் உள்ளது.</b> இது உங்களை மீண்டும் எழுதுவதிலிருந்து காப்பாற்றியிருந்தால், <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">வந்து வணக்கம் சொல்லுங்கள்</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -96,6 +98,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # அல்லது: npm install -g rust-anything
 rust-anything setup           # Claude Code, Codex, Cursor, Gemini CLI மற்றும் OpenCode-ல சேர்க்கும்
 rust-anything doctor          # உங்க original code-க்குத் தேவையான runtimes-ஐ check பண்ணி, ஒவ்வொண்ணுக்கும் fix சொல்லும்
+```
+
+இல்லன்னா ஒரு package manager மூலம் install பண்ணுங்க (`.deb` ஒவ்வொரு [release](https://github.com/erkamyaman/rust-anything/releases/latest)-லயும் இருக்கு; மேலும் [install](install.md#package-managers)-ல பாருங்க):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

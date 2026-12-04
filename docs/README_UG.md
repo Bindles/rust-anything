@@ -23,6 +23,8 @@
 ئەپىڭىزنى Rust دا قايتا يېزىڭ، ھەمدە ئۇنىڭ يەنىلا ئوخشاش ئىشلەيدىغانلىقىنى ئىسپاتلاڭ.
 </p>
 
+<p align="center">🚀 <b>Rust Anything بۈگۈن Product Hunt دا.</b> ئەگەر ئۇ سىزنى قايتا يېزىشتىن قۇتقۇزغان بولسا، <a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">كېلىپ سالام قىلىڭ</a>.</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -94,6 +96,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # ياكى: npm install -g rust-anything
 rust-anything setup           # ئۇنى Claude Code، Codex، Cursor، Gemini CLI ۋە OpenCode غا قوشىدۇ
 rust-anything doctor          # ئەسلىي پروگراممىڭىزغا كېرەكلىك ئىجرا مۇھىتلىرىنى تەكشۈرىدۇ، ھەر بىرى ئۈچۈن تۈزىتىش ئۇسۇلىنىمۇ كۆرسىتىدۇ
+```
+
+Or with a package manager (the `.deb` is attached to each [release](https://github.com/erkamyaman/rust-anything/releases/latest); more in [ئورنىتىش](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

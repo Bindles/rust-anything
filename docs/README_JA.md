@@ -21,6 +21,8 @@
 アプリを Rust で書き直し、元と同じように動くことを証明する。
 </p>
 
+<p align="center">🚀 <b>Rust Anything は本日 Product Hunt に掲載中です。</b>書き直しの手間が省けたなら、<a href="https://www.producthunt.com/products/rust-anything?launch=rust-anything">ぜひ一言どうぞ</a>。</p>
+
 <p align="center">
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/daily?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the day on Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/363468" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/363468/weekly?language=Rust" alt="erkamyaman/rust-anything: #1 Rust repository of the week on Trendshift" width="250" height="55"/></a>
@@ -92,6 +94,16 @@ Install Rust Anything with npm i -g rust-anything, then run rust-anything setup.
 cargo install rust-anything   # または: npm install -g rust-anything
 rust-anything setup           # Claude Code、Codex、Cursor、Gemini CLI、OpenCode に追加します
 rust-anything doctor          # オリジナルに必要なランタイムを確認し、それぞれの直し方を示します
+```
+
+またはパッケージマネージャーで (`.deb` は各[リリース](https://github.com/erkamyaman/rust-anything/releases/latest)に添付されています。詳しくは[インストール](install.md#package-managers)):
+
+```sh
+brew install erkamyaman/tap/rust-anything                              # macOS, Linux
+scoop bucket add erkamyaman https://github.com/erkamyaman/scoop-bucket  # Windows
+scoop install erkamyaman/rust-anything
+sudo apt install ./rust-anything_*_amd64.deb                           # Debian, Ubuntu
+nix run github:erkamyaman/rust-anything                                # Nix
 ```
 
 > [!WARNING]

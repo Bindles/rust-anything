@@ -395,3 +395,22 @@ fn profile_lang_php_still_names_the_profiler_to_use() {
         "{stderr}"
     );
 }
+
+#[test]
+fn profile_lang_c_names_macos_and_linux_profilers() {
+    let tmp = TempDir::new("profile-lang-c");
+    let out = Command::new(env!("CARGO_BIN_EXE_rust-anything"))
+        .arg("profile")
+        .arg(tmp.path())
+        .args(["--lang", "c", "--", "./main"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("`profile` does not run C workloads yet"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("Instruments"), "{stderr}");
+    assert!(stderr.contains("perf record -g"), "{stderr}");
+}

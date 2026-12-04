@@ -144,7 +144,7 @@ pub fn report(opts: &Options) -> Result<Card> {
         resolve_from: opts.resolve_from,
         node_args: opts.node_args,
     })?;
-    let verdict = harness::verdict(&bench, manifest.language);
+    let verdict = harness::verdict(&bench, manifest.language, &crate_dir);
     let per_function = cases_per_function(&crate_dir);
     let comparison = crate::recording::Loosening::read(&crate_dir);
     let mut notes = verified.notes.clone();

@@ -1338,6 +1338,43 @@ fn bridgeable_exports_are_counted_as_bridge_judges_them() {
 }
 
 #[test]
+fn a_unit_kept_for_the_clock_says_so_instead_of_js_shaped() {
+    // #1402: a Python function that reads the clock is a plain function, kept for the clock.
+    let root = std::env::temp_dir().join(format!("ra-analyze-kept-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("stamp")).unwrap();
+    std::fs::write(
+        root.join("stamp/__init__.py"),
+        "import time\n\n\ndef stamp():\n    return time.time()\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("pyproject.toml"),
+        "[project]\nname = \"stamp\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let report = analyze(&root).unwrap();
+    let text = rust_anything::report::markdown(&report, "t");
+    std::fs::remove_dir_all(&root).unwrap();
+    let u = &report.units[0];
+    assert_eq!(u.status, Status::Caution, "{u:?}");
+    assert_eq!((u.exports, u.bridgeable), (1, 0), "{u:?}");
+    let note = &u.notes[0];
+    assert!(note.contains("`stamp`"), "{note}");
+    assert!(note.contains("time.time"), "{note}");
+    assert!(!note.contains("JS-shaped"), "{note}");
+    assert!(
+        !text.contains("constants, types or nothing a port could call"),
+        "{text}"
+    );
+    // The report itself names the reason, not only the JSON note.
+    assert!(
+        text.contains("`stamp`") && text.contains("time.time"),
+        "{text}"
+    );
+}
+
+#[test]
 fn powershell_modules_get_their_bridge_notes_and_import_order() {
     let root =
         std::env::temp_dir().join(format!("rust-anything-ps-analyze-{}", std::process::id()));

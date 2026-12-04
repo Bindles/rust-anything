@@ -267,7 +267,9 @@ Its properties are the public instance auto-properties with `get` and `set` or `
 `public record Point(double X, double Y)`. Other members, such as a getter-only `{ get; }` or a
 static property, are left out and their types are not checked.
 
-`ref`, `out`, `in` and `params` parameters and generic methods are refused.
+`ref`, `out`, `in` and `params` parameters and generic methods are refused. So is a parameter whose
+default is not a literal (`int width = Width`): the wrapper is another class and cannot see the
+name. Numbers, strings, `true`, `false`, `null` and `default` are copied as written.
 
 ## Ruby
 
@@ -334,13 +336,16 @@ Types are read from the `[type]` before each parameter in `param()`, and the res
 
 | Source type | Port type | Notes |
 |---|---|---|
-| `[string]`, `[char]` | `String` | |
-| `[int]`, `[long]`, `[byte]`, `[uint64]` | `i64` | |
-| `[double]`, `[float]`, `[decimal]` | `f64` | |
+| `[string]` | `String` | |
+| `[int]`, `[long]`, `[byte]`, `[uint32]` | `i64` | |
+| `[double]`, `[float]`, `[single]` | `f64` | |
 | `[bool]`, `[switch]` | `bool` | |
 | `[string[]]` | `Vec<String>` | |
 | `[array]`, `[object[]]` | `Vec<serde_json::Value>` | |
 | `[hashtable]`, `[ordered]`, `[pscustomobject]`, `[object]` | `serde_json::Value` | |
+| `[uint64]`, `[ulong]` | refused | wider than a JSON-safe integer |
+| `[decimal]` | refused | a 128-bit decimal no JSON number keeps exactly |
+| `[char]`, `[char[]]` | refused | `char` is a UTF-16 code unit |
 | `[datetime]`, `[guid]` | refused | takes a .NET object |
 | `[scriptblock]` | refused | takes a script block |
 
