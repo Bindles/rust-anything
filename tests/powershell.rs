@@ -8,6 +8,7 @@ use std::process::Command;
 
 use rust_anything::bridge::{self, Kind, Manifest};
 use rust_anything::harness::{self, DiffOptions, RecordOptions};
+use rust_anything::walk::Canonical;
 
 const SIGNATURES: [&str; 6] = [
     "pub fn convert_to_slug(text: String, separator: String, max_length: i64) -> Result<String, String>",
@@ -188,7 +189,7 @@ fn pwsh(script: &str) -> String {
 
 #[test]
 fn a_module_is_bridged_with_its_parameter_blocks() {
-    let dir = std::env::temp_dir().join(format!("rust-anything-ps-bridge-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rust-anything-ps bridge-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let batch = bridge::bridge(&options(
         &fixture(),
@@ -242,7 +243,11 @@ fn a_module_is_bridged_with_its_parameter_blocks() {
     let refused = rust_anything::shadow::shadow(&dir, None)
         .unwrap_err()
         .to_string();
-    assert!(refused.contains("rust-anything enable"), "{refused}");
+    let command = format!(
+        "`rust-anything enable {}`",
+        rust_anything::app::cli_path(dir.canonical().unwrap())
+    );
+    assert!(refused.contains(&command), "{refused}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

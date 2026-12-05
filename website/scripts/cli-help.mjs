@@ -4,11 +4,12 @@ import { join } from 'node:path'
 import { REPO_ROOT, WEBSITE_ROOT } from './md-include.mjs'
 
 function findBinary() {
+  const exe = process.platform === 'win32' ? 'rust-anything.exe' : 'rust-anything'
   const candidates = [
     process.argv[2],
     process.env.RUST_ANYTHING_BIN,
-    join(REPO_ROOT, 'target', 'release', 'rust-anything'),
-    join(REPO_ROOT, 'target', 'debug', 'rust-anything'),
+    join(REPO_ROOT, 'target', 'release', exe),
+    join(REPO_ROOT, 'target', 'debug', exe),
   ].filter(Boolean)
   return candidates.find((c) => existsSync(c)) ?? 'rust-anything'
 }

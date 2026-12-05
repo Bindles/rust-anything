@@ -34,10 +34,21 @@ where the language allows it:
 
 What `diff` compares for an error is its **type**: a recorded case where the original threw
 `Acme.Errors.ParseError` needs a port that returns `Err("ParseError: ...")`, and a different type,
-or a value where the original threw, fails the case. The **message text is not compared** (a
-message often holds a path, a line number or a library's wording), so a port can differ from the
-original there without `diff` noticing; check the messages callers read by hand. Where a driver
-cannot tell types apart (Go's `error` values are strings), only "threw or returned" is compared.
+or a value where the original threw, fails the case. The **message text is not compared by
+default** (a message often holds a path, a line number or a library's wording), so a port can
+differ from the original there without `diff` noticing; check the messages callers read by hand.
+`record --messages` turns the comparison on, and every later `diff` and `gate` keeps it. **Go and
+Swift compare the message always**: Go's `error` value is a string, and when a call returns an
+error Go compares its message, the effects and the recorded sentinel's name, not the other return
+values (a case recorded without `post` compares no effects); calls that return no error compare
+every value. Swift compares the message unless the type is a trap, and a recorded trap is matched
+by a Rust panic as well as by a returned error. So a different message fails there with or without
+`--messages`. Python has one exception, in the scalar comparison only: a differing error whose
+message starts `TypeError: argument '` is accepted when the original raised any error (a prefix
+check, not a check of what refused the argument). The batch check compares the type without that
+exception. A lone surrogate is the usual cause: printing one raises `UnicodeEncodeError` in the
+original, while Rust refuses the argument (though a call that only reads the length does not raise,
+so the two can agree there).
 If the Rust code panics anyway, the bridge catches it at the boundary and returns an error
 ("Rust panic: ..."), and a panic never counts as the original's error. `gate` fails a port that
 uses `unwrap`, `expect` or `panic!` where the original throws, and needs a recorded failing case
@@ -122,7 +133,7 @@ does, or handling cases one by one. `analyze` lists the crates to use.
 **Doesn't porting piece by piece lock the Rust into the old app's design?** Only while both run
 side by side. The recordings check behavior at the app's edges (a CLI's output, a server's
 responses, a module's exported functions), not its internals. Mirror the old structure while
-units still cross the bridge; once `app lift` has removed the original, restructure the Rust
+units still cross the bridge; once `app lift` has removed the fallback to the original, restructure the Rust
 freely, and `app replay` still checks the behavior. Nothing calls back into the original either:
 the front door runs it as a separate process (or forwards HTTP to it), bridged units are called
 by the original and never the other way round, and callbacks stay in the source language.

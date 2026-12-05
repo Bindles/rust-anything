@@ -143,21 +143,29 @@ fn doc(tools: &[Value]) -> String {
         let hints = &tool["annotations"];
         let mut marks = Vec::new();
         if hints["readOnlyHint"] == true {
-            marks.push("Read-only");
+            marks.push("Read-only".to_string());
         }
         if hints["destructiveHint"] == true {
-            marks.push(if marks.is_empty() {
-                "May overwrite files"
-            } else {
-                "may overwrite files"
-            });
+            marks.push(
+                if marks.is_empty() {
+                    "May overwrite files"
+                } else {
+                    "may overwrite files"
+                }
+                .to_string(),
+            );
         }
         if hints["openWorldHint"] == true {
-            marks.push(if marks.is_empty() {
-                "Runs the original's code or commands"
+            let note = hints["openWorldNote"]
+                .as_str()
+                .expect("open-world execution note");
+            let note = if marks.is_empty() {
+                note.to_string()
             } else {
-                "runs the original's code or commands"
-            });
+                let mut chars = note.chars();
+                format!("{}{}", chars.next().unwrap().to_lowercase(), chars.as_str())
+            };
+            marks.push(note);
         }
         if !marks.is_empty() {
             out.push_str(&format!("\n{}.\n", marks.join(", ")));
@@ -243,6 +251,28 @@ fn docs_tools_md_matches_the_tool_list() {
         have == want,
         "docs/tools.md is out of date: run `UPDATE_TOOLS_DOC=1 cargo test --test tools`"
     );
+}
+
+/// The description has to name the switch each shadow really reads: `RUST_ANYTHING_MODE` is not
+/// what Java and Kotlin read, and a C shadow has none (#1465).
+#[test]
+fn the_shadow_tool_names_the_switch_each_language_reads() {
+    let shadow = tools()
+        .into_iter()
+        .find(|tool| tool["name"] == "shadow")
+        .expect("a shadow tool");
+    let description = shadow["description"].as_str().expect("a description");
+    for named in [
+        "TS, Python, Go and Ruby read RUST_ANYTHING_MODE=old|shadow|new",
+        "Java and Kotlin read the JVM property -Drust-anything.mode=old|shadow|new",
+        "a C shadow has no switch and always returns the original's result",
+        "in every shadow but C",
+    ] {
+        assert!(
+            description.contains(named),
+            "`{named}` missing: {description}"
+        );
+    }
 }
 
 #[test]

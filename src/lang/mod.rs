@@ -59,6 +59,19 @@ pub fn holds_state(reason: &str) -> bool {
         .any(|p| reason.starts_with(p))
 }
 
+/// Whether `reason` keeps an export for something it reads that a caller could pass in instead
+/// (the environment, the clock or randomness, state outside its arguments), not for its shape.
+pub fn reads_outside_input(reason: &str) -> bool {
+    holds_state(reason)
+        || [
+            "reads ",
+            "takes nothing and reads ",
+            "uses state outside its arguments (",
+        ]
+        .iter()
+        .any(|p| reason.starts_with(p))
+}
+
 /// Whether `call`, as a plugin names it in `ExportedFn::calls`, reaches a singleton through a
 /// static accessor: `LocaleManager.instance`, `AppService.getInstance`, a bare `getInstance`.
 pub fn is_singleton_call(call: &str) -> bool {

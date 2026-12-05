@@ -542,13 +542,7 @@ pub fn uses_regex(lang: crate::lang::Lang, source: &str) -> bool {
                     })
                     .is_match(source)
         }
-        Lang::Python => has(&[
-            "import re\n",
-            "import re ",
-            "from re import",
-            "import regex",
-            "re.compile(",
-        ]),
+        Lang::Python => has(&["re.compile("]) || python_imports_regex(source),
         Lang::Ruby => has(&[
             "=~", "Regexp", "%r{", ".match(", ".scan(/", ".gsub(/", ".sub(/", ".split(/",
             ".match?(",
@@ -572,6 +566,84 @@ pub fn uses_regex(lang: crate::lang::Lang, source: &str) -> bool {
                 .any(|n| lower.contains(n))
         }
         Lang::Swift => has(&["NSRegularExpression", "Regex", "#/", "try /"]),
+    }
+}
+
+/// Whether Python source contains an `import` or `from ... import` statement naming `re` or `regex`.
+fn python_imports_regex(source: &str) -> bool {
+    let bytes = source.strip_prefix('\u{FEFF}').unwrap_or(source).as_bytes();
+    let (mut i, mut depth, mut buf) = (0, 0usize, Vec::new());
+    while i < bytes.len() {
+        match bytes[i] {
+            b'#' => {
+                while i < bytes.len() && !matches!(bytes[i], b'\n' | b'\r') {
+                    i += 1;
+                }
+            }
+            b'\'' | b'"' => {
+                i = skip_py_string(bytes, i);
+                buf.push(b'"');
+            }
+            b'\\' if matches!(bytes.get(i + 1), Some(b'\n' | b'\r')) => {
+                i += 2 + usize::from(bytes.get(i + 1..i + 3) == Some(b"\r\n"));
+                buf.push(b' ');
+            }
+            b'\n' | b'\r' | b';' | b':' if depth == 0 => {
+                if std::str::from_utf8(&buf).is_ok_and(is_py_regex_import) {
+                    return true;
+                }
+                buf.clear();
+                i += 1;
+            }
+            b => {
+                match b {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                buf.push(if matches!(b, b'\n' | b'\r') { b' ' } else { b });
+                i += 1;
+            }
+        }
+    }
+    std::str::from_utf8(&buf).is_ok_and(is_py_regex_import)
+}
+
+fn skip_py_string(bytes: &[u8], mut i: usize) -> usize {
+    let q = bytes[i];
+    let triple = bytes.get(i..i + 3) == Some(&[q, q, q]);
+    i += if triple { 3 } else { 1 };
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2 + usize::from(bytes.get(i + 1..i + 3) == Some(b"\r\n")),
+            _ if triple && bytes.get(i..i + 3) == Some(&[q, q, q]) => return i + 3,
+            b if !triple && b == q => return i + 1,
+            b'\n' | b'\r' if !triple => return i,
+            _ => i += 1,
+        }
+    }
+    i
+}
+
+fn is_py_regex_import(stmt: &str) -> bool {
+    let is_mod = |m: &str| !m.ends_with('.') && matches!(m.split('.').next(), Some("re" | "regex"));
+    let Some((kw, rest)) = stmt.trim().split_once(char::is_whitespace) else {
+        return false;
+    };
+    match kw {
+        "import" => rest
+            .split(',')
+            .any(|item| item.split_whitespace().next().is_some_and(is_mod)),
+        "from" => rest
+            .trim_start()
+            .split_once(char::is_whitespace)
+            .is_some_and(|(module, after)| {
+                is_mod(module)
+                    && after.trim_start().strip_prefix("import").is_some_and(|t| {
+                        t.starts_with(|c: char| c.is_whitespace() || matches!(c, '(' | '*'))
+                    })
+            }),
+        _ => false,
     }
 }
 
@@ -716,11 +788,48 @@ mod tests {
         assert!(uses_regex(Lang::Ts, "new RegExp(p, 'i')"));
         assert!(!uses_regex(Lang::Ts, "const half = a / b / 2;"));
         assert!(!uses_regex(Lang::Ts, "// a comment\nconst x = 1;"));
-        assert!(uses_regex(
-            Lang::Python,
-            "import re\n\ndef f(s):\n    return re.sub('a', 'b', s)\n"
-        ));
-        assert!(!uses_regex(Lang::Python, "import requests\n"));
+        for src in [
+            "import re\n\ndef f(s):\n    return re.sub('a', 'b', s)\n",
+            "import re\r\n\r\ndef f(s):\r\n    return re.sub('a', 'b', s)\r\n",
+            "import re",
+            "\u{FEFF}import re\r\n",
+            "import re  # comment\n",
+            "import os, re\n",
+            "import re, os\n",
+            "import os, re as rx, sys\n",
+            "import re as rx\n",
+            "import regex\n",
+            "import os, regex\n",
+            "import regex as re2\n",
+            "from re import sub\n",
+            "from re import (\n    sub,\n    match,\n)\n",
+            "from regex import compile\n",
+            "def f(s):\n    import re\n    return re.sub('a', 'b', s)\n",
+            "import os; import re\n",
+            "if cond: import re\n",
+            "import os, \\\n    re\n",
+            "import os, \\\r\n    re\r\n",
+            "p = re.compile(r'\\d+')\n",
+        ] {
+            assert!(uses_regex(Lang::Python, src), "expected regex: {src:?}");
+        }
+        for src in [
+            "import requests\n",
+            "import result\n",
+            "from re_utils import x\n",
+            "from regex_utils import x\n",
+            "import regex_utils\n",
+            "from mypkg.re import x\n",
+            "import mypkg.re\n",
+            "from .re import x\n",
+            "from . import re\n",
+            "import os as re\n",
+            "# import re\n",
+            "\"\"\"\nimport re\n\"\"\"\n",
+            "s = \"a; import re\"\n",
+        ] {
+            assert!(!uses_regex(Lang::Python, src), "unexpected regex: {src:?}");
+        }
         assert!(uses_regex(Lang::Go, "import \"regexp\""));
         assert!(uses_regex(Lang::Ruby, "s =~ /a/"));
         assert!(uses_regex(Lang::Java, "Pattern.compile(\"a+\")"));

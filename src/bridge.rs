@@ -2361,7 +2361,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
             j.reason
         ));
     }
-    if exports.iter().any(codegen::is_async) {
+    if lang == crate::lang::Lang::Ts && exports.iter().any(codegen::is_async) {
         notes.push(
             "Async TS functions are `async fn` in the port; the bindings return promises.".into(),
         );

@@ -95,7 +95,9 @@ rust-anything app replay . --build "target/release/mytool"
 ```
 
 - `app record` runs the original on the app's own documented examples (`$ mytool ...` lines in
-  its Markdown and shell files, with the files they name), an `--inputs` JSONL file
+  its Markdown and shell files, including `python3 mytool.py ...` or `node mytool.js ...` when
+  they match the configured interpreter, script path and fixed arguments, with the files those
+  examples name), an `--inputs` JSONL file
   (`{"name", "args", "stdin", "env", "files", "remove"}`; `remove` deletes paths from the
   `--fresh` copy before the case runs), and semantic traps derived from those cases
   (non-ASCII and emoji strings, negative division and modulo, overflow, large and tiny floats,
@@ -328,6 +330,8 @@ rust-anything app lift .
   the original package imports it in place of the unit, so its callers keep the original API and
   reach the Rust. `RUST_ANYTHING_UNIT_<NAME>=original` sends the unit back (C: build without the
   shadow's flags).
+  PHP, C#, PowerShell and Swift library units have no shadow module yet. For these units,
+  `app wire` stops and tells you how to switch to the generated wrapper.
 - `app replay` runs every wired unit's recorded cases through its bindings. The fallback rate is
   the share of public exports Rust does not answer yet: unwired units, and exports `bridge` keeps
   in the original language.

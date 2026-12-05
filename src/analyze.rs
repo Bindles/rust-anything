@@ -5,6 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -361,44 +363,47 @@ pub fn analyze_opts(root: &Path, requested_lang: Option<Lang>) -> Result<Report>
         Lang::Ts => discover::discover(root)?,
         _ => crate::lang::discover(lang, root)?,
     };
-    let not_utf8 = std::cell::RefCell::new(Vec::<String>::new());
-    let mut facts: Vec<Option<FileFacts>> = ws
+    let scan_file = |file: &discover::SourceFile| -> Option<(FileFacts, bool)> {
+        let (text, lossy) = read_source(&root.join(&file.path))?;
+        if lang == Lang::C {
+            let mut facts = crate::lang::scan(lang, &file.path, &text);
+            if let Some(header) = own_header(root, &file.path) {
+                facts
+                    .imports
+                    .extend(crate::lang::scan(lang, &header.0, &header.1).imports);
+            }
+            return Some((facts, lossy));
+        }
+        if lang != Lang::Ts {
+            return Some((crate::lang::scan(lang, &file.path, &text), lossy));
+        }
+        let code = crate::ts::script_of(&file.path, &text);
+        let is_sfc = [".vue", ".svelte", ".astro"]
+            .iter()
+            .any(|e| file.path.ends_with(e));
+        let parse_as = if is_sfc { "sfc.ts" } else { file.path.as_str() };
+        Some((scan::scan(parse_as, &code), lossy))
+    };
+    let biggest = ws
         .files
         .iter()
-        .map(|file| {
-            let (text, lossy) = read_source(&root.join(&file.path))?;
-            if lossy {
-                not_utf8.borrow_mut().push(file.path.clone());
-            }
-            if lang == Lang::C {
-                let mut facts = crate::lang::scan(lang, &file.path, &text);
-                if let Some(header) = own_header(root, &file.path) {
-                    facts
-                        .imports
-                        .extend(crate::lang::scan(lang, &header.0, &header.1).imports);
-                }
-                return Some(facts);
-            }
-            if lang != Lang::Ts {
-                return Some(crate::lang::scan(lang, &file.path, &text));
-            }
-            let code = crate::ts::script_of(&file.path, &text);
-            let is_sfc = [".vue", ".svelte", ".astro"]
-                .iter()
-                .any(|e| file.path.ends_with(e));
-            let parse_as = if is_sfc { "sfc.ts" } else { file.path.as_str() };
-            Some(scan::scan(parse_as, &code))
-        })
-        .collect();
+        .filter_map(|f| std::fs::metadata(root.join(&f.path)).ok())
+        .map(|m| usize::try_from(m.len()).unwrap_or(usize::MAX))
+        .max()
+        .unwrap_or(0);
+    let scanned = par_map(&ws.files, crate::obligations::stack_for(biggest), scan_file);
     // A file read with replacement characters is a file the scan may have misread: count it as
     // a parse error, so its unit is `caution` and says the results are partial.
-    let not_utf8 = not_utf8.into_inner();
-    for (file, f) in ws.files.iter().zip(&mut facts) {
-        if let Some(f) = f
-            && not_utf8.contains(&file.path)
-        {
-            f.parse_errors += 1;
-        }
+    let mut not_utf8 = Vec::<String>::new();
+    let mut facts: Vec<Option<FileFacts>> = Vec::with_capacity(scanned.len());
+    for (file, scan) in ws.files.iter().zip(scanned) {
+        facts.push(scan.map(|(mut f, lossy)| {
+            if lossy {
+                f.parse_errors += 1;
+                not_utf8.push(file.path.clone());
+            }
+            f
+        }));
     }
     let mut report = build(root, &ws, &facts, lang, requested_lang);
     if !not_utf8.is_empty() {
@@ -456,6 +461,54 @@ pub fn analyze_opts(root: &Path, requested_lang: Option<Lang>) -> Result<Report>
     }
     check_bridgeable(root, &mut report, lang);
     Ok(report)
+}
+
+/// `f` over `items`, in order, on up to 8 threads whose stack is `stack` bytes: the scans go down
+/// a chain of calls one level per link, so a thread must not have less than the caller reserved.
+pub(crate) fn par_map<T: Sync, R: Send>(
+    items: &[T],
+    stack: usize,
+    f: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    let threads = std::thread::available_parallelism()
+        .map_or(4, std::num::NonZero::get)
+        .clamp(1, 8)
+        .min(items.len());
+    let next = AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    let call = crate::mcp::this_call();
+    let work = || {
+        call.enter(|| {
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(item) = items.get(i) else { break };
+                let r = f(item);
+                *slots[i].lock().unwrap_or_else(PoisonError::into_inner) = Some(r);
+            }
+        });
+    };
+    std::thread::scope(|scope| {
+        let started = (0..threads)
+            .filter(|_| {
+                std::thread::Builder::new()
+                    .stack_size(stack)
+                    .spawn_scoped(scope, work)
+                    .is_ok()
+            })
+            .count();
+        // No thread could start: do the work here, as before.
+        if started == 0 {
+            work();
+        }
+    });
+    slots
+        .into_iter()
+        .map(|m| {
+            m.into_inner()
+                .unwrap_or_else(PoisonError::into_inner)
+                .expect("every item is visited before the scope ends")
+        })
+        .collect()
 }
 
 /// A source file's text. A file that is not UTF-8 (Latin-1 Java, UTF-16 PowerShell saved from the
@@ -549,13 +602,16 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
         // (issue #1042), so `bridgeable` has to count the same exports as `bridge`.
         let outside = crate::bridge::outside_state_calls(lang, root, &mut outside_index, &foreign);
         // The reason `bridge` gives each kept export, in order: the first one names the note.
-        let kept: Vec<(String, String)> = foreign
+        // `reads` tells something the function reads (the clock, app state) from its shape.
+        let kept: Vec<(String, String, bool)> = foreign
             .iter()
             .zip(crate::bridge::state_through_calls_with(&foreign, &outside))
-            .filter_map(|(f, state)| {
-                state
-                    .or_else(|| crate::bridge::js_only_reason(f, &[]))
-                    .map(|why| (f.name.clone(), why))
+            .filter_map(|(f, state)| match state {
+                Some(why) => Some((f.name.clone(), why, true)),
+                None => crate::bridge::js_only_reason(f, &[]).map(|why| {
+                    let reads = crate::lang::reads_outside_input(&why);
+                    (f.name.clone(), why, reads)
+                }),
             })
             .collect();
         bridgeable += foreign.len() - kept.len();
@@ -578,10 +634,18 @@ fn check_bridgeable(root: &Path, report: &mut Report, lang: Lang) {
                 // Other languages keep an export for the reason `bridge` gives (#1402): the
                 // clock, the environment, app state, a type the wrapper cannot carry.
                 _ => match kept.first() {
-                    Some((name, why)) => format!(
-                        "No export can be bridged: `{name}` {why}. Pass what it reads in as a \
-                         parameter, or change the signature, an API change."
-                    ),
+                    Some((name, why, reads)) => {
+                        let advice = if *reads {
+                            "Pass what it reads in as a parameter, or change the signature, an \
+                             API change."
+                        } else {
+                            "Porting it means adding a data-only function, an API change."
+                        };
+                        format!(
+                            "No export can be bridged: `{name}` stays in {}: {why}. {advice}",
+                            lang.name()
+                        )
+                    }
                     None => "No export can be bridged as it is: `bridge` names each export's \
                          reason; porting means an API change."
                         .to_string(),
@@ -1537,6 +1601,19 @@ fn topological(deps_of: &[Vec<usize>]) -> Vec<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn par_map_keeps_the_order_of_its_items() {
+        let items: Vec<u64> = (0..1000).collect();
+        // Uneven work, so the threads finish out of order.
+        let out = super::par_map(&items, 8 << 20, |n| {
+            std::thread::sleep(std::time::Duration::from_micros(n % 7 * 50));
+            n * 2
+        });
+        assert_eq!(out, items.iter().map(|n| n * 2).collect::<Vec<_>>());
+        assert_eq!(super::par_map(&[5u64], 8 << 20, |n| n + 1), [6]);
+        assert!(super::par_map(&[] as &[u64], 8 << 20, |n| n + 1).is_empty());
+    }
+
     use super::*;
 
     fn package(dir: &str, src_root: &str) -> Package {

@@ -144,7 +144,7 @@ jobs:
       - name: Test Windows command parsing
         run: cargo test --locked --lib app::tests::shell_words
       - name: Run the debug CLI (1 MB main-thread stack)
-        run: cargo test --locked --test analyze --test diff_missing_folder --test doctor
+        run: cargo test --locked --test analyze --test diff_missing_folder --test doctor --test cli_help
       - name: Run native bridge integration tests
         run: cargo test --locked --test native -- --nocapture
 

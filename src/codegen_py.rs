@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 use crate::bridge::Manifest;
-use crate::codegen::{Modules, PortApi, PortFn, Wire, wire};
+use crate::codegen::{Modules, PortApi, PortClass, PortFn, Wire, wire};
 use crate::ts::exports::Param;
 
 /// A Python signature for `#[pyo3(signature = ...)]`: optional parameters default to `None`,
@@ -296,6 +296,18 @@ fn body(f: &PortFn, target: &str, constructor: bool) -> String {
         }
     );
     body
+}
+
+fn indent(code: &str) -> String {
+    code.lines()
+        .map(|l| {
+            if l.is_empty() {
+                "\n".to_string()
+            } else {
+                format!("    {l}\n")
+            }
+        })
+        .collect()
 }
 
 /// The `_inner` function's success type: structured results as a `serde_json::Value`.
@@ -728,7 +740,6 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
     }
     for c in &api.classes {
         let (name, js) = (&c.rust_name, &c.js_name);
-        let snake = crate::bridge::snake_case(name);
         let ctor_params: Vec<String> = c
             .constructor
             .params
@@ -743,9 +754,14 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
             .collect();
         let _ = writeln!(
             out,
-            "\nfn {snake}_new_inner({}) -> Result<port::{name}, String> {{\n{}}}",
+            "\n/// Class `{js}`.\n#[pyclass(name = \"{js}\")]\npub struct {name} {{\n    inner: port::{name},\n}}\n"
+        );
+        let _ = writeln!(out, "impl {name} {{");
+        let _ = writeln!(
+            out,
+            "    fn new_ctor({}) -> Result<port::{name}, String> {{\n{}    }}",
             ctor_params.join(", "),
-            body(&c.constructor, &format!("port::{name}::new"), true)
+            indent(&body(&c.constructor, &format!("port::{name}::new"), true))
         );
         for (method, mutable) in &c.methods {
             let receiver = if *mutable {
@@ -761,24 +777,21 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
                         .map(|(n, t)| format!("{n}: {}", binding_type(t))),
                 )
                 .collect();
+            let method_base = method.rust_name.trim_start_matches("r#");
             let _ = writeln!(
                 out,
-                "\nfn {snake}_{}_inner({}) -> Result<{}, String> {{\n{}}}",
-                method.rust_name.trim_start_matches("r#"),
+                "\n    fn {method_base}_inner({}) -> Result<{}, String> {{\n{}    }}",
                 params.join(", "),
                 ret(method),
-                body(method, &format!("inner.{}", method.rust_name), false)
+                indent(&body(method, &format!("inner.{}", method.rust_name), false))
             );
         }
-        let _ = writeln!(
-            out,
-            "\n/// Class `{js}`.\n#[pyclass(name = \"{js}\")]\npub struct {name} {{\n    inner: port::{name},\n}}\n"
-        );
+        out.push_str("}\n\n");
         let _ = writeln!(out, "#[pymethods]\nimpl {name} {{");
         let _ = writeln!(
             out,
             "    #[new]\n    #[pyo3(signature = ({}))]\n    fn new({}) -> PyResult<Self> {{\n        \
-             {snake}_new_inner({}).map(|inner| Self {{ inner }}).map_err(error)\n    }}",
+             Self::new_ctor({}).map(|inner| Self {{ inner }}).map_err(error)\n    }}",
             signature(&c.constructor, params_of(m, &c.constructor, Some(js))),
             py_params(m, &c.constructor, params_of(m, &c.constructor, Some(js))).join(", "),
             ctor_args.join(", ")
@@ -803,15 +816,15 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
             } else {
                 sig
             };
-            let method_wrapper = format!("{}_py", method.rust_name.trim_start_matches("r#"));
+            let method_base = method.rust_name.trim_start_matches("r#");
+            let method_wrapper = format!("{method_base}_py");
             let _ = writeln!(
                 out,
                 "\n    #[pyo3(name = \"{}\", signature = ({}))]\n    fn {method_wrapper}({sig}) -> PyResult<{}> {{\n        \
-                 {snake}_{}_inner({}){}\n    }}",
+                 Self::{method_base}_inner({}){}\n    }}",
                 method.js_name,
                 signature(method, params_of(m, method, Some(js))),
                 py_ret(method),
-                method.rust_name.trim_start_matches("r#"),
                 args.join(", "),
                 py_out(method)
             );
@@ -843,18 +856,22 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
 /// Passes keyword arguments named as in the original (`maxLen=5`) under the binding's
 /// snake_case names (`max_len`), which PyO3 takes them by.
 const KEYWORDS_PY: &str = r#"
+def _rename_kwargs(fn_name, names, kwargs):
+    given = {}
+    for k, v in kwargs.items():
+        name = names.get(k, k)
+        if name in given:
+            raise TypeError(f"{fn_name}() got multiple values for argument '{k}'")
+        given[name] = v
+    return given
+
+
 def _keywords(fn, names):
     import functools
 
     @functools.wraps(fn)
     def call(*args, **kwargs):
-        given = {}
-        for k, v in kwargs.items():
-            name = names.get(k, k)
-            if name in given:
-                raise TypeError(f"{fn.__name__}() got multiple values for argument '{k}'")
-            given[name] = v
-        return fn(*args, **given)
+        return fn(*args, **_rename_kwargs(fn.__name__, names, kwargs))
 
     return call
 
@@ -863,11 +880,15 @@ def _keywords(fn, names):
 /// The original's parameter names that the binding renamed, with the binding's name:
 /// `maxLen` -> `max_len`, `N` -> `n`. A name that is already snake_case is not listed.
 fn renamed_keywords(m: &Manifest, f: &PortFn) -> Vec<(String, String)> {
-    let Some(export) = m.exports.iter().find(|e| e.name == f.js_name) else {
-        return Vec::new();
-    };
-    export
-        .params
+    renamed_params(params_of(m, f, None))
+}
+
+fn renamed_class_keywords(m: &Manifest, class: &str, f: &PortFn) -> Vec<(String, String)> {
+    renamed_params(params_of(m, f, Some(class)))
+}
+
+fn renamed_params(params: &[Param]) -> Vec<(String, String)> {
+    params
         .iter()
         .filter_map(|p| {
             let binding = crate::bridge::snake_case(&p.name);
@@ -876,6 +897,20 @@ fn renamed_keywords(m: &Manifest, f: &PortFn) -> Vec<(String, String)> {
             (binding != p.name).then(|| (p.name.clone(), binding.to_string()))
         })
         .collect()
+}
+
+fn class_has_renamed_keywords(m: &Manifest, c: &PortClass) -> bool {
+    std::iter::once(&c.constructor)
+        .chain(c.methods.iter().map(|(method, _)| method))
+        .any(|f| !renamed_class_keywords(m, &c.js_name, f).is_empty())
+}
+
+fn keyword_map_literal(renamed: &[(String, String)]) -> String {
+    renamed
+        .iter()
+        .map(|(from, to)| format!("'{from}': '{to}'"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The wrapper package: imports `_native`, converting structured values.
@@ -891,6 +926,7 @@ pub fn package_init(m: &Manifest, api: &PortApi) -> String {
         .functions
         .iter()
         .any(|f| !renamed_keywords(m, f).is_empty())
+        || api.classes.iter().any(|c| class_has_renamed_keywords(m, c))
     {
         out.push_str(KEYWORDS_PY);
     }
@@ -937,14 +973,10 @@ pub fn package_init(m: &Manifest, api: &PortApi) -> String {
         }
         let renamed = renamed_keywords(m, f);
         if !renamed.is_empty() {
-            let map: Vec<String> = renamed
-                .iter()
-                .map(|(from, to)| format!("'{from}': '{to}'"))
-                .collect();
             let _ = writeln!(
                 out,
                 "{name} = _keywords({name}, {{{}}})",
-                map.join(", "),
+                keyword_map_literal(&renamed),
                 name = f.js_name
             );
         }
@@ -957,7 +989,8 @@ pub fn package_init(m: &Manifest, api: &PortApi) -> String {
                 let (p, r) = structured(f);
                 !p.is_empty() || r
             });
-        if !needs {
+        let keywords = class_has_renamed_keywords(m, c);
+        if !needs && !keywords {
             let _ = writeln!(out, "{} = _native.{}", c.js_name, c.js_name);
         } else {
             let methods: String = c
@@ -965,39 +998,45 @@ pub fn package_init(m: &Manifest, api: &PortApi) -> String {
                 .iter()
                 .map(|(method, _)| {
                     let (params, json_ret) = structured(method);
-                    let positions: String = method
-                        .params
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, (_, t))| wire(t) == Wire::Json)
-                        .map(|(i, _)| format!("{i},"))
-                        .collect();
-                    format!(
-                        "    {name} = _method('{name}', ({positions}), ({params}), {ret})\n",
+                    let mut lines = format!(
+                        "    {name} = _method('{name}', (), ({params}), {ret})\n",
                         name = method.js_name,
                         params = params.iter().map(|n| format!("'{n}',")).collect::<String>(),
                         ret = if json_ret { "True" } else { "False" }
-                    )
+                    );
+                    let renamed = renamed_class_keywords(m, &c.js_name, method);
+                    if !renamed.is_empty() {
+                        let _ = writeln!(
+                            lines,
+                            "    {name} = _keywords({name}, {{{}}})",
+                            keyword_map_literal(&renamed),
+                            name = method.js_name
+                        );
+                    }
+                    lines
                 })
                 .collect();
             let (ctor_params, _) = structured(&c.constructor);
-            let ctor_positions: String = c
-                .constructor
-                .params
-                .iter()
-                .enumerate()
-                .filter(|(_, (_, t))| wire(t) == Wire::Json)
-                .map(|(i, _)| format!("{i},"))
-                .collect();
+            let ctor_renamed = renamed_class_keywords(m, &c.js_name, &c.constructor);
+            let ctor_rename = if ctor_renamed.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "        kwargs = _rename_kwargs('{}', {{{}}}, kwargs)\n",
+                    c.js_name,
+                    keyword_map_literal(&ctor_renamed)
+                )
+            };
             let _ = writeln!(
                 out,
-                "\nclass {js}:\n    def __init__(self, *args, **kwargs):\n        \
-                 args, kwargs = _encode_args(args, kwargs, ({ctor_positions}), ({}))\n        \
+                "\nclass {js}:\n    def __init__(self, *args, **kwargs):\n{ctor_rename}        \
+                 args, kwargs = _encode_args(args, kwargs, (), ({}))\n        \
                  self._inner = _native.{js}(*args, **kwargs)\n{methods}",
                 ctor_params
                     .iter()
                     .map(|n| format!("'{n}',"))
                     .collect::<String>(),
+                ctor_rename = ctor_rename,
                 js = c.js_name
             );
         }
@@ -2021,7 +2060,7 @@ mod tests {
     use crate::bridge::{Kind, Manifest};
     use crate::codegen::{Modules, PortApi, PortClass, PortFn};
     use crate::lang::Lang;
-    use crate::ts::exports::{ExportedFn, Param};
+    use crate::ts::exports::{ExportedClass, ExportedFn, Param};
 
     #[test]
     fn the_module_is_behind_the_feature_so_a_front_door_can_leave_it_out() {
@@ -2260,6 +2299,153 @@ mod tests {
         assert!(!plain.contains("_keywords"), "{plain}");
     }
 
+    fn keyword_class_parts() -> (Manifest, PortApi) {
+        let param = |name: &str, ts_type: &str| Param {
+            name: name.into(),
+            ts_type: ts_type.into(),
+            optional: true,
+            default: Some("3".into()),
+            ..Default::default()
+        };
+        let mut manifest = verdict_manifest();
+        manifest.exports = Vec::new();
+        manifest.classes = vec![ExportedClass {
+            name: "Box".into(),
+            file: "shapes.py".into(),
+            line: 1,
+            constructor: vec![
+                param("shape", "Record<string, number>"),
+                param("maxLen", "int"),
+            ],
+            methods: vec![ExportedFn {
+                name: "pad".into(),
+                file: "shapes.py".into(),
+                line: 5,
+                params: vec![
+                    param("text", "string"),
+                    param("extra", "Record<string, number>"),
+                    param("fillChar", "string"),
+                ],
+                returns: "string".into(),
+                ..Default::default()
+            }],
+            blocker: None,
+        }];
+        let api = PortApi {
+            classes: vec![PortClass {
+                js_name: "Box".into(),
+                rust_name: "Box".into(),
+                constructor: PortFn {
+                    js_name: "constructor".into(),
+                    rust_name: "new".into(),
+                    params: vec![
+                        ("shape".into(), "serde_json::Value".into()),
+                        ("max_len".into(), "i64".into()),
+                    ],
+                    ret: "Self".into(),
+                    fallible: true,
+                    is_async: false,
+                },
+                methods: vec![(
+                    PortFn {
+                        js_name: "pad".into(),
+                        rust_name: "pad".into(),
+                        params: vec![
+                            ("text".into(), "String".into()),
+                            ("extra".into(), "serde_json::Value".into()),
+                            ("fill_char".into(), "String".into()),
+                        ],
+                        ret: "String".into(),
+                        fallible: true,
+                        is_async: false,
+                    },
+                    true,
+                )],
+            }],
+            ..Default::default()
+        };
+        (manifest, api)
+    }
+
+    #[test]
+    fn class_keyword_arguments_keep_their_names_in_the_original() {
+        let (manifest, api) = keyword_class_parts();
+        let init = package_init(&manifest, &api);
+        assert!(init.contains("def _keywords(fn, names):"), "{init}");
+        assert!(!init.contains("Box = _native.Box"), "{init}");
+        assert!(
+            init.contains("kwargs = _rename_kwargs('Box', {'maxLen': 'max_len'}, kwargs)"),
+            "{init}"
+        );
+        assert!(
+            init.contains(
+                "pad = _method('pad', (), (), False)\n    pad = _keywords(pad, {'fillChar': 'fill_char'})"
+            ),
+            "{init}"
+        );
+    }
+
+    #[test]
+    fn structured_arguments_to_keyword_classes_remain_objects() {
+        // `pyconv` reads structured parameters as Python objects. The class wrapper only renames
+        // keywords; JSON-encoding their positions would hand the binding a string instead.
+        let Some(python) = ["python3", "python"].into_iter().find(|p| {
+            std::process::Command::new(p)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        }) else {
+            return;
+        };
+        let (manifest, api) = keyword_class_parts();
+        let mut script = package_init(&manifest, &api).replace(
+            "from . import _native",
+            r#"class NativeBox:
+    def __init__(self, shape, max_len=3):
+        assert isinstance(shape, dict), type(shape)
+        self.shape = shape
+        self.max_len = max_len
+
+    def pad(self, text, extra, fill_char='-'):
+        assert isinstance(extra, dict), type(extra)
+        return text + fill_char * self.max_len
+
+class Native:
+    Box = NativeBox
+
+_native = Native()"#,
+        );
+        script.push_str(
+            r#"
+box = Box({'shape': 1}, maxLen=2)
+assert box.pad('a', {'extra': 2}, fillChar='+') == 'a++'
+print('ok')
+"#,
+        );
+        let out = std::process::Command::new(python)
+            .args(["-c", &script])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    #[test]
+    fn a_class_with_snake_case_names_is_not_wrapped() {
+        let (mut manifest, mut api) = keyword_class_parts();
+        manifest.classes[0].constructor[1].name = "max_len".into();
+        manifest.classes[0].methods[0].params[2].name = "fill_char".into();
+        api.classes[0].constructor.params[1].0 = "max_len".into();
+        api.classes[0].methods[0].0.params[2].0 = "fill_char".into();
+        let init = package_init(&manifest, &api);
+        assert!(init.contains("Box = _native.Box\n"), "{init}");
+        assert!(!init.contains("_keywords"), "{init}");
+    }
+
     #[test]
     fn a_keyword_given_under_both_names_is_refused() {
         // `pad("a", maxLen=5, max_len=7)` names one parameter twice: the original raises
@@ -2285,6 +2471,21 @@ mod tests {
              \x20       assert 'multiple values' in str(e), e\n\
              \x20   else:\n\
              \x20       raise SystemExit('accepted ' + repr(kwargs))\n\
+             class NativeBox:\n\
+             \x20   def __init__(self, max_len=3):\n\
+             \x20       self.max_len = max_len\n\
+             def construct(**kwargs):\n\
+             \x20   kwargs = _rename_kwargs('Box', {{'maxLen': 'max_len'}}, kwargs)\n\
+             \x20   return NativeBox(**kwargs)\n\
+             assert construct(maxLen=2).max_len == 2\n\
+             assert construct(max_len=2).max_len == 2\n\
+             for kwargs in ({{'maxLen': 5, 'max_len': 7}}, {{'max_len': 7, 'maxLen': 5}}):\n\
+             \x20   try:\n\
+             \x20       construct(**kwargs)\n\
+             \x20   except TypeError as e:\n\
+             \x20       assert 'multiple values' in str(e), e\n\
+             \x20   else:\n\
+             \x20       raise SystemExit('constructor accepted ' + repr(kwargs))\n\
              print('ok')\n"
         );
         let out = std::process::Command::new(python)
@@ -2341,6 +2542,34 @@ mod tests {
             fallible: false,
             is_async: false,
         };
+        let class = |name: &str, methods: &[(&str, &str)]| PortClass {
+            js_name: name.into(),
+            rust_name: name.into(),
+            constructor: PortFn {
+                js_name: "constructor".into(),
+                rust_name: "new".into(),
+                params: vec![("n".into(), "i64".into())],
+                ret: "Self".into(),
+                fallible: false,
+                is_async: false,
+            },
+            methods: methods
+                .iter()
+                .map(|&(js, rust)| {
+                    (
+                        PortFn {
+                            js_name: js.into(),
+                            rust_name: rust.into(),
+                            params: Vec::new(),
+                            ret: "i64".into(),
+                            fallible: false,
+                            is_async: false,
+                        },
+                        false,
+                    )
+                })
+                .collect(),
+        };
         let api = PortApi {
             functions: vec![
                 export("error", "i64"),
@@ -2349,6 +2578,18 @@ mod tests {
                 export("unpickled_error", "&mut Vec<i64>"),
                 export("area", "i64"),
                 export("area_inner", "i64"),
+                export("square_area", "i64"),
+                export("square_new", "i64"),
+                export("box_area", "i64"),
+            ],
+            classes: vec![
+                class(
+                    "Square",
+                    &[("area", "area"), ("new", "new"), ("type", "r#type")],
+                ),
+                class("Grid", &[("cell_count", "cell_count")]),
+                class("GridCell", &[("count", "count")]),
+                class("Box", &[("area", "area")]),
             ],
             ..Default::default()
         };
@@ -2360,18 +2601,59 @@ mod tests {
         let mut names: Vec<&str> = lib
             .lines()
             .filter_map(|l| l.strip_prefix("fn ").or_else(|| l.strip_prefix("pub mod ")))
-            .map(|l| l.split(['(', ';', '<']).next().unwrap_or(l))
+            .map(|l| {
+                l.split(['(', ';', '<'])
+                    .next()
+                    .unwrap_or(l)
+                    .trim_start_matches("r#")
+            })
             .collect();
         names.sort_unstable();
         let before = names.len();
         names.dedup();
         assert_eq!(before, names.len(), "{lib}");
+
+        let mut by_class: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+        let mut current: Option<&str> = None;
+        for line in lib.lines() {
+            if let Some(rest) = line.strip_prefix("impl ") {
+                current = rest.split_whitespace().next();
+            } else if line == "}" {
+                current = None;
+            } else if let (Some(cls), Some(rest)) = (current, line.strip_prefix("    fn ")) {
+                let name = rest
+                    .split(['(', '<'])
+                    .next()
+                    .unwrap_or(rest)
+                    .trim_start_matches("r#");
+                by_class.entry(cls).or_default().push(name);
+            }
+        }
+        for (cls, mut fns) in by_class {
+            fns.sort_unstable();
+            let before = fns.len();
+            fns.dedup();
+            assert_eq!(before, fns.len(), "duplicate impl fn on {cls}:\n{lib}");
+        }
+        for cls in ["Square", "Grid", "GridCell", "Box"] {
+            assert!(
+                lib.contains(&format!("#[pyclass(name = \"{cls}\")]")),
+                "{lib}"
+            );
+        }
         for name in [
             "error",
             "port",
             "native_module",
             "unpickled_error",
             "area_inner",
+            "square_area",
+            "square_new",
+            "box_area",
+            "cell_count",
+            "count",
+            "new",
+            "type",
         ] {
             assert!(
                 lib.contains(&format!("#[pyo3(name = \"{name}\", signature")),

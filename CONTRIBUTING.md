@@ -81,7 +81,8 @@ paths in what you commit. CI runs it on every file.
     what `log` and the MCP `log` tool read back from it.
   - `tests/sandbox.rs`: `record --sandbox` and `app record --sandbox` (no network, read-only
     source tree); skipped where bubblewrap or sandbox-exec cannot run.
-  - `tests/profile.rs`: `profile` on real Python (cProfile) and Node (`--cpu-prof`) workloads.
+  - `tests/profile.rs`: `profile` on real Python (cProfile) and Node (`--cpu-prof`) workloads, and
+    the hints `go` and `profile` give for a workload they cannot run.
   - `tests/switch.rs`: `enable` and `disable` on real source files.
   - `tests/package.rs`: `package` layouts and an installed napi port.
   - `tests/doctor.rs`: `doctor --json` and its exit code.

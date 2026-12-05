@@ -27,7 +27,7 @@ rust-anything analyze . --whole-app
 1. [`app record` and `app replay`](/docs/whole-apps/record-replay) prove the program from the outside, as a black box.
 2. [`app front-door`](/docs/whole-apps/front-door) puts a Rust binary in front of the original; every command still runs the original.
 3. Each unit goes through [the loop](/docs/concepts/the-loop), then `app wire` hands its commands to Rust.
-4. [`app lift`](/docs/whole-apps/lift) removes the original once replay passes with fallback rate 0 and every unit passes gate.
+4. [`app lift`](/docs/whole-apps/lift) removes the front door's fallback to the original once replay passes with fallback rate 0 and every unit passes gate; the original's source stays where it is.
 
 [Servers](/docs/whole-apps/servers) and [libraries](/docs/whole-apps/libraries) use the same commands.
 
@@ -44,7 +44,7 @@ Grilling, research and these practices are adapted from [Matt Pocock's skills](h
 
 ## Won't it lock the Rust into the old design?
 
-Only while both run side by side. The recordings check behavior at the app's edges (a CLI's output, a server's responses, a module's exported functions), not its internals. Mirror the old structure while units still cross the bridge; once `app lift` has removed the original, restructure the Rust freely, and `app replay` still proves the behavior.
+Only while both run side by side. The recordings check behavior at the app's edges (a CLI's output, a server's responses, a module's exported functions), not its internals. Mirror the old structure while units still cross the bridge; once `app lift` has removed the fallback to the original, restructure the Rust freely, and `app replay` still proves the behavior.
 
 ## A real one
 

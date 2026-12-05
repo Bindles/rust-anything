@@ -585,9 +585,12 @@ def binding_name(name):
     return "".join(out)
 
 
-def call_kwargs(c, rename=None):
-    """Keyword arguments by their names in the original, or in the bindings with `rename`."""
-    return {(rename(k) if rename else k): dec(v) for k, v in c.get("kwargs", {}).items()}
+def case_kwargs(c):
+    return {k: dec(v) for k, v in c.get("kwargs", {}).items()}
+
+
+def call_kwargs(kwargs, rename):
+    return {rename(k): v for k, v in kwargs.items()} if rename else kwargs
 
 
 def shown_args(c):
@@ -618,15 +621,18 @@ def run_case(mod, c, rename=None):
             except BaseException as e:  # noqa: BLE001
                 results.append({"error": error_text(e)})
         return {"results": results}
-    kwargs = call_kwargs(c, rename)
+    kwargs = case_kwargs(c)
     args = before = buffer = None
     try:
         fn = getattr(mod, c["fn"])
         args = call_args(c["args"], fn)
-        before = json.dumps([[enc(a) for a in args], {k: enc(v) for k, v in kwargs.items()}])
+        before = (
+            canon([enc(a) for a in args], True),
+            canon({k: enc(v) for k, v in kwargs.items()}, True),
+        )
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
-            result = {"ok": enc(fn(*args, **kwargs))}
+            result = {"ok": enc(fn(*args, **call_kwargs(kwargs, rename)))}
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException as e:  # noqa: BLE001
@@ -642,11 +648,12 @@ def post_state(args, kwargs, before, buffer):
     after the call whether they changed or not, for showing a mismatch."""
     after = [enc(a) for a in args]
     kw = {k: enc(v) for k, v in kwargs.items()}
-    was_args, was_kwargs = json.loads(before)
+    was_args, was_kwargs = before
     fx = {}
-    if after != was_args:
+    # Compare encoded types: Python equality treats True and 1 as equal.
+    if canon(after, True) != was_args:
         fx["args_after"] = after
-    if kw != was_kwargs:
+    if canon(kw, True) != was_kwargs:
         fx["kwargs_after"] = kw
     printed = buffer.getvalue() if buffer is not None else ""
     if printed:
@@ -927,7 +934,7 @@ def bench(cases_path, out_path, package_dir, name, modules_path, min_ms):
             else:
                 # Arguments are decoded once: only the calls are timed.
                 fn = getattr(mod, key)
-                prepared = [(call_args(c["args"], fn), call_kwargs(c, rename)) for c in cases]
+                prepared = [(call_args(c["args"], fn), call_kwargs(case_kwargs(c), rename)) for c in cases]
 
                 def once():
                     for args, kwargs in prepared:

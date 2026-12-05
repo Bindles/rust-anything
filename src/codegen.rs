@@ -645,6 +645,15 @@ fn split_top(text: &str) -> Vec<&str> {
     out
 }
 
+/// The Rust name of a napi binding. napi-derive builds helper identifiers from it, so a raw
+/// identifier such as `r#move` becomes `move_`; `js_name` keeps the JavaScript name.
+fn napi_fn_name(rust_name: &str) -> String {
+    match rust_name.strip_prefix("r#") {
+        Some(name) => format!("{name}_"),
+        None => rust_name.to_string(),
+    }
+}
+
 fn camel_case(name: &str) -> String {
     let name = name.trim_start_matches("r#");
     let mut out = String::new();
@@ -896,7 +905,7 @@ fn bind_class(out: &mut String, api: &PortApi, kind: Kind, c: &PortClass) {
                 let _ = writeln!(
                     out,
                     "    pub fn {}({sig}) -> napi::Result<{}> {{",
-                    m.rust_name,
+                    napi_fn_name(&m.rust_name),
                     binding_ret(m, kind, false)
                 );
                 let borrow = if *mutable {
@@ -1142,7 +1151,7 @@ fn bind_effects(out: &mut String, kind: Kind, f: &PortFn, none_is_null: bool) {
             let _ = writeln!(
                 out,
                 "pub {asyncness}fn {}({}) -> napi::Result<String> {{",
-                f.rust_name,
+                napi_fn_name(&f.rust_name),
                 params.join(", ")
             );
             if f.is_async {
@@ -1205,7 +1214,7 @@ fn bind(out: &mut String, api: &PortApi, kind: Kind, f: &PortFn, none_is_null: b
             let _ = writeln!(
                 out,
                 "pub {asyncness}fn {}({params}) -> napi::Result<{ret}> {{",
-                f.rust_name
+                napi_fn_name(&f.rust_name)
             );
             if f.is_async {
                 let _ = writeln!(

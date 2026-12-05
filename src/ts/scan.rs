@@ -595,7 +595,7 @@ impl<'a> Visit<'a> for Collector {
                     (Some("Promise"), _) => self.add(Risk::Async, it.span),
                     (Some("Math"), "random")
                     | (Some("Date" | "performance"), "now")
-                    | (Some("process"), "hrtime")
+                    | (Some("process"), "hrtime" | "uptime")
                     | (
                         Some("crypto"),
                         "randomUUID" | "getRandomValues" | "randomInt" | "randomBytes",
@@ -1016,6 +1016,10 @@ mod tests {
             ),
             (
                 "export const a = () => process.hrtime.bigint()",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "export const a = () => process.uptime()",
                 Risk::ClockAndRandom,
             ),
             (

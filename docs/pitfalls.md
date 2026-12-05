@@ -5,6 +5,11 @@ same change whenever a mistake is worth not repeating.
 
 ## Generated code and bridges
 
+**A Python `async def` was bridged into a crate that could not build.** Python recorded
+`is_async` but never gave it a blocker, while the scaffold's async note assumed TypeScript. When
+a language reads a property that cannot cross its bridge, `function()` must turn it into a
+blocker; a note about generated bindings must be printed only for the language it describes.
+
 **A helper in `port.rs` became part of the bridged API.** Making `parse_options` `pub` exported it
 through the bridge. Keep helpers private; only the unit's exports are `pub`.
 

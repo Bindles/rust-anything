@@ -265,6 +265,106 @@ fn pattern_risk(pattern: Option<Node>, source: &str) -> Option<Risk> {
     regex_needs_fancy(&literal, "").then_some(Risk::RegexSyntax)
 }
 
+fn unordered_collection_type(ty: &str) -> bool {
+    matches!(ty, "HashSet" | "Dictionary")
+        || ty.starts_with("HashSet<")
+        || ty.starts_with("Dictionary<")
+}
+
+fn contains_node(outer: Node, inner: Node) -> bool {
+    inner.start_byte() >= outer.start_byte() && inner.end_byte() <= outer.end_byte()
+}
+
+fn type_arguments(ty: Node) -> Vec<Node> {
+    named_children(ty)
+        .into_iter()
+        .find(|child| child.kind() == "type_argument_list")
+        .map(named_children)
+        .unwrap_or_default()
+}
+
+fn collection_type_argument<'t>(ty: Node<'t>, index: usize, source: &str) -> Option<Node<'t>> {
+    let args = type_arguments(ty);
+    let name = text(ty, source);
+    if name.starts_with("Dictionary<") {
+        args.get(index).copied()
+    } else if name.starts_with("HashSet<") {
+        args.first().copied()
+    } else {
+        None
+    }
+}
+
+fn creation_type_node<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
+    match node.kind() {
+        "object_creation_expression" => node.child_by_field_name("type"),
+        "implicit_object_creation_expression" => target_typed_creation_type_node(node, source),
+        _ => None,
+    }
+}
+
+fn initializer_target_type<'t>(
+    original: Node<'t>,
+    child: Node<'t>,
+    initializer: Node<'t>,
+    source: &str,
+) -> Option<Node<'t>> {
+    let index = if child.kind() == "assignment_expression" {
+        if child
+            .child_by_field_name("right")
+            .is_some_and(|right| contains_node(right, original))
+        {
+            Some(1)
+        } else if child
+            .child_by_field_name("left")
+            .is_some_and(|left| contains_node(left, original))
+        {
+            Some(0)
+        } else {
+            None
+        }
+    } else {
+        named_children(initializer)
+            .iter()
+            .position(|candidate| *candidate == child)
+    }?;
+
+    let mut initializer = initializer;
+    loop {
+        let parent = initializer.parent()?;
+        match parent.kind() {
+            "initializer_expression" => initializer = parent,
+            "object_creation_expression" | "implicit_object_creation_expression" => {
+                let outer = creation_type_node(parent, source)?;
+                return collection_type_argument(outer, index, source);
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn target_typed_creation_type_node<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
+    let mut child = node;
+    let mut parent = node.parent();
+    while let Some(ancestor) = parent {
+        match ancestor.kind() {
+            "argument" | "argument_list" => return None,
+            "initializer_expression" => {
+                return initializer_target_type(node, child, ancestor, source);
+            }
+            "variable_declaration" => return ancestor.child_by_field_name("type"),
+            _ => {}
+        }
+        child = ancestor;
+        parent = ancestor.parent();
+    }
+    None
+}
+
+fn target_typed_creation_type<'a>(node: Node<'a>, source: &'a str) -> Option<&'a str> {
+    target_typed_creation_type_node(node, source).map(|ty| text(ty, source))
+}
+
 pub fn scan(source: &str) -> FileFacts {
     let mut facts = FileFacts {
         loc: syntax::loc(source, crate::lang::Lang::Csharp),
@@ -359,11 +459,15 @@ pub fn scan(source: &str) -> FileFacts {
                         add(&mut facts, risk, node);
                     }
                 }
-                "HashSet" | "Dictionary" => add(&mut facts, Risk::UnorderedIteration, node),
-                t if t.starts_with("HashSet<") || t.starts_with("Dictionary<") => {
+                t if unordered_collection_type(t) => {
                     add(&mut facts, Risk::UnorderedIteration, node)
                 }
                 _ => {}
+            }
+        }
+        "implicit_object_creation_expression" => {
+            if target_typed_creation_type(node, source).is_some_and(unordered_collection_type) {
+                add(&mut facts, Risk::UnorderedIteration, node);
             }
         }
         "invocation_expression" => {
@@ -1171,6 +1275,51 @@ mod tests {
                 facts.risks
             );
         }
+    }
+
+    #[test]
+    fn flags_target_typed_hash_collections() {
+        let src = "using System.Collections.Generic;\n\
+                   class C {\n\
+                   private readonly Dictionary<string, int> counts = new();\n\
+                   private readonly HashSet<string> names = new();\n\
+                   void F() {\n\
+                   HashSet<string> seen = new();\n\
+                   Dictionary<string, int> lengths = new();\n\
+                   List<int> xs = new();\n\
+                   var explicitSet = new HashSet<string>();\n\
+                   var explicitMap = new Dictionary<string, int>();\n\
+                   }\n\
+                   }";
+        let facts = scan(src);
+        assert_eq!(
+            facts.risks.get(&Risk::UnorderedIteration),
+            Some(&vec![3, 4, 6, 7, 9, 10]),
+            "{:?}",
+            facts.risks
+        );
+    }
+
+    #[test]
+    fn target_typed_type_resolves_nested_initializer_types() {
+        let src = "using System.Collections.Generic;\n\
+                   class C {\n\
+                   void F() {\n\
+                   Dictionary<string, List<int>> listValues = new() { [\"x\"] = new() };\n\
+                   Dictionary<string, HashSet<int>> hashValues = new() { [\"x\"] = new() };\n\
+                   Dictionary<string, List<int>> listPairs = new() { { \"x\", new() } };\n\
+                   Dictionary<string, HashSet<int>> hashPairs = new() { { \"x\", new() } };\n\
+                   HashSet<HashSet<int>> nestedSets = new() { new() };\n\
+                   Dictionary<string, int> plain = new();\n\
+                   }\n\
+                   }";
+        let facts = scan(src);
+        assert_eq!(
+            facts.risks.get(&Risk::UnorderedIteration),
+            Some(&vec![4, 5, 5, 6, 7, 7, 8, 8, 9]),
+            "{:?}",
+            facts.risks
+        );
     }
 
     #[test]
