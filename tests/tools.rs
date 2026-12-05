@@ -245,6 +245,28 @@ fn docs_tools_md_matches_the_tool_list() {
     );
 }
 
+/// The description has to name the switch each shadow really reads: `RUST_ANYTHING_MODE` is not
+/// what Java and Kotlin read, and a C shadow has none (#1465).
+#[test]
+fn the_shadow_tool_names_the_switch_each_language_reads() {
+    let shadow = tools()
+        .into_iter()
+        .find(|tool| tool["name"] == "shadow")
+        .expect("a shadow tool");
+    let description = shadow["description"].as_str().expect("a description");
+    for named in [
+        "TS, Python, Go and Ruby read RUST_ANYTHING_MODE=old|shadow|new",
+        "Java and Kotlin read the JVM property -Drust-anything.mode=old|shadow|new",
+        "a C shadow has no switch and always returns the original's result",
+        "in every shadow but C",
+    ] {
+        assert!(
+            description.contains(named),
+            "`{named}` missing: {description}"
+        );
+    }
+}
+
 #[test]
 fn app_record_and_front_door_help_name_servers_and_libraries_like_the_mcp_tools() {
     let help_of = |sub: &str| {

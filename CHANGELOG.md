@@ -6,6 +6,11 @@
   notes (`languages/swift.md`) no longer list `bench` among what Swift lacks: `bench` has timed
   Swift crates since #1052. The Swift row of `docs/STATUS.md` names `bench` among what was tested in
   `tests/swift.rs` (#1462, #1518 by @Plastic-time).
+- Shadow: the MCP `shadow` tool, `docs/tools.md`, the Shadow page and the two `how-it-works`
+  tables now name the switch each language reads: `RUST_ANYTHING_MODE=old|shadow|new` for TS,
+  Python, Go and Ruby, `-Drust-anything.mode=old|shadow|new` (a JVM property) for Java and Kotlin,
+  and no switch for C, whose shadow always returns the original's result. The per-unit
+  `RUST_ANYTHING_UNIT_<NAME>=original` is documented for every shadow but C (#1465).
 - `app wire` and `app lift` say that a CLI unit is reached through whole commands: `app wire`
   refuses a `rust/app/src/main.rs` that never calls `units::dispatch` (a command answered in Rust
   before it would never reach the unit), its "name the commands" error and lift's "no unit is
