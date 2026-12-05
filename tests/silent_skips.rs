@@ -87,6 +87,44 @@ fn analyze_reads_a_latin_1_file_and_says_it_was_not_utf_8() {
 }
 
 #[test]
+fn files_scanned_on_many_threads_keep_their_order_and_their_not_utf_8_flag() {
+    // Enough files for every scan thread to take several; each imports the one before it, so a
+    // result stored under the wrong file changes the waves, and only the odd file is Latin-1.
+    let mut files: Vec<(String, Vec<u8>)> =
+        vec![("package.json".into(), b"{\"name\":\"p\"}".to_vec())];
+    for i in 0..120 {
+        let import = if i == 0 {
+            String::new()
+        } else {
+            format!("import {{ f{} }} from './m{:03}.js'\n", i - 1, i - 1)
+        };
+        let mut body =
+            format!("{import}export function f{i}(n) {{ return n + {i} }}\n").into_bytes();
+        if i == 77 {
+            body.splice(0..0, b"// caf\xe9\n".iter().copied());
+        }
+        files.push((format!("src/m{i:03}.js"), body));
+    }
+    let listed: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(p, b)| (p.as_str(), b.as_slice()))
+        .collect();
+    let root = folder("order", &listed);
+    let first = analyze(&root).unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    let flagged: Vec<&str> = first
+        .units
+        .iter()
+        .filter(|u| u.parse_errors > 0)
+        .map(|u| u.id.as_str())
+        .collect();
+    assert_eq!(flagged, ["src/m077.js"]);
+    let wave = |id: &str| first.units.iter().find(|u| u.id == id).unwrap().wave;
+    assert_eq!(wave("src/m000.js"), 0);
+    assert_eq!(wave("src/m119.js"), 119);
+}
+
+#[test]
 fn analyze_decodes_a_utf_16_file_with_a_byte_order_mark() {
     let mut text = vec![0xff, 0xfe];
     for unit in "export function run(s) { return eval(s) }\n".encode_utf16() {

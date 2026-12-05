@@ -328,6 +328,8 @@ rust-anything app lift .
   the original package imports it in place of the unit, so its callers keep the original API and
   reach the Rust. `RUST_ANYTHING_UNIT_<NAME>=original` sends the unit back (C: build without the
   shadow's flags).
+  PHP, C#, PowerShell and Swift library units have no shadow module yet. For these units,
+  `app wire` stops and tells you how to switch to the generated wrapper.
 - `app replay` runs every wired unit's recorded cases through its bindings. The fallback rate is
   the share of public exports Rust does not answer yet: unwired units, and exports `bridge` keeps
   in the original language.

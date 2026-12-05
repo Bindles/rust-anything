@@ -1444,6 +1444,10 @@ fn a_unit_kept_for_the_clock_says_so_instead_of_js_shaped() {
     let note = &u.notes[0];
     assert!(note.contains("`stamp`"), "{note}");
     assert!(note.contains("time.time"), "{note}");
+    assert!(
+        note.contains("Pass what it reads in as a parameter"),
+        "{note}"
+    );
     assert!(!note.contains("JS-shaped"), "{note}");
     assert!(
         !text.contains("constants, types or nothing a port could call"),
@@ -1454,6 +1458,32 @@ fn a_unit_kept_for_the_clock_says_so_instead_of_js_shaped() {
         text.contains("`stamp`") && text.contains("time.time"),
         "{text}"
     );
+}
+
+#[test]
+fn a_unit_kept_for_its_shape_is_not_told_to_pass_what_it_reads() {
+    // #1461: a generator reads nothing, so the advice for the clock does not fit it.
+    let root = std::env::temp_dir().join(format!("ra-analyze-shape-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("gen")).unwrap();
+    std::fs::write(
+        root.join("gen/__init__.py"),
+        "def walk(items):\n    for item in items:\n        yield item\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("pyproject.toml"),
+        "[project]\nname = \"gen\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let report = analyze(&root).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    let u = &report.units[0];
+    assert_eq!(u.status, Status::Caution, "{u:?}");
+    let note = &u.notes[0];
+    assert!(note.contains("`walk` stays in Python: generator"), "{note}");
+    assert!(note.contains("data-only function"), "{note}");
+    assert!(!note.contains("Pass what it reads"), "{note}");
 }
 
 #[test]

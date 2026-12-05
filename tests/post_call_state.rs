@@ -27,9 +27,9 @@ def sort_in_place(xs: list[int]) -> None:
     xs.sort()
 
 
-def bump(d: dict[str, int]) -> int:
-    d['n'] = d.get('n', 0) + 1
-    return d['n']
+def bump(itemCounts: dict[str, int]) -> int:
+    itemCounts['n'] = itemCounts.get('n', 0) + 1
+    return itemCounts['n']
 
 
 def shout(s: str) -> str:
@@ -52,7 +52,7 @@ const TS_INPUTS: &str = "\
 const PY_INPUTS: &str = "\
 {\"fn\":\"sort_in_place\",\"args\":[[3,1,2]]}
 {\"fn\":\"sort_in_place\",\"args\":[[]]}
-{\"fn\":\"bump\",\"args\":[{\"n\":1}]}
+{\"fn\":\"bump\",\"args\":[],\"kwargs\":{\"itemCounts\":{\"n\":1}}}
 {\"fn\":\"shout\",\"args\":[\"hi\"]}
 {\"fn\":\"total\",\"args\":[[1,2,3]]}
 ";
@@ -306,8 +306,8 @@ def sort_in_place(xs):
     return None
 
 
-def bump(d):
-    return d.get('n', 0) + 1
+def bump(item_counts):
+    return item_counts.get('n', 0) + 1
 
 
 def shout(s):
@@ -326,9 +326,9 @@ def sort_in_place(xs):
     xs.sort()
 
 
-def bump(d):
-    d['n'] = d.get('n', 0) + 1
-    return d['n']
+def bump(item_counts):
+    item_counts['n'] = item_counts.get('n', 0) + 1
+    return item_counts['n']
 
 
 def shout(s):
@@ -356,8 +356,8 @@ fn python_record_keeps_the_arguments_after_the_call_and_what_it_printed() {
     assert_eq!(sorted["post"], true, "{sorted}");
     let bumped = case_of(&cases, "bump", 0);
     assert_eq!(
-        bumped["args_after"],
-        serde_json::json!([{ "n": 2 }]),
+        bumped["kwargs_after"],
+        serde_json::json!({"itemCounts": {"n": 2}}),
         "{bumped}"
     );
     let shouted = case_of(&cases, "shout", 0);
@@ -402,6 +402,45 @@ fn python_a_port_that_mutates_and_prints_like_the_original_passes() {
     let outcome = diff(&p);
     assert_eq!(outcome.failed, 0, "{:?}", outcome.mismatches);
     assert_eq!(outcome.passed, 5);
+}
+
+#[test]
+fn python_diff_distinguishes_bool_from_equal_int_in_a_mutated_argument() {
+    if common::python().is_none() {
+        return;
+    }
+    let source = PY_SOURCE.replace(
+        "def sort_in_place(xs: list[int]) -> None:\n    xs.sort()",
+        "def sort_in_place(xs: list[int | bool]) -> None:\n    if xs:\n        xs[0] = True",
+    );
+    let original = format!("from __future__ import annotations\n\n{source}");
+    let p = project("py-bool-mutation", "m.py", &original, None, Lang::Python);
+    let cases = record(
+        &p,
+        concat!(
+            r#"{"fn":"sort_in_place","args":[[1]]}"#,
+            "\n",
+            r#"{"fn":"sort_in_place","args":[[true]]}"#,
+            "\n",
+        ),
+    );
+
+    py_stand_in(&p, "def sort_in_place(xs):\n    return None\n");
+    let outcome = diff(&p);
+    assert_eq!((outcome.passed, outcome.failed), (1, 1), "{outcome:?}");
+    assert_eq!(
+        case_of(&cases, "sort_in_place", 0)["args_after"],
+        serde_json::json!([[true]])
+    );
+    assert!(
+        case_of(&cases, "sort_in_place", 1)
+            .get("args_after")
+            .is_none()
+    );
+
+    py_stand_in(&p, "def sort_in_place(xs):\n    xs[0] = True\n");
+    let outcome = diff(&p);
+    assert_eq!((outcome.passed, outcome.failed), (2, 0), "{outcome:?}");
 }
 
 #[test]

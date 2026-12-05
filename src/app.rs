@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -18,6 +17,9 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item, Table, value};
+
+use crate::analyze::par_map;
+use crate::obligations::stack_for;
 
 pub const CASES_DIR: &str = "rust/app-cases";
 pub const CONFIG_FILE: &str = "rust-anything.json";
@@ -863,35 +865,6 @@ fn walk_files(root: &Path) -> Vec<PathBuf> {
     }
     out.sort();
     out
-}
-
-fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let threads = std::thread::available_parallelism()
-        .map_or(4, |n| n.get())
-        .clamp(1, 8);
-    let next = AtomicUsize::new(0);
-    let results: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
-    let call = crate::mcp::this_call();
-    std::thread::scope(|s| {
-        for _ in 0..threads {
-            s.spawn(|| {
-                call.enter(|| {
-                    loop {
-                        let i = next.fetch_add(1, Ordering::SeqCst);
-                        let Some(item) = items.get(i) else { break };
-                        let r = f(item);
-                        if let Ok(mut slot) = results[i].lock() {
-                            *slot = Some(r);
-                        }
-                    }
-                });
-            });
-        }
-    });
-    results
-        .into_iter()
-        .filter_map(|m| m.into_inner().ok().flatten())
-        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2964,7 +2937,7 @@ pub fn record(opts: &RecordOptions) -> Result<RecordOutcome> {
     let runs = if effects.is_some_and(crate::effects::EffectsConfig::serial) {
         planned.iter().map(run_twice).collect()
     } else {
-        par_map(&planned, run_twice)
+        par_map(&planned, stack_for(0), run_twice)
     };
     let dir = cases_dir(&repo);
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -4619,7 +4592,7 @@ fn replay_cases(opts: &ReplayOptions) -> Result<ReplayOutcome> {
     let results: Vec<Result<_>> = if effects.is_some_and(crate::effects::EffectsConfig::serial) {
         specs.iter().map(check_one).collect()
     } else {
-        par_map(&specs, check_one)
+        par_map(&specs, stack_for(0), check_one)
     };
     let mut outcome = ReplayOutcome {
         build: command.clone(),
@@ -5143,7 +5116,7 @@ mod tests {
             ),
         ];
         let start = Instant::now();
-        let runs = par_map(&[0, 1], |_| {
+        let runs = par_map(&[0, 1], stack_for(0), |_| {
             run_case(
                 &command,
                 Path::new("."),

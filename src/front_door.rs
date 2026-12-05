@@ -70,6 +70,27 @@ impl AppKind {
     }
 }
 
+/// The `app wire` command to run next for an app of this kind, with the repository as the person
+/// gave it: `app front-door` prints it after building the front door, and `app lift` when nothing
+/// is wired yet. `root` is the app's own name when no command was recorded, the name its root
+/// command is wired under.
+pub fn wire_hint(repo: &Path, kind: AppKind, root: Option<&str>) -> String {
+    let repo = app::cli_path(repo);
+    match (kind, root) {
+        (AppKind::Library, _) => format!("rust-anything app wire {repo} <unit crate>"),
+        // `cli_arg` quotes so that cmd keeps the route one argument too.
+        (AppKind::Http, _) => format!(
+            "rust-anything app wire {repo} <unit> --route {}",
+            app::cli_arg("GET /path/{param}")
+        ),
+        (AppKind::Cli, Some(root)) => format!(
+            "rust-anything app wire {repo} <unit> --command {}",
+            app::cli_path(root)
+        ),
+        (AppKind::Cli, None) => format!("rust-anything app wire {repo} <unit> --command <name>"),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WiredUnit {
     pub name: String,
@@ -1057,11 +1078,12 @@ fn library_front_door(
     ensure!(
         !state.api.is_empty(),
         "read {} as a library and found no exported function or class. \
-         For a CLI, first run `rust-anything app record {} -- <command>`. \
-         For a server, add `--http <requests.jsonl>` before `--`. \
+         For a CLI, first run `rust-anything app record {repo} -- <command>`. \
+         For a server, first run `rust-anything app record {repo} --http -- <command>`; add \
+         `--inputs <requests.jsonl>` before `--` for requests its docs do not show. \
          For a library, check that this folder is its root.",
         repo.display(),
-        app::cli_path(repo)
+        repo = app::cli_path(repo)
     );
     let files: Vec<(&str, String)> = vec![
         ("Cargo.toml", crate::library::cargo_toml(&package, &name)),
@@ -1081,7 +1103,27 @@ fn library_front_door(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+fn check_unit_gate(crate_dir: &Path, crate_name: &str, skip_gate: bool) -> Result<Option<bool>> {
+    if skip_gate {
+        return Ok(None);
+    }
+    let outcome = crate::gate::gate(crate_dir, &[])?;
+    if !outcome.passed {
+        let failed: Vec<String> = outcome
+            .checks
+            .iter()
+            .filter(|c| !c.passed)
+            .map(|c| c.name.to_string())
+            .collect();
+        bail!(
+            "{crate_name} does not pass gate ({}): run `rust-anything gate {}` and fix it before wiring",
+            failed.join(", "),
+            crate::app::cli_path(crate_dir)
+        );
+    }
+    Ok(Some(true))
+}
+
 fn library_wire(
     repo: &Path,
     opts: &WireOptions,
@@ -1090,7 +1132,6 @@ fn library_wire(
     crate_name: String,
     name: String,
     switch: String,
-    gate: Option<bool>,
 ) -> Result<WireOutcome> {
     ensure!(
         opts.commands.is_empty() && opts.routes.is_empty(),
@@ -1104,6 +1145,13 @@ fn library_wire(
         )
     })?;
     let api = crate::library::api_unit(&state, &manifest.unit)?.clone();
+    if let Some(advice) = crate::shadow::unsupported_shadow_advice(crate_dir, &manifest) {
+        bail!(
+            "`app wire` cannot wire a {} library unit yet: {advice}",
+            manifest.language.name()
+        );
+    }
+    let gate = check_unit_gate(crate_dir, &crate_name, opts.skip_gate)?;
     let app_dir = repo.join(APP_DIR);
     let previous = state.units.iter().position(|u| u.name == name);
     let shadow = crate::library::shadow_for(
@@ -1300,31 +1348,11 @@ fn wire_unit(opts: &WireOptions) -> Result<WireOutcome> {
         );
     }
 
-    let gate = if opts.skip_gate {
-        None
-    } else {
-        let outcome = crate::gate::gate(&crate_dir, &[])?;
-        if !outcome.passed {
-            let failed: Vec<String> = outcome
-                .checks
-                .iter()
-                .filter(|c| !c.passed)
-                .map(|c| c.name.to_string())
-                .collect();
-            bail!(
-                "{crate_name} does not pass gate ({}): run `rust-anything gate {}` and fix it before wiring",
-                failed.join(", "),
-                crate::app::cli_path(&crate_dir)
-            );
-        }
-        Some(true)
-    };
     if state.kind == AppKind::Library {
-        return library_wire(
-            &repo, opts, state, &crate_dir, crate_name, name, switch, gate,
-        );
+        return library_wire(&repo, opts, state, &crate_dir, crate_name, name, switch);
     }
 
+    let gate = check_unit_gate(&crate_dir, &crate_name, opts.skip_gate)?;
     let previous = state.units.iter().position(|u| u.name == name);
     let http = state.kind == AppKind::Http;
     ensure!(
@@ -1456,6 +1484,36 @@ fn wire_unit(opts: &WireOptions) -> Result<WireOutcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wire_hint_has_a_form_for_each_kind_of_app() {
+        // Issue #1324: front-door and lift print these, so a copied command has every argument.
+        let repo = Path::new("my app");
+        let r = app::cli_path(repo);
+        assert_eq!(
+            wire_hint(repo, AppKind::Library, None),
+            format!("rust-anything app wire {r} <unit crate>")
+        );
+        assert_eq!(
+            wire_hint(repo, AppKind::Http, None),
+            format!(
+                "rust-anything app wire {r} <unit> --route {}",
+                app::cli_arg("GET /path/{param}")
+            )
+        );
+        // With no recorded command, the root command is wired under the app's own name.
+        assert_eq!(
+            wire_hint(repo, AppKind::Cli, Some("my cli")),
+            format!(
+                "rust-anything app wire {r} <unit> --command {}",
+                app::cli_path("my cli")
+            )
+        );
+        assert_eq!(
+            wire_hint(repo, AppKind::Cli, None),
+            format!("rust-anything app wire {r} <unit> --command <name>")
+        );
+    }
 
     #[test]
     fn helper_modules_are_read_the_way_rust_reads_them() {

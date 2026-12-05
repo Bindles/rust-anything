@@ -298,6 +298,18 @@ fn body(f: &PortFn, target: &str, constructor: bool) -> String {
     body
 }
 
+fn indent(code: &str) -> String {
+    code.lines()
+        .map(|l| {
+            if l.is_empty() {
+                "\n".to_string()
+            } else {
+                format!("    {l}\n")
+            }
+        })
+        .collect()
+}
+
 /// The `_inner` function's success type: structured results as a `serde_json::Value`.
 fn ret(f: &PortFn) -> String {
     match wire(&f.ret) {
@@ -728,7 +740,6 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
     }
     for c in &api.classes {
         let (name, js) = (&c.rust_name, &c.js_name);
-        let snake = crate::bridge::snake_case(name);
         let ctor_params: Vec<String> = c
             .constructor
             .params
@@ -743,9 +754,14 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
             .collect();
         let _ = writeln!(
             out,
-            "\nfn {snake}_new_inner({}) -> Result<port::{name}, String> {{\n{}}}",
+            "\n/// Class `{js}`.\n#[pyclass(name = \"{js}\")]\npub struct {name} {{\n    inner: port::{name},\n}}\n"
+        );
+        let _ = writeln!(out, "impl {name} {{");
+        let _ = writeln!(
+            out,
+            "    fn new_ctor({}) -> Result<port::{name}, String> {{\n{}    }}",
             ctor_params.join(", "),
-            body(&c.constructor, &format!("port::{name}::new"), true)
+            indent(&body(&c.constructor, &format!("port::{name}::new"), true))
         );
         for (method, mutable) in &c.methods {
             let receiver = if *mutable {
@@ -761,24 +777,21 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
                         .map(|(n, t)| format!("{n}: {}", binding_type(t))),
                 )
                 .collect();
+            let method_base = method.rust_name.trim_start_matches("r#");
             let _ = writeln!(
                 out,
-                "\nfn {snake}_{}_inner({}) -> Result<{}, String> {{\n{}}}",
-                method.rust_name.trim_start_matches("r#"),
+                "\n    fn {method_base}_inner({}) -> Result<{}, String> {{\n{}    }}",
                 params.join(", "),
                 ret(method),
-                body(method, &format!("inner.{}", method.rust_name), false)
+                indent(&body(method, &format!("inner.{}", method.rust_name), false))
             );
         }
-        let _ = writeln!(
-            out,
-            "\n/// Class `{js}`.\n#[pyclass(name = \"{js}\")]\npub struct {name} {{\n    inner: port::{name},\n}}\n"
-        );
+        out.push_str("}\n\n");
         let _ = writeln!(out, "#[pymethods]\nimpl {name} {{");
         let _ = writeln!(
             out,
             "    #[new]\n    #[pyo3(signature = ({}))]\n    fn new({}) -> PyResult<Self> {{\n        \
-             {snake}_new_inner({}).map(|inner| Self {{ inner }}).map_err(error)\n    }}",
+             Self::new_ctor({}).map(|inner| Self {{ inner }}).map_err(error)\n    }}",
             signature(&c.constructor, params_of(m, &c.constructor, Some(js))),
             py_params(m, &c.constructor, params_of(m, &c.constructor, Some(js))).join(", "),
             ctor_args.join(", ")
@@ -803,15 +816,15 @@ pub fn lib_rs(m: &Manifest, api: &PortApi, modules: &Modules) -> String {
             } else {
                 sig
             };
-            let method_wrapper = format!("{}_py", method.rust_name.trim_start_matches("r#"));
+            let method_base = method.rust_name.trim_start_matches("r#");
+            let method_wrapper = format!("{method_base}_py");
             let _ = writeln!(
                 out,
                 "\n    #[pyo3(name = \"{}\", signature = ({}))]\n    fn {method_wrapper}({sig}) -> PyResult<{}> {{\n        \
-                 {snake}_{}_inner({}){}\n    }}",
+                 Self::{method_base}_inner({}){}\n    }}",
                 method.js_name,
                 signature(method, params_of(m, method, Some(js))),
                 py_ret(method),
-                method.rust_name.trim_start_matches("r#"),
                 args.join(", "),
                 py_out(method)
             );
@@ -2341,6 +2354,34 @@ mod tests {
             fallible: false,
             is_async: false,
         };
+        let class = |name: &str, methods: &[(&str, &str)]| PortClass {
+            js_name: name.into(),
+            rust_name: name.into(),
+            constructor: PortFn {
+                js_name: "constructor".into(),
+                rust_name: "new".into(),
+                params: vec![("n".into(), "i64".into())],
+                ret: "Self".into(),
+                fallible: false,
+                is_async: false,
+            },
+            methods: methods
+                .iter()
+                .map(|&(js, rust)| {
+                    (
+                        PortFn {
+                            js_name: js.into(),
+                            rust_name: rust.into(),
+                            params: Vec::new(),
+                            ret: "i64".into(),
+                            fallible: false,
+                            is_async: false,
+                        },
+                        false,
+                    )
+                })
+                .collect(),
+        };
         let api = PortApi {
             functions: vec![
                 export("error", "i64"),
@@ -2349,6 +2390,18 @@ mod tests {
                 export("unpickled_error", "&mut Vec<i64>"),
                 export("area", "i64"),
                 export("area_inner", "i64"),
+                export("square_area", "i64"),
+                export("square_new", "i64"),
+                export("box_area", "i64"),
+            ],
+            classes: vec![
+                class(
+                    "Square",
+                    &[("area", "area"), ("new", "new"), ("type", "r#type")],
+                ),
+                class("Grid", &[("cell_count", "cell_count")]),
+                class("GridCell", &[("count", "count")]),
+                class("Box", &[("area", "area")]),
             ],
             ..Default::default()
         };
@@ -2360,18 +2413,59 @@ mod tests {
         let mut names: Vec<&str> = lib
             .lines()
             .filter_map(|l| l.strip_prefix("fn ").or_else(|| l.strip_prefix("pub mod ")))
-            .map(|l| l.split(['(', ';', '<']).next().unwrap_or(l))
+            .map(|l| {
+                l.split(['(', ';', '<'])
+                    .next()
+                    .unwrap_or(l)
+                    .trim_start_matches("r#")
+            })
             .collect();
         names.sort_unstable();
         let before = names.len();
         names.dedup();
         assert_eq!(before, names.len(), "{lib}");
+
+        let mut by_class: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+        let mut current: Option<&str> = None;
+        for line in lib.lines() {
+            if let Some(rest) = line.strip_prefix("impl ") {
+                current = rest.split_whitespace().next();
+            } else if line == "}" {
+                current = None;
+            } else if let (Some(cls), Some(rest)) = (current, line.strip_prefix("    fn ")) {
+                let name = rest
+                    .split(['(', '<'])
+                    .next()
+                    .unwrap_or(rest)
+                    .trim_start_matches("r#");
+                by_class.entry(cls).or_default().push(name);
+            }
+        }
+        for (cls, mut fns) in by_class {
+            fns.sort_unstable();
+            let before = fns.len();
+            fns.dedup();
+            assert_eq!(before, fns.len(), "duplicate impl fn on {cls}:\n{lib}");
+        }
+        for cls in ["Square", "Grid", "GridCell", "Box"] {
+            assert!(
+                lib.contains(&format!("#[pyclass(name = \"{cls}\")]")),
+                "{lib}"
+            );
+        }
         for name in [
             "error",
             "port",
             "native_module",
             "unpickled_error",
             "area_inner",
+            "square_area",
+            "square_new",
+            "box_area",
+            "cell_count",
+            "count",
+            "new",
+            "type",
         ] {
             assert!(
                 lib.contains(&format!("#[pyo3(name = \"{name}\", signature")),

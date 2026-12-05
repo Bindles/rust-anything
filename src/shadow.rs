@@ -53,6 +53,20 @@ pub(crate) fn manual_switch_advice(crate_dir: &Path, manifest: &Manifest) -> Opt
     Some(advice)
 }
 
+pub(crate) fn unsupported_shadow_advice(crate_dir: &Path, manifest: &Manifest) -> Option<String> {
+    if manifest.language == crate::lang::Lang::Powershell {
+        return Some(format!(
+            "there is no shadow module for PowerShell yet; once `diff` passes, `rust-anything \
+             enable {}` dot-sources {} at the end of the original file",
+            crate::app::cli_path(crate_dir),
+            crate_dir
+                .join(crate::codegen_powershell::wrapper_path(manifest))
+                .display()
+        ));
+    }
+    manual_switch_advice(crate_dir, manifest)
+}
+
 pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
     let manifest = Manifest::load(crate_dir)?;
     let crate_dir = crate_dir
@@ -91,18 +105,8 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
             exports: manifest.exports.iter().map(|f| f.name.clone()).collect(),
         });
     }
-    if let Some(advice) = manual_switch_advice(&crate_dir, &manifest) {
+    if let Some(advice) = unsupported_shadow_advice(&crate_dir, &manifest) {
         bail!("{advice}");
-    }
-    if manifest.language == crate::lang::Lang::Powershell {
-        bail!(
-            "there is no shadow module for PowerShell yet; once `diff` passes, `rust-anything \
-             enable {}` dot-sources {} at the end of the original file",
-            crate_dir.display(),
-            crate_dir
-                .join(crate::codegen_powershell::wrapper_path(&manifest))
-                .display()
-        );
     }
     if manifest.language == crate::lang::Lang::Ruby {
         let path = match out {

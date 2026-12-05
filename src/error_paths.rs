@@ -23,6 +23,8 @@ const PANICS: [&str; 5] = [
     "unreachable!(",
     "todo!(",
 ];
+/// How many functions the `error cases` detail names before "and N more".
+const ERROR_CASES_LISTED: usize = 3;
 
 /// An export whose original fails on some input, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -405,6 +407,16 @@ pub fn checks(crate_dir: &Path, manifest: &Manifest) -> Vec<Check> {
         .filter(|r| !failed.contains(&r.export))
         .map(|r| format!("{} fails at {}", r.export, r.site))
         .collect();
+    let shown: Vec<String> = raised
+        .iter()
+        .take(ERROR_CASES_LISTED)
+        .map(|r| format!("`{}`", r.export))
+        .collect();
+    let named = match (shown.split_last(), raised.len() - shown.len()) {
+        (_, more) if more > 0 => format!("{} and {more} more", shown.join(", ")),
+        (Some((last, rest)), _) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => shown.join(", "),
+    };
     let error_cases = Check {
         fix: None,
         name: "error cases",
@@ -413,10 +425,12 @@ pub fn checks(crate_dir: &Path, manifest: &Manifest) -> Vec<Check> {
             "the original fails on purpose nowhere".into()
         } else if unreached.is_empty() {
             if raised.len() == 1 {
-                "the 1 function that fails in the original has a recorded failing case".into()
+                format!(
+                    "the 1 function that raises an error on purpose ({named}) has a recorded failing case"
+                )
             } else {
                 format!(
-                    "each of the {} functions that fail in the original has a recorded failing case",
+                    "each of the {} functions that raise an error on purpose ({named}) has a recorded failing case",
                     raised.len()
                 )
             }
@@ -777,7 +791,7 @@ mod tests {
         assert!(checks_one[0].passed);
         assert_eq!(
             checks_one[0].detail,
-            "the 1 function that fails in the original has a recorded failing case"
+            "the 1 function that raises an error on purpose (`parse`) has a recorded failing case"
         );
 
         // 2 functions that fail: recorded
@@ -798,7 +812,39 @@ mod tests {
         assert!(checks_two[0].passed);
         assert_eq!(
             checks_two[0].detail,
-            "each of the 2 functions that fail in the original has a recorded failing case"
+            "each of the 2 functions that raise an error on purpose (`parse` and `second`) has a recorded failing case"
+        );
+
+        // 4 functions that fail: the first 3 are named
+        std::fs::write(
+            root.join("test.ts"),
+            "export function parse(s: string) {\n  if (!s) throw new Error('err');\n  return s;\n}\nexport function second(s: string) {\n  if (!s) throw new Error('err2');\n  return s;\n}\nexport function third(s: string) {\n  if (!s) throw new Error('err3');\n  return s;\n}\nexport function fourth(s: string) {\n  if (!s) throw new Error('err4');\n  return s;\n}\n",
+        )
+        .unwrap();
+        for (name, line) in [("third", 9), ("fourth", 13)] {
+            manifest.exports.push(crate::ts::exports::ExportedFn {
+                name: name.into(),
+                file: "test.ts".into(),
+                line,
+                ..Default::default()
+            });
+        }
+        std::fs::write(
+            dir.join("cases.jsonl"),
+            ["parse", "second", "third", "fourth"]
+                .iter()
+                .map(|f| {
+                    format!("{{\"fn\":\"{f}\",\"args\":[\"\"],\"error\":{{\"name\":\"Error\"}}}}\n")
+                })
+                .collect::<String>(),
+        )
+        .unwrap();
+
+        let checks_four = checks(&dir, &manifest);
+        assert!(checks_four[0].passed);
+        assert_eq!(
+            checks_four[0].detail,
+            "each of the 4 functions that raise an error on purpose (`parse`, `second`, `third` and 1 more) has a recorded failing case"
         );
 
         std::fs::remove_dir_all(&dir).unwrap();

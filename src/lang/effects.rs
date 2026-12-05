@@ -147,7 +147,17 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "out-file",
             "[console]::",
         ],
-        Lang::Swift => &["print(", "debugPrint(", "dump(", "NSLog(", "fputs("],
+        // "FileHandle" is how a command line tool writes to standard output
+        // and standard error; the recording keeps the return value only, so these print.
+        Lang::Swift => &[
+            "print(",
+            "debugPrint(",
+            "dump(",
+            "NSLog(",
+            "fputs(",
+            "FileHandle.standardOutput",
+            "FileHandle.standardError",
+        ],
     }
 }
 
@@ -173,6 +183,11 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "Path.home(",
             "Path.cwd(",
             "expanduser(",
+            "os.path.expanduser(",
+            "os.path.abspath(",
+            "os.getpid(",
+            "getpass.getuser(",
+            "tempfile.gettempdir(",
             "socket.gethostname(",
         ],
         Lang::Go => &[
@@ -207,6 +222,7 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "ENV[",
             "ENV.",
             "Dir.pwd",
+            "Dir.getwd",
             "Dir.home",
             "Etc.",
             "Dir.tmpdir",
@@ -215,6 +231,9 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "Process.pid",
             "Process.uid",
             "Gem.user_home",
+            "File.expand_path(",
+            "File.absolute_path(",
+            "$$",
         ],
         Lang::Php => &[
             "getenv(",
@@ -285,10 +304,22 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "crypto.randomInt(",
             // Also `process.hrtime.bigint()`.
             "process.hrtime",
+            // Seconds since the process started.
+            "process.uptime(",
+            // `Date()` without `new` is the current time as a string. The name boundary skips
+            // `x.Date(` and `toDate(`.
+            "Date(",
         ],
         Lang::Python => &[
             "time.time(",
+            "time.time_ns(",
             "time.monotonic(",
+            "time.monotonic_ns(",
+            "time.perf_counter(",
+            "time.perf_counter_ns(",
+            "os.urandom(",
+            // An aliased import (`from time import time as now_s`) is not seen here: this list
+            // reads the text, and `now_s(` names nothing it knows. `analyze` resolves the alias.
             "datetime.now(",
             "datetime.utcnow(",
             "date.today(",
@@ -309,6 +340,11 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "System.currentTimeMillis(",
             "System.nanoTime(",
             ".now(",
+            // `java.util.Date` with no argument is the current time: `new Date()` in Java,
+            // `Date()` in Kotlin, and the full name. Only the full name is listed after a dot, so
+            // a method named `Date` on an object (`Stamp.Date()`) does not match.
+            "Date()",
+            "java.util.Date()",
             "new Random(",
             "Math.random(",
             "UUID.randomUUID(",
@@ -358,6 +394,13 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "gmmktime(",
             "strtotime(",
             "gettimeofday(",
+            // The date objects read now when given no time or a relative one, as `strtotime`
+            // does; `new \DateTime(` matches too, since a leading `\` names the global class.
+            "DateTime(",
+            "DateTimeImmutable(",
+            "date_create(",
+            "date_create_immutable(",
+            "hrtime(",
         ],
         Lang::Csharp => &[
             "DateTime.Now",
@@ -709,6 +752,9 @@ fn is_ident(c: char) -> bool {
 /// is a fixed date.
 const NOW_WITHOUT_ARGUMENTS: &[&str] = &["Time.new"];
 
+/// Members whose name is exactly this much: a longer identifier names another property.
+const WHOLE_MEMBERS: &[&str] = &["FileHandle.standardOutput", "FileHandle.standardError"];
+
 /// Whether `rest`, the text right after such a call, passes it an argument: `(2000, 1, 1)`, or
 /// `2000, 1, 1` with no parentheses. `()`, `.year`, the end of the line and a keyword such as
 /// `if` pass none.
@@ -735,23 +781,36 @@ fn passes_arguments(rest: &str) -> bool {
 }
 
 /// Positions of `needle` in `hay` that do not continue a longer name before them, nor, for a
-/// method name such as `.sample`, after them (`.sample_rate`, `.samples`). A call of
-/// `NOW_WITHOUT_ARGUMENTS` that passes an argument is not one.
+/// method name such as `.sample`, after them (`.sample_rate`, `.samples`). A needle ending in `(`
+/// also matches spaces or tabs between the name and `(` (e.g. `getenv ('HOME')`, `time (NULL)`).
+/// A call of `NOW_WITHOUT_ARGUMENTS` that passes an argument is not one.
 fn find_all<'a>(hay: &'a str, needle: &'a str) -> impl Iterator<Item = usize> + 'a {
     let method = needle.starts_with('.') && needle.chars().next_back().is_some_and(is_ident);
     let now = NOW_WITHOUT_ARGUMENTS.contains(&needle);
-    hay.match_indices(needle).filter_map(move |(i, _)| {
+    let (search, call_open) = match needle.strip_suffix('(') {
+        Some(stem) if !stem.is_empty() => (stem, true),
+        _ => (needle, false),
+    };
+    // These two name a property, so a longer member such as FileHandle.standardOutputEnabled
+    // is a different one and does not print. Other qualified needles are effects whatever
+    // follows them: Environment.TickCount64 still reads the clock.
+    let whole = WHOLE_MEMBERS.contains(&needle);
+    hay.match_indices(search).filter_map(move |(i, _)| {
         let before = hay[..i].chars().next_back();
         let first = needle.chars().next().unwrap_or(' ');
         // `pprint(` is not `print(`, `x.print(` is not a global print, and neither are
         // `$request->date(` or `ops->time(` (#1397).
+        // A spread (`[...Date()]`) is not a member access.
+        let spread = hay[..i].ends_with("...");
         let continues = (before.is_some_and(|c| (is_ident(first) && is_ident(c)) || c == '.')
+            && !spread
             || after_member_operator(&hay[..i]))
-            && !after_system_namespace(&hay[..i]);
-        let rest = &hay[i + needle.len()..];
-        let longer = (method || now) && rest.starts_with(is_ident);
+            && !after_system_namespace(&hay[..i], whole);
+        let rest = &hay[i + search.len()..];
+        let call_ok = !call_open || rest.trim_start_matches([' ', '\t']).starts_with('(');
+        let longer = (method || now || whole) && rest.starts_with(is_ident);
         let fixed = now && passes_arguments(rest);
-        ((!continues || needle.starts_with('$')) && !longer && !fixed).then_some(i)
+        ((!continues || needle.starts_with('$')) && call_ok && !longer && !fixed).then_some(i)
     })
 }
 
@@ -787,7 +846,13 @@ const SYSTEM_NAMESPACES: &[&str] = &["System.IO.", "System.Diagnostics.", "Syste
 /// `System.IO.`, `System.Diagnostics.`, `global::System.`): `System.DateTime.Now` is
 /// `DateTime.Now`, while `x.Now` and `obj.Random` after any other name are members of something
 /// else.
-fn after_system_namespace(before: &str) -> bool {
+fn after_system_namespace(before: &str, whole_member: bool) -> bool {
+    // `System.` is a .NET namespace, and no .NET type owns a `standardOutput` member: every
+    // whole-member needle is Swift's `FileHandle`, so a user-defined `System.FileHandle` there
+    // must not slip past the left-boundary check just because of the prefix.
+    if whole_member {
+        return false;
+    }
     SYSTEM_NAMESPACES.iter().any(|ns| {
         before.strip_suffix(ns).is_some_and(|head| {
             head.strip_suffix("global::").is_some()
@@ -1101,7 +1166,11 @@ pub fn observed(lang: Lang, params: &[&str], code: &str) -> Observed {
 
 /// A Python `print(x, file=f)` goes where `f` says, not to standard output.
 fn writes_elsewhere(lang: Lang, call: &str) -> bool {
-    lang == Lang::Python && call.starts_with("print(") && call.contains("file=")
+    lang == Lang::Python
+        && call
+            .strip_prefix("print")
+            .is_some_and(|rest| rest.trim_start_matches([' ', '\t']).starts_with('('))
+        && call.contains("file=")
 }
 
 /// Why an export with these parameters and this body cannot be checked by its return value:
@@ -1212,7 +1281,14 @@ fn is_time_only(text: &str) -> bool {
     });
     // Six digits in a row are a compact date (`20240229`, `240229`).
     let compact_date = b.split(|c| !c.is_ascii_digit()).any(|run| run.len() >= 6);
-    b.contains(&b':') && b.iter().any(u8::is_ascii_digit) && !date_mark && !compact_date
+    if date_mark || compact_date || !b.iter().any(u8::is_ascii_digit) {
+        return false;
+    }
+    // `9 AM`, `9pm`, `12 am`: an hour with a meridiem and no colon is still a time (issue #1456).
+    let meridiem = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .any(|word| matches!(word.to_ascii_lowercase().as_str(), "am" | "pm"));
+    b.contains(&b':') || meridiem
 }
 
 /// Whether a .NET date format reads a time and no date: `HH:mm`, `HHmm`, `h:mm tt`, or the
@@ -1224,7 +1300,9 @@ fn is_time_only_format(format: &str) -> bool {
         return matches!(f, "t" | "T");
     }
     let fields: String = f.chars().filter(char::is_ascii_alphabetic).collect();
-    !fields.contains(['d', 'M', 'y', 'g']) && fields.contains(['H', 'h'])
+    // Any time field counts, not only the hour: `mm:ss` and `ss.fff` read a time and no date
+    // (issue #1456). `d`, `M`, `y` and `g` still make it a date.
+    !fields.contains(['d', 'M', 'y', 'g']) && fields.contains(['H', 'h', 'm', 's', 'f'])
 }
 
 /// PowerShell allows spaces between `::` and a static member (`[datetime]:: Now`); the lists
@@ -1592,6 +1670,7 @@ mod tests {
         // Standard error and a file object are not captured.
         for code in [
             "def f(s):\n    print(s, file=sys.stderr)\n    return s",
+            "def f(s):\n    print (s, file=sys.stderr)\n    return s",
             "def f(s):\n    sys.stderr.write(s)\n    return s",
         ] {
             assert!(
@@ -1714,6 +1793,57 @@ mod tests {
         }
     }
 
+    /// A Swift command line tool writes through FileHandle, which the recording does not
+    /// capture: such a function prints, so a port that writes nothing must not pass on its
+    /// return value alone.
+    #[test]
+    fn swift_file_handle_writes_are_prints() {
+        assert!(
+            reason(
+                Lang::Swift,
+                &[],
+                "func f() -> Int { FileHandle.standardOutput.write(Data()); return 2 }",
+            )
+            .is_some()
+        );
+        assert!(
+            reason(
+                Lang::Swift,
+                &[],
+                "func f() -> Int { FileHandle.standardError.write(Data()); return 2 }",
+            )
+            .is_some()
+        );
+        assert!(
+            reason(
+                Lang::Swift,
+                &[],
+                "func f() -> Int { _ = FileHandle.standardOutputEnabled; return 2 }",
+            )
+            .is_none()
+        );
+        // Reading is not writing, and `standardInput` shares the `FileHandle.standard` prefix
+        // with the two names above without being one of them.
+        assert!(
+            reason(
+                Lang::Swift,
+                &[],
+                "func f() -> Int { _ = FileHandle.standardInput; return 2 }",
+            )
+            .is_none()
+        );
+        // A user-defined `System.FileHandle` is not the standard library's, so the .NET
+        // namespace exemption must not apply to whole-member names.
+        assert!(
+            reason(
+                Lang::Swift,
+                &[],
+                "func f() -> Int { System.FileHandle.standardOutput.write(Data()); return 2 }",
+            )
+            .is_none()
+        );
+    }
+
     #[test]
     fn prints_are_found_but_not_look_alikes() {
         assert!(reason(Lang::Ts, &[], "function f(){ console.log(1); return 2 }").is_some());
@@ -1772,6 +1902,20 @@ mod tests {
                 Lang::Python,
                 "def f(x):\n    return os.environ.get('HOME', '') + x",
             ),
+            (
+                Lang::Python,
+                "def f(x):\n    return os.path.expanduser('~/' + x)",
+            ),
+            (Lang::Python, "def f(x):\n    return str(os.getpid()) + x"),
+            (
+                Lang::Python,
+                "def f(x):\n    return os.path.join(tempfile.gettempdir(), x)",
+            ),
+            (
+                Lang::Python,
+                "def f(x):\n    return getpass.getuser() + ':' + x",
+            ),
+            (Lang::Python, "def f(x):\n    return os.path.abspath(x)"),
             (Lang::Ts, "function f(x){ return process.env.HOME + x }"),
             (Lang::Ts, "function f(x){ return os.tmpdir() + x }"),
             (
@@ -1804,8 +1948,15 @@ mod tests {
             ),
             (Lang::Ruby, "def self.f(x)\n  ENV.fetch('HOME') + x\nend"),
             (Lang::Ruby, "def self.f(x)\n  File.join(Dir.tmpdir, x)\nend"),
+            (Lang::Ruby, "def self.f(x)\n  File.join(Dir.getwd, x)\nend"),
+            (
+                Lang::Ruby,
+                "def self.f(x)\n  File.expand_path(\"~/\" + x)\nend",
+            ),
+            (Lang::Ruby, "def self.f(x)\n  \"#{x}-#{$$}\"\nend"),
             (Lang::Ruby, "def self.f(x)\n  Socket.gethostname + x\nend"),
             (Lang::Php, "function f($x) { return getenv('HOME') . $x; }"),
+            (Lang::Php, "function f($x) { return getenv ('HOME') . $x; }"),
             (
                 Lang::Php,
                 "function f($x) { return sys_get_temp_dir() . $x; }",
@@ -1827,6 +1978,10 @@ mod tests {
             (
                 Lang::C,
                 "int f(int x) {\n    return getenv(\"HOME\") ? x : 0;\n}",
+            ),
+            (
+                Lang::C,
+                "int f(int x) {\n    return getenv (\"HOME\") ? x : 0;\n}",
             ),
             (
                 Lang::C,
@@ -1926,7 +2081,15 @@ mod tests {
             )
             .is_some()
         );
-        // C's finer clocks (#1319).
+        // C's finer clocks (#1319) and GNU-style space before `(` (#1499).
+        assert!(
+            reason(
+                Lang::C,
+                &[],
+                "long stamp(void) { return (long) time (NULL); }\n"
+            )
+            .is_some()
+        );
         for code in [
             "long now_ns(void) {\n    struct timespec ts;\n    clock_gettime(CLOCK_MONOTONIC, &ts);\n    return ts.tv_sec;\n}\n",
             "long now_us(void) {\n    struct timeval tv;\n    gettimeofday(&tv, 0);\n    return tv.tv_sec;\n}\n",
@@ -1943,6 +2106,52 @@ mod tests {
             );
         }
         assert!(reason(Lang::Ruby, &[], "def self.roll\n  Random::rand(6)\nend\n").is_some());
+        // `java.util.Date` with no argument is the current time (#1446).
+        for (lang, file, code) in [
+            (
+                Lang::Java,
+                "Stamp.java",
+                "class Stamp { static long f() { return new Date().getTime(); } }",
+            ),
+            (
+                Lang::Java,
+                "Stamp.java",
+                "class Stamp { static long f() { return new java.util.Date().getTime(); } }",
+            ),
+            (
+                Lang::Kotlin,
+                "Clock.kt",
+                "fun epochSeconds(): Long = Date().time / 1000\n",
+            ),
+        ] {
+            assert!(reason(lang, &[], code).is_some(), "{lang:?}: {code}");
+            let facts = crate::lang::scan(lang, file, code);
+            assert!(
+                facts
+                    .risks
+                    .contains_key(&crate::risks::Risk::ClockAndRandom),
+                "{code}: {:?}",
+                facts.risks
+            );
+        }
+        // A method named `Date` on an object is not the constructor.
+        assert_eq!(
+            reason(
+                Lang::Java,
+                &[],
+                "class Stamp { static long f() { return Stamp.Date(); } }"
+            ),
+            None
+        );
+        // A `Date` built from a value is not the clock.
+        assert_eq!(
+            reason(
+                Lang::Java,
+                &[],
+                "class Stamp { static long f(long ms) { return new Date(ms).getTime(); } }"
+            ),
+            None
+        );
         for (lang, code) in [
             (
                 Lang::Kotlin,
@@ -1967,7 +2176,38 @@ mod tests {
             ),
             None
         );
-        for body in ["process.hrtime.bigint()", "crypto.randomInt(6)"] {
+        // #1320
+        for body in ["time.time_ns()", "time.perf_counter()", "os.urandom(8)"] {
+            let code = format!("def f():\n    return {body}\n");
+            assert!(reason(Lang::Python, &[], &code).is_some(), "{body}");
+        }
+        // A method named `Date` on an object is not the global one. A `.` with spaces after it
+        // is not read as a member access: in PHP it joins strings (`'year: ' . date('Y')`).
+        for body in ["x.Date()", "toDate()"] {
+            let code = format!("export function f() {{\n  return {body}\n}}\n");
+            assert_eq!(reason(Lang::Ts, &[], &code), None, "{body}");
+        }
+        for code in [
+            "<?php
+function f(): string { return 'year: ' . date('Y'); }
+",
+            "<?php
+function f(): string {
+    return 'year: ' .
+        date('Y');
+}
+",
+        ] {
+            assert!(reason(Lang::Php, &[], code).is_some(), "{code}");
+        }
+        for body in [
+            "process.hrtime.bigint()",
+            "crypto.randomInt(6)",
+            // #1451
+            "Date().slice(4, 15)",
+            "[...Date()].length",
+            "Math.floor(process.uptime())",
+        ] {
             let code = format!("export function f() {{\n  return {body}\n}}\n");
             assert!(reason(Lang::Ts, &[], &code).is_some(), "{body}");
         }
@@ -2272,6 +2512,31 @@ mod tests {
                 "<?php\nfunction f() { return strtotime('tomorrow'); }\n",
                 Risk::ClockAndRandom,
             ),
+            // #1308
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return (new DateTime())->format('Y'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return (new \\DateTimeImmutable())->format('Y'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return date_create()->format('Y'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "x.php",
+                "<?php\nfunction f() { return hrtime(true); }\n",
+                Risk::ClockAndRandom,
+            ),
             (
                 Lang::Php,
                 "deck.php",
@@ -2434,6 +2699,21 @@ mod tests {
                 facts.risks
             );
         }
+        // A meridiem without a colon, and a format with no date field, are times too (#1456).
+        for code in [
+            "function F { [datetime]::Parse('9 AM') }\n",
+            "function F { [datetime]::Parse('9pm') }\n",
+            "function F { [datetime]::Parse('12 am') }\n",
+            "function F { [datetime]::ParseExact('05:30', 'mm:ss', $null) }\n",
+            "function F { [datetime]::ParseExact('05.250', 'ss.fff', $null) }\n",
+        ] {
+            let facts = crate::lang::scan(Lang::Powershell, "x.ps1", code);
+            assert_eq!(
+                facts.risks.get(&Risk::ClockAndRandom),
+                Some(&vec![1]),
+                "{code}"
+            );
+        }
         for code in [
             "function F { [datetime]::IsLeapYear(2024) }\n",
             "function F { [datetime]::DaysInMonth(2024, 2) }\n",
@@ -2498,6 +2778,12 @@ mod tests {
             "func f() -> String? { return [\"a\", \"b\"].randomElement() }\n",
         );
         assert!(facts.risks.contains_key(&Risk::ClockAndRandom));
+        let facts = crate::lang::scan(
+            Lang::Php,
+            "src/paths.php",
+            "<?php\nfunction home(string $sub): string {\n    return getenv ('HOME') . \"/\" . $sub;\n}\n",
+        );
+        assert_eq!(facts.risks.get(&Risk::SharedState), Some(&vec![3]));
     }
 
     #[test]

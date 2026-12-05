@@ -19,12 +19,12 @@ rust-anything go --agent claude -- python3 app.py
 | Record | Generate ஆன cases கூடவே, அந்த command உண்மையில செய்யற calls-ஐயும் record பண்ணும் |
 | Port | `TASK.md` எழுதி `src/port.rs`-ஐ agent கிட்ட கொடுக்கும்: `claude`, `codex`, அல்லது stdin-ல prompt படிக்கிற எந்த command வேணாலும் இருக்கலாம். Fail ஆகுற cases திரும்பவும் அதுக்குப் போகும், `--rounds` turns வரைக்கும். `--agent` கொடுக்கலன்னா இங்கயே நின்னுரும்; நீங்களே port பண்ணிட்டு அதே command-ஐத் திரும்ப run பண்ணுங்க |
 | Check | Build, [diff](/docs/concepts/diff), [gate](/docs/concepts/gate) மற்றும் [bench](/docs/concepts/bench) |
-| Switch on | எல்லா cases-உம் match ஆகி, gate pass ஆகி, callers call பண்ணும்போது port original-ஐ விட மெதுவா இல்லாதபோது மட்டும் `enable` பண்ணும் ([On மற்றும் off பண்ணுங்க](/docs/concepts/switch)). ஒவ்வொரு item-க்கும் ஒரு தடவை call ஆகுற சின்ன function வழக்கமா மெதுவாதான் இருக்கும்: அப்போ `go` அதை off பண்ணி வச்சுட்டு, loop-ல இருந்து call பண்ண வேண்டிய batch class-ஐயோ, இல்ல சேர்த்து port பண்ண வேண்டிய caller-ஐயோ சொல்லும் |
+| Switch on | TS/JS மற்றும் Python-க்கு, எல்லா cases-உம் match ஆகி, gate pass ஆகி, callers call பண்ணும்போது port original-ஐ விட மெதுவா இல்லாதபோது மட்டும் `enable` பண்ணும் ([On மற்றும் off பண்ணுங்க](/docs/concepts/switch)). Go, Java மற்றும் Ruby-க்கு, எல்லா cases-உம் match ஆகி gate pass ஆனதும் நின்னுடும்; shadow module-ஐ switch பண்ண `rust-anything shadow`-ஐ சொல்லும். ஒவ்வொரு item-க்கும் ஒரு தடவை call ஆகுற சின்ன function வழக்கமா மெதுவாதான் இருக்கும்: அப்போ `go` அதை off பண்ணி வச்சுட்டு, loop-ல இருந்து call பண்ண வேண்டிய batch class-ஐயோ, இல்ல சேர்த்து port பண்ண வேண்டிய caller-ஐயோ சொல்லும் |
 
 அப்புறம் pull request-க்காக அதை அளந்து பாருங்க:
 
 ```sh
-rust-anything report rust/dedupe-rs     # report/REPORT.md மற்றும் report/card.svg
+rust-anything report rust/dedupe-rs     # rust/dedupe-rs/report/REPORT.md மற்றும் card.svg
 rust-anything disable rust/dedupe-rs    # byte-க்கு-byte பழைய original-க்கே திரும்பிடும்
 ```
 

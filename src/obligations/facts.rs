@@ -61,11 +61,16 @@ pub(super) fn on_stack_for<T: Send>(source: &str, work: &(dyn Fn() -> T + Sync))
     on_stack_of(source.len(), work)
 }
 
+/// The stack for work that reads files of which the biggest is `bytes` long.
+pub(crate) fn stack_for(bytes: usize) -> usize {
+    bytes
+        .saturating_mul(STACK_PER_SOURCE_BYTE)
+        .clamp(MIN_STACK, MAX_STACK)
+}
+
 /// Like `on_stack_for`, for work that reads files of which the biggest is `bytes` long.
 pub(super) fn on_stack_of<T: Send>(bytes: usize, work: &(dyn Fn() -> T + Sync)) -> T {
-    let stack = bytes
-        .saturating_mul(STACK_PER_SOURCE_BYTE)
-        .clamp(MIN_STACK, MAX_STACK);
+    let stack = stack_for(bytes);
     std::thread::scope(|scope| {
         match std::thread::Builder::new()
             .stack_size(stack)

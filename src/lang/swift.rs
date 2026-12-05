@@ -227,6 +227,49 @@ const GRAPHEME_MEMBERS: &[&str] = &[
     "utf16",
 ];
 
+/// The two sides of an arithmetic expression.
+fn operands(node: Node) -> impl Iterator<Item = Node> {
+    ["lhs", "rhs"]
+        .into_iter()
+        .filter_map(move |side| node.child_by_field_name(side))
+}
+
+/// `x / 2.0`: a `Double` result is infinity or NaN where an `Int` would trap.
+fn has_float_operand(node: Node) -> bool {
+    operands(node).any(|side| side.kind() == "real_literal")
+}
+
+/// `"a" + s`, and `s + "/" + t`, whose left side is such a join: strings cannot overflow.
+/// Walked with a list, not recursion, and each node is answered once in `joins`: generated code
+/// can chain thousands of additions.
+fn is_string_join(node: Node, source: &str, joins: &mut HashMap<usize, bool>) -> bool {
+    let mut pending = vec![(node, false)];
+    while let Some((side, sides_read)) = pending.pop() {
+        if joins.contains_key(&side.id()) {
+            continue;
+        }
+        let joined = match side.kind() {
+            "line_string_literal" | "multi_line_string_literal" | "raw_string_literal" => true,
+            "additive_expression"
+                if side
+                    .child_by_field_name("op")
+                    .is_some_and(|op| text(op, source) == "+") =>
+            {
+                if !sides_read {
+                    // Back after both sides have their answer.
+                    pending.push((side, true));
+                    pending.extend(operands(side).map(|s| (s, false)));
+                    continue;
+                }
+                operands(side).any(|s| joins.get(&s.id()) == Some(&true))
+            }
+            _ => false,
+        };
+        joins.insert(side.id(), joined);
+    }
+    joins.get(&node.id()) == Some(&true)
+}
+
 pub fn scan(source: &str) -> FileFacts {
     let mut facts = FileFacts {
         loc: syntax::loc(source, crate::lang::Lang::Swift),
@@ -245,6 +288,7 @@ pub fn scan(source: &str) -> FileFacts {
             .or_default()
             .push(syntax::line(node))
     };
+    let mut joins = HashMap::new();
     syntax::walk(root, |node| match node.kind() {
         "import_declaration" => {
             let Some(module) = named_children(node)
@@ -283,7 +327,10 @@ pub fn scan(source: &str) -> FileFacts {
             let op = node
                 .child_by_field_name("op")
                 .map_or("", |o| text(o, source));
-            if matches!(op, "+" | "-" | "*" | "/" | "%") {
+            if matches!(op, "+" | "-" | "*" | "/" | "%")
+                && !has_float_operand(node)
+                && !is_string_join(node, source, &mut joins)
+            {
                 add(&mut facts, Risk::SwiftTraps, node);
             }
         }
@@ -929,6 +976,21 @@ extension S { func more() {} }
     }
 
     #[test]
+    fn a_long_chain_of_additions_is_read_once() {
+        let terms = 20_000;
+        let source = format!(
+            "func total(a: Int) -> Int {{ return a{} }}",
+            " + a".repeat(terms)
+        );
+        let started = std::time::Instant::now();
+        let facts = scan(&source);
+        assert_eq!(facts.risks[&Risk::SwiftTraps].len(), terms);
+        // Reading the chain once takes well under a second; once per `+` takes minutes.
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_secs(20), "{took:?}");
+    }
+
+    #[test]
     fn scans_imports_and_swift_risks() {
         let src = "import Foundation\nimport Collections\n\nfunc f(s: String, d: [String: Int], r: Double) throws -> Int {\n    let n = s.count * 2\n    let x = d[\"a\"]!\n    if n < 0 { throw E.bad }\n    return \"\\(r)\".count + x\n}\n";
         let facts = scan(src);
@@ -954,6 +1016,35 @@ extension S { func more() {} }
             "{:?}",
             not.risks
         );
+        let traps = |body: &str| {
+            let facts = scan(&format!(
+                "func h(a: Int, b: Int, s: String, x: Double) {{\n    {body}\n}}\n"
+            ));
+            assert_eq!(facts.parse_errors, 0, "{body}");
+            facts.risks.contains_key(&Risk::SwiftTraps)
+        };
+        for body in [
+            "return \"a\" + s + \"b\"",
+            "return s + \"/\" + s",
+            "return \"\\(a)\" + s",
+            "return #\"a\"# + s",
+            "return \"\"\"\n    a\n    \"\"\" + s",
+            "return x / 2.0",
+            "return x * 0.5",
+            "return 1.5 - x",
+        ] {
+            assert!(!traps(body), "{body}");
+        }
+        for body in [
+            "return a + 1",
+            "return a / b",
+            "return a % b",
+            "return a * b + 1",
+            "return s.count + \"a\".count",
+            "return \"n=\" + String(a + b)",
+        ] {
+            assert!(traps(body), "{body}");
+        }
     }
 
     #[test]

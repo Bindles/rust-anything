@@ -530,6 +530,64 @@ fn write_unit(repo: &Path, name: &str, port: &str) {
     std::fs::write(unit.join("src/port.rs"), port).unwrap();
 }
 
+/// Issue #1324: a CLI recorded with no command is wired under its own name. Lift's "no unit is
+/// wired" blocker gives that name, as front-door does, rather than `--command <name>`.
+#[test]
+fn lift_names_the_root_command_front_door_wires() {
+    if !common::have("node") {
+        return;
+    }
+    let repo = one_off(
+        "root command",
+        &[(
+            "cli.js",
+            "console.log('hello ' + process.argv.slice(2).join(' '));\n",
+        )],
+    );
+    app::record(&RecordOptions {
+        repo: &repo,
+        run: &words("node cli.js"),
+        inputs: None,
+        normalize: &[],
+        name: None,
+        traps: false,
+        timeout_secs: None,
+        http: None,
+        server_args: None,
+        fresh: None,
+        pace_ms: None,
+        port: None,
+        float_tolerance: None,
+        float_files: &[],
+        effects: None,
+        ready_secs: None,
+        ready_request: None,
+        sandbox: false,
+    })
+    .unwrap();
+    let door = front_door::front_door(&FrontDoorOptions {
+        repo: &repo,
+        library: false,
+        check: false,
+        commands: &[],
+    })
+    .unwrap();
+    assert!(door.commands.is_empty(), "{:?}", door.commands);
+    let name = front_door::State::load(&repo).unwrap().name;
+    let blocked = lift::lift(&LiftOptions { repo: &repo }).unwrap();
+    std::fs::remove_dir_all(&repo).unwrap();
+    let wire_hint = format!(
+        "no unit is wired yet: run `rust-anything app wire {} <unit> --command {}` first",
+        app::cli_path(&repo),
+        app::cli_path(&name)
+    );
+    assert!(
+        blocked.blockers.iter().any(|b| b.contains(&wire_hint)),
+        "{:?}",
+        blocked.blockers
+    );
+}
+
 /// Issue #1477: a front door that answers commands in Rust before `units::dispatch` never reaches a
 /// wired unit, and a helper cannot be wired on its own. `wire` and `lift` say so instead of
 /// wiring a unit nothing calls.
@@ -741,6 +799,7 @@ pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
 /// Record, front door, wire every command to Rust, lift, then replay the pure binary with the
 /// original moved away: nothing may still need it.
 fn lift_end_to_end(repo: &Path, run: &str, semantics: &Semantics, original: &str) {
+    let original_bytes = std::fs::read(repo.join(original)).unwrap();
     app::record(&RecordOptions {
         repo,
         run: &words(run),
@@ -775,11 +834,13 @@ fn lift_end_to_end(repo: &Path, run: &str, semantics: &Semantics, original: &str
 
     let blocked = lift::lift(&LiftOptions { repo }).unwrap();
     assert!(!blocked.lifted);
+    // Issue #1324: the command names the repository, a unit and a command, as front-door does.
+    let wire_hint = format!(
+        "no unit is wired yet: run `rust-anything app wire {} <unit> --command <name>` first",
+        app::cli_path(repo)
+    );
     assert!(
-        blocked
-            .blockers
-            .iter()
-            .any(|b| b.contains("no unit is wired")),
+        blocked.blockers.iter().any(|b| b.contains(&wire_hint)),
         "{:?}",
         blocked.blockers
     );
@@ -901,6 +962,11 @@ fn lift_end_to_end(repo: &Path, run: &str, semantics: &Semantics, original: &str
         assert!(!cargo.contains("cdylib"), "{cargo}");
     }
     assert!(front_door::State::load(repo).unwrap().lifted);
+    assert_eq!(
+        std::fs::read(repo.join(original)).unwrap(),
+        original_bytes,
+        "lift left {original} in place, unchanged"
+    );
 
     let hidden = repo.join(format!("{original}.hidden"));
     std::fs::rename(repo.join(original), &hidden).unwrap();
@@ -1668,10 +1734,10 @@ fn a_library_front_door_names_the_folder_when_no_exports_are_read() {
         .output()
         .unwrap();
     let repo_name = repo.file_name().unwrap().to_str().unwrap().to_owned();
-    let suggested_command = format!(
-        "rust-anything app record {} -- <command>",
-        app::cli_path(repo.canonical().unwrap())
-    );
+    let cli_repo = app::cli_path(repo.canonical().unwrap());
+    let suggested_command = format!("rust-anything app record {cli_repo} -- <command>");
+    // Issue #1458: `--http` is a switch, so the server form must not give it a value.
+    let suggested_server = format!("rust-anything app record {cli_repo} --http -- <command>");
     std::fs::remove_dir_all(&repo).unwrap();
 
     assert!(!out.status.success(), "{out:?}");
@@ -1679,6 +1745,12 @@ fn a_library_front_door_names_the_folder_when_no_exports_are_read() {
     assert!(error.contains(&repo_name), "{error}");
     assert!(error.contains("as a library"), "{error}");
     assert!(error.contains(&suggested_command), "{error}");
+    assert!(error.contains(&suggested_server), "{error}");
+    assert!(
+        error.contains("add `--inputs <requests.jsonl>` before `--`"),
+        "{error}"
+    );
+    assert!(!error.contains("--http <"), "{error}");
     assert!(
         error.contains("check that this folder is its root"),
         "{error}"

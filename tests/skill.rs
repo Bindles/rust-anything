@@ -461,6 +461,26 @@ fn the_skill_names_every_language_profile_refuses() {
 }
 
 #[test]
+fn the_go_docs_describe_switching_and_report_location() {
+    let page = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("website/pages/en/docs/concepts/go.md"),
+    )
+    .unwrap();
+    let row = page
+        .lines()
+        .find(|line| line.starts_with("| Switch on |"))
+        .expect("go.md has a Switch on row");
+    assert!(
+        row.contains("shadow"),
+        "the Switch on row must name shadow for Go, Java and Ruby: {row}"
+    );
+    assert!(
+        page.contains("rust/dedupe-rs/report/REPORT.md"),
+        "the report comment must name the path inside the crate"
+    );
+}
+
+#[test]
 fn the_docs_name_every_language_bridge_refuses_batches_for() {
     let dir = std::env::temp_dir().join(format!("ra-batch-refusals-{}", std::process::id()));
     let skill = std::fs::read_to_string(skill_dir().join("SKILL.md")).unwrap();

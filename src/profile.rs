@@ -365,19 +365,20 @@ pub fn profile_for(
     command: &[String],
     lang: Option<Lang>,
 ) -> Result<Report> {
+    // The command to suggest, with the repository as the person gave it: copied as printed, it
+    // runs the same subcommand on the same folder.
+    let rerun = format!("rust-anything {caller} {}", crate::app::cli_path(root));
     if command.is_empty() {
-        bail!(
-            "give the workload to run after `--`, e.g. `rust-anything {caller} . -- node bench.mjs`"
-        );
+        bail!("give the workload to run after `--`, e.g. `{rerun} -- node bench.mjs`");
     }
     let root = crate::walk::resolve_workload_root(root, caller)?;
     let lang = lang.unwrap_or_else(|| Lang::detect(&root));
     let work = work_dir()?;
     let no_waits = |(functions, total_ms)| (functions, 0.0, total_ms);
     let (functions, unowned_ms, total_ms) = match lang {
-        Lang::Ts => node(&root, command, work.path())?,
-        Lang::Python => python(&root, command, work.path())?,
-        Lang::Go => no_waits(go(&root, command, work.path())?),
+        Lang::Ts => node(&root, command, work.path(), caller)?,
+        Lang::Python => python(&root, command, work.path(), &rerun)?,
+        Lang::Go => no_waits(go(&root, command, work.path(), &rerun)?),
         Lang::Java => no_waits(java(&root, command, work.path())?),
         Lang::Kotlin => bail!(
             "`{caller}` does not run Kotlin workloads yet; use JFR (`jfr print --stack-depth 256`) \
@@ -552,11 +553,12 @@ fn node_launch(
     refused: Option<&str>,
     dir: &Path,
     inherited: &str,
+    caller: &str,
 ) -> Result<NodeLaunch> {
     if let Some(version) = refused {
         if !is_node(&command[0]) {
             bail!(
-                "this Node ({version}) refuses --cpu-prof in NODE_OPTIONS, so `profile` cannot reach \
+                "this Node ({version}) refuses --cpu-prof in NODE_OPTIONS, so `{caller}` cannot reach \
                  the node that `{}` starts. Run the script with `node` directly, or use a newer Node \
                  (24 allows it).",
                 command[0]
@@ -583,7 +585,7 @@ fn node_launch(
     })
 }
 
-fn node(root: &Path, command: &[String], work: &Path) -> Result<Waited> {
+fn node(root: &Path, command: &[String], work: &Path, caller: &str) -> Result<Waited> {
     let dir = work.join("node");
     std::fs::create_dir_all(&dir)?;
     let probed = if is_node(&command[0]) {
@@ -593,7 +595,7 @@ fn node(root: &Path, command: &[String], work: &Path) -> Result<Waited> {
     };
     let refused = node_refusing_cpu_prof_option(probed, root);
     let inherited = std::env::var("NODE_OPTIONS").unwrap_or_default();
-    let launch = node_launch(command, refused.as_deref(), &dir, &inherited)?;
+    let launch = node_launch(command, refused.as_deref(), &dir, &inherited, caller)?;
     let mut run = Command::new(&command[0]);
     run.stdout(std::io::stderr())
         .args(&launch.args)
@@ -780,15 +782,13 @@ for (file, line, name), (cc, nc, tt, ct, callers) in stats.items():
 json.dump(out, open(sys.argv[2], "w"))
 "#;
 
-fn python(root: &Path, command: &[String], work: &Path) -> Result<Waited> {
+fn python(root: &Path, command: &[String], work: &Path, rerun: &str) -> Result<Waited> {
     let program = Path::new(&command[0])
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if !program.starts_with("python") {
-        bail!(
-            "for Python, give the interpreter and script: `rust-anything profile . -- python3 bench.py`"
-        );
+        bail!("for Python, give the interpreter and script: `{rerun} -- python3 bench.py`");
     }
     let stats = work.join("profile.pstats");
     let start = std::time::Instant::now();
@@ -1349,14 +1349,19 @@ fn parse_pprof_raw(root: &Path, raw: &str) -> Vec<(Vec<Option<Key>>, f64)> {
 
 /// Go: `go test` with `-cpuprofile` (Go has no profiler to attach from outside), read with
 /// `go tool pprof -raw`.
-fn go(root: &Path, command: &[String], work: &Path) -> Result<(HashMap<Key, Acc>, f64)> {
+fn go(
+    root: &Path,
+    command: &[String],
+    work: &Path,
+    rerun: &str,
+) -> Result<(HashMap<Key, Acc>, f64)> {
     let program = Path::new(&command[0])
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if program != "go" || command.get(1).map(String::as_str) != Some("test") {
         bail!(
-            "for Go, profile a benchmark or test: `rust-anything profile . -- go test -run XXX -bench . ./pkg` \
+            "for Go, profile a benchmark or test: `{rerun} -- go test -run XXX -bench . ./pkg` \
              (Go profiles only from inside the process; `go test` adds -cpuprofile)"
         );
     }
@@ -2868,7 +2873,7 @@ mod tests {
         let dir = crate::app::temp_dir("profile with spaces").unwrap();
         let root = dir.canonicalize().unwrap();
         let command = ["node".into(), "-e".into(), "console.log('workload')".into()];
-        let result = super::node(&root, &command, &root);
+        let result = super::node(&root, &command, &root, "profile");
         std::fs::remove_dir_all(dir).unwrap();
         assert!(result.unwrap().2 > 0.0);
     }
@@ -3441,6 +3446,7 @@ mod tests {
             Some("v22.14.0"),
             dir,
             "",
+            "profile",
         )
         .unwrap();
         assert_eq!(
@@ -3461,16 +3467,26 @@ mod tests {
             Some("v20.0.0"),
             dir,
             "",
+            "profile",
         )
         .unwrap();
         assert_eq!(by_path.args[0], "--cpu-prof");
 
         // A wrapper starts node itself, so only NODE_OPTIONS could reach it: say why it cannot.
-        let err =
-            node_launch(&cmd(&["npx", "tsx", "app.ts"]), Some("v22.14.0"), dir, "").unwrap_err();
+        // The refusal names the subcommand that was run: `go` shares this with `profile`.
+        let err = node_launch(
+            &cmd(&["npx", "tsx", "app.ts"]),
+            Some("v22.14.0"),
+            dir,
+            "",
+            "go",
+        )
+        .unwrap_err();
         let err = err.to_string();
         assert!(
-            err.contains("v22.14.0") && err.contains("`npx`") && err.contains("`node` directly"),
+            err.contains("v22.14.0")
+                && err.contains("so `go` cannot reach the node that `npx` starts")
+                && err.contains("`node` directly"),
             "{err}"
         );
 
@@ -3480,6 +3496,7 @@ mod tests {
             None,
             dir,
             "--max-old-space-size=4096",
+            "profile",
         )
         .unwrap();
         assert_eq!(launch.args, cmd(&["run", "bench"]));

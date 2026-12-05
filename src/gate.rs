@@ -4046,7 +4046,7 @@ mod tests {
                 Check {
                     name: "error cases",
                     passed: true,
-                    detail: "the 1 function that fails in the original has a recorded failing case"
+                    detail: "the 1 function that raises an error on purpose (`chunk`) has a recorded failing case"
                         .into(),
                     fix: None,
                 },

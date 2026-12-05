@@ -519,6 +519,10 @@ pub fn scan(source: &str) -> FileFacts {
                 "globals" | "locals" | "vars" => add(&mut facts, Risk::Reflection, node),
                 "time.time"
                 | "time.time_ns"
+                | "time.monotonic"
+                | "time.monotonic_ns"
+                | "time.perf_counter"
+                | "time.perf_counter_ns"
                 | "time.localtime"
                 | "time.gmtime"
                 | "time.strftime"
@@ -2389,6 +2393,14 @@ mod tests {
             ),
             (
                 "import random\ndef f():\n    return random.random()\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "import time\ndef f():\n    return time.perf_counter()\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "from time import monotonic_ns\ndef f():\n    return monotonic_ns()\n",
                 Risk::ClockAndRandom,
             ),
             (

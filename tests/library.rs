@@ -126,11 +126,13 @@ fn the_public_api_is_found_in_every_language() {
         assert_eq!(state.kind, AppKind::Library);
         let blocked = lift::lift(&LiftOptions { repo: &repo }).unwrap();
         assert!(!blocked.lifted);
+        // Issue #1324: a library is wired with its unit crate and no flag, as front-door says.
+        let wire_hint = format!(
+            "no unit is wired yet: run `rust-anything app wire {} <unit crate>` first",
+            rust_anything::app::cli_path(&repo)
+        );
         assert!(
-            blocked
-                .blockers
-                .iter()
-                .any(|b| b.contains("no unit is wired")),
+            blocked.blockers.iter().any(|b| b.contains(&wire_hint)),
             "{name}: {:?}",
             blocked.blockers
         );
@@ -213,6 +215,38 @@ fn a_ts_library_moves_unit_by_unit() {
     .unwrap();
     assert!(!broken.failures.is_empty());
     assert!(broken.failures.iter().all(|f| f.case == "text: shout"));
+    std::fs::remove_dir_all(&repo).unwrap();
+}
+
+#[test]
+fn a_php_library_unit_cannot_be_wired() {
+    let repo = fixture("php-functions");
+    front_door::front_door(&FrontDoorOptions {
+        repo: &repo,
+        library: true,
+        check: false,
+        commands: &[],
+    })
+    .unwrap();
+    let unit = bridged(&repo, "src/");
+    for skip_gate in [true, false] {
+        let error = front_door::wire(&WireOptions {
+            repo: &repo,
+            unit: unit.to_str().unwrap(),
+            commands: &[],
+            routes: &[],
+            skip_gate,
+            check: false,
+        })
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.starts_with("`app wire` cannot wire a PHP library unit"),
+            "{error}"
+        );
+        assert!(error.contains("require "), "{error}");
+        assert!(State::load(&repo).unwrap().units.is_empty());
+    }
     std::fs::remove_dir_all(&repo).unwrap();
 }
 

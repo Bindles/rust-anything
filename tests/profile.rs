@@ -379,6 +379,49 @@ fn go_names_itself_when_the_language_is_not_profiled() {
     assert!(!stderr.contains("`profile` does not run"), "{stderr}");
 }
 
+/// Issue #1309: a workload `go` or `profile` cannot run names the subcommand that was run and the
+/// repository as it was given, so the suggested command works when copied. The check comes before
+/// the workload starts, so neither Python nor Go is needed.
+#[test]
+fn the_workload_hint_names_the_subcommand_and_the_repository() {
+    let tmp = TempDir::new("workload-hint");
+    let py = tmp.path().join("py app");
+    std::fs::create_dir_all(&py).unwrap();
+    std::fs::write(py.join("main.py"), "print(1)\n").unwrap();
+    let go = tmp.path().join("goapp");
+    std::fs::create_dir_all(&go).unwrap();
+    std::fs::write(go.join("go.mod"), "module goapp\n\ngo 1.22\n").unwrap();
+    std::fs::write(go.join("main.go"), "package main\n\nfunc main() {}\n").unwrap();
+
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_rust-anything"))
+            .current_dir(tmp.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?} succeeded");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let py_app = rust_anything::app::cli_path("py app");
+    let python = |sub: &str| format!("`rust-anything {sub} {py_app} -- python3 bench.py`");
+    let go_test =
+        |sub: &str| format!("`rust-anything {sub} goapp -- go test -run XXX -bench . ./pkg`");
+    let cases: [(&[&str], String); 5] = [
+        (&["go", "py app", "--", "./run.sh"], python("go")),
+        (&["go", "--root", "py app", "--", "./run.sh"], python("go")),
+        (&["profile", "py app", "--", "./run.sh"], python("profile")),
+        (&["go", "goapp", "--", "./run.sh"], go_test("go")),
+        (&["profile", "goapp", "--", "./run.sh"], go_test("profile")),
+    ];
+    for (args, hint) in cases {
+        let stderr = run(args);
+        assert!(stderr.contains(&hint), "{args:?}: {stderr}");
+        if args[0] == "go" {
+            assert!(!stderr.contains("rust-anything profile"), "{stderr}");
+        }
+    }
+}
+
 #[test]
 fn profile_lang_php_still_names_the_profiler_to_use() {
     let tmp = TempDir::new("profile-lang-php");

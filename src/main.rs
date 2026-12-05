@@ -25,6 +25,9 @@ use rust_anything::{
 #[derive(Parser)]
 #[command(
     name = "rust-anything",
+    // clap would otherwise print argv[0]'s file name, `rust-anything.exe` on Windows, in every
+    // usage line and error, and the saved website help would differ by platform.
+    bin_name = "rust-anything",
     version,
     about = "Rewrite TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell or Swift apps in Rust, one verified piece at a time",
     after_help = "Loop per unit: analyze -> bridge -> record -> port src/port.rs -> build -> diff -> shadow (skip for PHP, C#, PowerShell, and Swift) -> gate\nOnly the slow part: go --agent claude -- <workload>, then enable/disable and report"
@@ -1242,7 +1245,7 @@ fn wants_json() -> bool {
 
 fn error_code(e: &anyhow::Error) -> &'static str {
     let text = format!("{e:#}");
-    if text.contains("recorded cases match; switch it on once they all do") {
+    if text.contains("recorded cases match") && text.contains("switch it on once they all do") {
         "cases_mismatch"
     } else if text.contains("run `rust-anything bridge` first") {
         "not_bridged"
@@ -2965,27 +2968,24 @@ fn run_app(command: AppCmd) -> Result<ExitCode> {
                 if let Some(replay) = &outcome.replay {
                     say_replay(replay);
                 }
-                if !outcome.api.is_empty() {
-                    say!(
-                        "Every export is still only in the original. After a unit's crate (from `bridge`) passes gate: rust-anything app wire {} <unit crate>",
-                        rust_anything::app::cli_path(&repo)
-                    );
-                } else if let Some(root) = &root {
-                    say!(
-                        "Every command runs the original. After a unit passes gate: rust-anything app wire {} <unit> --command {}",
-                        rust_anything::app::cli_path(&repo),
-                        rust_anything::app::cli_path(root)
-                    );
+                let kind = if !outcome.api.is_empty() {
+                    front_door::AppKind::Library
                 } else if outcome.routes.is_empty() {
-                    say!(
-                        "Every command runs the original. After a unit passes gate: rust-anything app wire {} <unit> --command <name>",
-                        rust_anything::app::cli_path(&repo)
-                    );
+                    front_door::AppKind::Cli
                 } else {
-                    say!(
-                        "Every request goes to the original. After a unit passes gate: rust-anything app wire {} <unit> --route 'GET /path/{{param}}'",
-                        rust_anything::app::cli_path(&repo)
-                    );
+                    front_door::AppKind::Http
+                };
+                let wire = front_door::wire_hint(&repo, kind, root.as_deref());
+                match kind {
+                    front_door::AppKind::Library => say!(
+                        "Every export is still only in the original. After a unit's crate (from `bridge`) passes gate: {wire}"
+                    ),
+                    front_door::AppKind::Cli => {
+                        say!("Every command runs the original. After a unit passes gate: {wire}")
+                    }
+                    front_door::AppKind::Http => {
+                        say!("Every request goes to the original. After a unit passes gate: {wire}")
+                    }
                 }
             }
             if outcome
@@ -3178,8 +3178,8 @@ fn rules_empty_hint(root: &std::path::Path, file: &std::path::Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        bench_summary_lines, diff_group_lines, fuzz_mismatch_lines, group_lines, recorded_summary,
-        rules_empty_hint,
+        bench_summary_lines, diff_group_lines, error_code, fuzz_mismatch_lines, group_lines,
+        recorded_summary, rules_empty_hint,
     };
     use rust_anything::harness::{BenchRow, DiffOutcome, verdict};
     use rust_anything::lang::Lang;
@@ -3443,6 +3443,35 @@ mod tests {
                 panic!("expected app front-door");
             };
             assert_eq!(commands, ["check", "fmt"]);
+        }
+    }
+
+    #[test]
+    fn a_folder_named_like_a_cases_note_keeps_the_not_found_error_code() {
+        assert_eq!(
+            error_code(&anyhow::anyhow!("no folder recorded cases match")),
+            "not_found"
+        );
+        assert_eq!(
+            error_code(&anyhow::anyhow!(
+                "no folder rust/x (run `rust-anything bridge` first)"
+            )),
+            "not_bridged"
+        );
+    }
+
+    #[test]
+    fn a_custom_batch_index_note_keeps_the_cases_mismatch_error_code() {
+        for note in [
+            "",
+            " (custom batch index differs)",
+            " (custom batch index check failed to run)",
+            " (custom batch index differs and check failed to run)",
+        ] {
+            let e = anyhow::anyhow!(
+                "1/2 recorded cases match{note}; switch it on once they all do (`rust-anything diff` shows them), or pass --partial / --only / --force"
+            );
+            assert_eq!(error_code(&e), "cases_mismatch", "{e}");
         }
     }
 }

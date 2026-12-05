@@ -19,12 +19,12 @@ rust-anything go --agent claude -- python3 app.py
 | Record | Generated cases plus the real calls the command makes |
 | Port | Writes `TASK.md` and hands `src/port.rs` to the agent: `claude`, `codex`, or any command that reads a prompt on stdin. Failing cases go back to it, up to `--rounds` turns. Without `--agent` it stops here; port it yourself and run the same command again |
 | Check | Build, [diff](/docs/concepts/diff), [gate](/docs/concepts/gate) and [bench](/docs/concepts/bench) |
-| Switch on | `enable`, only when every case matches, gate passes and the port is not slower as its callers call it ([Switch on and off](/docs/concepts/switch)). A small function called once per item usually is slower: then `go` leaves it off and names the batch class to call from the loop, or the caller to port with it |
+| Switch on | For TS/JS and Python, runs `enable` only when every case matches, gate passes and the port is not slower as its callers call it ([Switch on and off](/docs/concepts/switch)). For Go, Java and Ruby, it stops after every case matches and the gate passes, and names `rust-anything shadow` to switch in the shadow module. A small function called once per item usually is slower: then `go` leaves it off and names the batch class to call from the loop, or the caller to port with it |
 
 Then measure it for the pull request:
 
 ```sh
-rust-anything report rust/dedupe-rs     # report/REPORT.md and report/card.svg
+rust-anything report rust/dedupe-rs     # rust/dedupe-rs/report/REPORT.md and card.svg
 rust-anything disable rust/dedupe-rs    # back to the original, byte for byte
 ```
 

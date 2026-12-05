@@ -143,21 +143,29 @@ fn doc(tools: &[Value]) -> String {
         let hints = &tool["annotations"];
         let mut marks = Vec::new();
         if hints["readOnlyHint"] == true {
-            marks.push("Read-only");
+            marks.push("Read-only".to_string());
         }
         if hints["destructiveHint"] == true {
-            marks.push(if marks.is_empty() {
-                "May overwrite files"
-            } else {
-                "may overwrite files"
-            });
+            marks.push(
+                if marks.is_empty() {
+                    "May overwrite files"
+                } else {
+                    "may overwrite files"
+                }
+                .to_string(),
+            );
         }
         if hints["openWorldHint"] == true {
-            marks.push(if marks.is_empty() {
-                "Runs the original's code or commands"
+            let note = hints["openWorldNote"]
+                .as_str()
+                .expect("open-world execution note");
+            let note = if marks.is_empty() {
+                note.to_string()
             } else {
-                "runs the original's code or commands"
-            });
+                let mut chars = note.chars();
+                format!("{}{}", chars.next().unwrap().to_lowercase(), chars.as_str())
+            };
+            marks.push(note);
         }
         if !marks.is_empty() {
             out.push_str(&format!("\n{}.\n", marks.join(", ")));
