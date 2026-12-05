@@ -6,6 +6,11 @@
   notes (`languages/swift.md`) no longer list `bench` among what Swift lacks: `bench` has timed
   Swift crates since #1052. The Swift row of `docs/STATUS.md` names `bench` among what was tested in
   `tests/swift.rs` (#1462, #1518 by @Plastic-time).
+- PHP and C: a call with a space before its parenthesis (`getenv ('HOME')`, `time (NULL)`) reads
+  the environment or the clock as it does written without the space, so `analyze` lists the risk
+  and `bridge` keeps the function instead of bridging a port that drops the read. A mutator or
+  printer spelled that way (`Collections.sort (xs)`) is seen too: the rule lives in the matcher
+  every effect list shares, so it holds for every language (#1499).
 - `app wire` and `app lift` say that a CLI unit is reached through whole commands: `app wire`
   refuses a `rust/app/src/main.rs` that never calls `units::dispatch` (a command answered in Rust
   before it would never reach the unit), its "name the commands" error and lift's "no unit is

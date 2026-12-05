@@ -559,6 +559,88 @@ fn exports_that_read_the_environment_or_shared_state_are_kept() {
     );
 }
 
+/// A call written with a space before its parenthesis is still a call: PHP allows it, and GNU C
+/// style writes `time (NULL)`, so `getenv ('HOME')` reads the environment and `time (NULL)` the
+/// clock (#1499). Before the fix the lists searched for `getenv(` and found neither.
+#[test]
+fn a_space_before_the_parenthesis_is_still_a_call() {
+    use rust_anything::lang::effects::reason;
+    use rust_anything::risks::Risk;
+
+    let home = "<?php\nfunction home(string $sub): string {\n    return getenv ('HOME') . '/' . $sub;\n}\n";
+    for (lang, code, why) in [
+        (Lang::Php, home, "reads the environment"),
+        (
+            Lang::C,
+            "const char *home(void) {\n    return getenv (\"HOME\");\n}\n",
+            "reads the environment",
+        ),
+        (
+            Lang::C,
+            "long stamp(void) {\n    return time (NULL);\n}\n",
+            "reads the clock",
+        ),
+        (
+            Lang::Php,
+            "function stamp(): int {\n    return time ();\n}\n",
+            "reads the clock",
+        ),
+    ] {
+        let found = reason(lang, &[], code);
+        assert!(
+            found.as_deref().is_some_and(|f| f.contains(why)),
+            "{lang:?}: expected `{why}`, got {found:?} for:\n{code}"
+        );
+    }
+
+    // `analyze` lists the same call as a risk: this is what its report showed.
+    let facts = rust_anything::lang::scan(Lang::Php, "paths.php", home);
+    assert!(
+        facts
+            .risks
+            .get(&Risk::SharedState)
+            .is_some_and(|lines| lines.contains(&3)),
+        "expected the environment read on line 3, got {:?}",
+        facts.risks
+    );
+
+    // A mutator and a printer spelled that way are seen too, in function and method form.
+    for (lang, code) in [
+        (
+            Lang::Java,
+            "void sort(List<Integer> xs) { Collections.sort (xs); }\n",
+        ),
+        (
+            Lang::Java,
+            "void sort(List<Integer> xs) { xs.sort (null); }\n",
+        ),
+        (Lang::Csharp, "void Sort(List<int> xs) { xs.Sort (); }\n"),
+        (Lang::Ruby, "def sort!(xs)\n  xs.sort!\nend\n"),
+    ] {
+        let sorted = rust_anything::lang::effects::observed(lang, &["xs"], code);
+        assert_eq!(sorted.mutates, ["xs"], "{lang:?}: {code}");
+    }
+    assert!(rust_anything::lang::effects::observed(Lang::Python, &[], "print ('x')\n").prints);
+    // `print (x, file=f)` goes where `f` says, not to standard output.
+    assert!(
+        !rust_anything::lang::effects::observed(Lang::Python, &[], "print ('x', file=f)\n").prints
+    );
+}
+
+/// A bare name, or a longer one in front of the parenthesis, is not a call.
+#[test]
+fn a_bare_or_longer_name_is_not_a_call() {
+    use rust_anything::lang::effects::reason;
+
+    for code in [
+        "const char *x(void) {\n    return (const char *)getenv;\n}\n",
+        "const char *x(void) {\n    return getenvx (\"HOME\");\n}\n",
+        "long x(void) {\n    return mytime (NULL);\n}\n",
+    ] {
+        assert_eq!(reason(Lang::C, &[], code), None, "{code}");
+    }
+}
+
 #[test]
 fn typescript_tells_property_keys_and_quoted_methods_from_types() {
     let (exports, reasons) = bridge_one(
