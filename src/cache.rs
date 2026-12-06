@@ -256,11 +256,23 @@ fn crate_types(crate_dir: &Path) -> Option<Vec<String>> {
 #[derive(Debug, Serialize)]
 pub struct Cleaned {
     pub dir: PathBuf,
+    /// Bytes the folder held when `clean` read it, whatever happened next.
     pub bytes: u64,
+    /// Entries were removed. The folder itself stays, with the owners file and its lock, so
+    /// `exists` still holds.
     pub removed: bool,
     /// `CARGO_TARGET_DIR` named the folder: other cargo projects may build there too.
     pub from_env: bool,
+    /// The folder was there before this run.
     pub exists: bool,
+    /// `--dry-run` asked to measure only. Without it, `removed: false` and `exists: true` is the
+    /// `CARGO_TARGET_DIR` refusal the text names, not a measurement.
+    pub dry_run: bool,
+    /// The command that removes the folder now, when nothing was removed because
+    /// `CARGO_TARGET_DIR` names it and `--force` was not passed: the text asks for `--force` at
+    /// that point, so a caller reading `removed: false` learns it instead of passing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 
 /// Empties the shared target folder (or only measures it with `dry_run`), under the owners lock
@@ -280,6 +292,10 @@ pub(crate) fn clean_in(
     let bytes = size(&dir);
     let exists = dir.exists();
     let removed = !dry_run && (!from_env || force) && exists;
+    // The one state the text explains in words: `CARGO_TARGET_DIR` names the folder and `--force`
+    // was not passed, so the run leaves it alone and asks for `--force`. Said here too, or a
+    // caller reading `removed: false` cannot tell it from `--dry-run`.
+    let next = (exists && from_env && !force).then(|| "rust-anything clean --force".to_string());
     if removed {
         let lock = lock(&dir)?;
         for entry in std::fs::read_dir(&dir)? {
@@ -306,6 +322,8 @@ pub(crate) fn clean_in(
         removed,
         from_env,
         exists,
+        dry_run,
+        next,
     })
 }
 

@@ -54,6 +54,15 @@ Rust Anything mugt we açyk çeşmeli. Işiňize kömek etse, hemaýatkärligiň
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**Näme taýyn hasaplanýar.** Siziň testleriňiz däl-de, özüni alyp barşy. `record` asyl programmany döredilen we berlen girişler bilen işledýär we her çagyryşyň näme gaýtarýandygyny, näme zyňýandygyny we näme çap edýändigini saklaýar. Port `gate` geçende taýyn bolýar: ýazga alnan her ýagdaý gabat gelýär, şeýle hem fmt, clippy, `cargo test`, `unsafe` barlagy, stub barlagy we porta goýlan ýazga alnan jogaplaryň barlagy hem geçýär. Öz testleriňiz hem işleýär.
+**Näme taýyn hasaplanýar.** Siziň testleriňiz däl-de, özüni alyp barşy. `record` asyl programmany döredilen we berlen girişler bilen işledýär we her çagyryşyň näme gaýtarýandygyny, näme zyňýandygyny we näme çap edýändigini saklaýar. Port `gate` geçende taýyn bolýar: ýazga alnan her ýagdaý gabat gelýär (ýalňyşlyk görnüşleri hem), şeýle hem fmt, clippy, `cargo test`, `unsafe` barlagy, stub barlagy we porta goýlan ýazga alnan jogaplaryň barlagy hem geçýär. Ýalňyşlyk habarlary deslapky ýagdaýda hasaba alynmaýar. `record --messages` olary soňky her `diff` we `gate`-de deňeşdirýär. Go we Swift habarlary `--messages` bilen hem, onsuz hem deňeşdirýär, Swift trap-lary muňa girmeýär. Öz testleriňiz hem işleýär.
 
 **Testleriňiz ýagdaýlara öwrülýär.** `record --from-tests -- npx jest` (ýa-da `pytest`) asyl programmanyň öz test toplumyny işledýär we onuň birlige edýän her çagyryşyny ýazga alýar. `--pin-clock` iki tarapda hem sagady we tötänleýin sanlary berkidýär, şonuň üçin senä bagly kod hem gabat gelip biler.
 

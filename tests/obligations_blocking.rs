@@ -321,6 +321,60 @@ fn a_second_decision_gets_the_next_adr_number() {
 }
 
 #[test]
+fn an_adr_speaks_of_one_item_in_the_singular_and_of_two_in_the_plural() {
+    let root = repo("ts-cli", "adr-number-words");
+    waive(&root, &["env:PORT".to_string()], "one").unwrap();
+    waive(
+        &root,
+        &["command:src/cli.ts#serve".to_string(), BUILD.to_string()],
+        "two",
+    )
+    .unwrap();
+    attest(&root, &[Family::Flag], "one family").unwrap();
+    attest(&root, &[Family::Env, Family::Command], "two families").unwrap();
+    let adr = get(&root, ADR_FILE);
+    let consequences = |n: usize| -> String {
+        let section = adr.split("## ADR-").nth(n).unwrap();
+        section
+            .lines()
+            .find(|l| l.contains("Consequences"))
+            .unwrap()
+            .to_string()
+    };
+    let one = consequences(1);
+    assert!(
+        one.contains("no longer stops on it,") && one.contains("reproduces it;"),
+        "{adr}"
+    );
+    assert!(
+        one.contains("make it block again") && !one.contains("them"),
+        "{adr}"
+    );
+    let two = consequences(2);
+    assert!(
+        two.contains("no longer stops on them,") && two.contains("make them block again"),
+        "{adr}"
+    );
+    assert!(adr.contains("cannot prove this family complete"), "{adr}");
+    assert!(
+        adr.contains("cannot prove these families complete"),
+        "{adr}"
+    );
+    let one = consequences(3);
+    assert!(
+        one.contains("accepts the family as it is listed today"),
+        "{adr}"
+    );
+    assert!(one.contains("ledger of the family changes"), "{adr}");
+    let two = consequences(4);
+    assert!(
+        two.contains("accepts the families as they are listed today"),
+        "{adr}"
+    );
+    assert!(two.contains("ledger of any of them changes"), "{adr}");
+}
+
+#[test]
 fn an_adr_cites_at_most_ten_ids() {
     let root = repo("ts-cli", "adr-ten");
     let all: Vec<String> = standing(&root)

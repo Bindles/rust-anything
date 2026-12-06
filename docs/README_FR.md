@@ -54,6 +54,15 @@ Rust Anything est gratuit et open source. S'il vous aide dans votre travail, vot
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**Ce qui compte comme terminé.** Le comportement, pas vos tests. `record` exécute l'original sur des entrées générées et fournies, et enregistre ce que chaque appel renvoie, lève et affiche. Un portage est terminé quand `gate` passe : chaque cas enregistré correspond, et fmt, clippy, `cargo test`, la vérification `unsafe`, la vérification des stubs et celle des réponses enregistrées collées dans le portage passent toutes. Vos propres tests tournent aussi.
+**Ce qui compte comme terminé.** Le comportement, pas vos tests. `record` exécute l'original sur des entrées générées et fournies, et enregistre ce que chaque appel renvoie, lève et affiche. Un portage est terminé quand `gate` passe : chaque cas enregistré correspond (types d'erreur compris), et fmt, clippy, `cargo test`, la vérification `unsafe`, la vérification des stubs et celle des réponses enregistrées collées dans le portage passent toutes. Les messages d'erreur sont ignorés par défaut. `record --messages` les compare dans chaque `diff` et `gate` ultérieur. Go et Swift comparent les messages avec ou sans `--messages`, sauf pour les traps Swift. Vos propres tests tournent aussi.
 
 **Vos tests deviennent des cas.** `record --from-tests -- npx jest` (ou `pytest`) exécute la propre suite de l'original et enregistre chaque appel qu'elle fait à l'unité. `--pin-clock` fige l'horloge et les nombres aléatoires des deux côtés, pour que le code qui dépend de la date puisse correspondre.
 

@@ -1064,7 +1064,10 @@ fn collect(
                     .iter()
                     .find(|n| n.kind() == "identifier")
                     .map_or(String::new(), |n| text(*n, source).to_string());
-                let pmods = modifiers(p, source);
+                let pmods = p
+                    .prev_named_sibling()
+                    .filter(|n| n.kind() == "parameter_modifiers")
+                    .map_or("", |n| text(n, source));
                 if pmods.contains("vararg") || pmods.contains("noinline") {
                     blocker.get_or_insert_with(|| "is variadic or takes an inline function".into());
                 }
@@ -1694,7 +1697,8 @@ mod tests {
     fn blocks_suspend_and_generic() {
         let src = "package com.example\n\nsuspend fun slow(x: String): String = x\n\
                    fun <T> identity(x: T): T = x\n\
-                   @JvmName(\"renamed\") fun named(): String = \"\"\n";
+                   @JvmName(\"renamed\") fun named(): String = \"\"\n\
+                   fun joinTags(vararg tags: String): String = tags.joinToString(\",\")\n";
         let fns = exports("src/main/kotlin/com/example/X.kt", src);
         assert!(fns.iter().all(|f| f.blocker.is_some()), "{fns:?}");
         assert!(

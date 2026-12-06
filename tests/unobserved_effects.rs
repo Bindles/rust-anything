@@ -374,12 +374,16 @@ fn c_keeps_callers_of_printing_helpers() {
          static void emit(int n) { printf(\"%d\\n\", n); }\n\
          static void relay(int n) { emit(n); }\n\
          int announce(int n) { relay(n); return n; }\n\
+         int log_value(int n) { printf(\"%d\\n\", n); return n; }\n\
+         int add(int a, int b) { log_value(a); return a + b; }\n\
          int direct(int n) { printf(\"%d\\n\", n); return n; }\n\
          static int twice(int n) { return n * 2; }\n\
          int quiet(int n) { return twice(n); }\n",
         "quiet",
         &[
             ("announce", "prints through static helper `relay`"),
+            ("log_value", "prints"),
+            ("add", "prints through helper `log_value`"),
             ("direct", "prints"),
         ],
     );

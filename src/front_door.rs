@@ -117,12 +117,14 @@ pub struct WiredUnit {
 impl State {
     pub fn load(repo: &Path) -> Result<State> {
         let path = repo.join(APP_DIR).join(STATE_FILE);
-        let text = std::fs::read_to_string(&path).with_context(|| {
-            format!(
-                "reading {}: run `rust-anything app front-door` first",
-                path.display()
-            )
-        })?;
+        let text = match std::fs::read_to_string(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => bail!(
+                "no front door in {}: run `rust-anything app front-door {}` first",
+                crate::app::cli_path(repo.join(APP_DIR)),
+                crate::app::cli_path(repo)
+            ),
+            read => read.with_context(|| format!("reading {}", path.display()))?,
+        };
         serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))
     }
 
@@ -794,6 +796,10 @@ pub(crate) fn rustfmt(file: &Path) {
 pub(crate) const REPO_ENV: &str = "RUST_ANYTHING_REPO";
 
 pub(crate) fn cargo_build(app_dir: &Path, target_dir: Option<&Path>) -> Result<PathBuf> {
+    build_binary(&mut cargo_build_command(app_dir, target_dir), app_dir)
+}
+
+fn cargo_build_command(app_dir: &Path, target_dir: Option<&Path>) -> Command {
     let mut cmd = Command::new("cargo");
     cmd.args([
         "build",
@@ -809,7 +815,13 @@ pub(crate) fn cargo_build(app_dir: &Path, target_dir: Option<&Path>) -> Result<P
     if let Some(dir) = target_dir {
         cmd.env("CARGO_TARGET_DIR", dir);
     }
-    let out = cmd.output().context("running cargo")?;
+    cmd
+}
+
+/// Runs the `cargo build` in `cmd` and returns the binary it built. A missing cargo is reported
+/// as such (with how to install it), not as a bare OS error.
+fn build_binary(cmd: &mut Command, app_dir: &Path) -> Result<PathBuf> {
+    let out = crate::process::output(cmd, crate::process::BUILD)?;
     ensure!(
         out.status.success(),
         "cargo build in {} failed:\n{}",
@@ -1484,6 +1496,31 @@ fn wire_unit(opts: &WireOptions) -> Result<WireOutcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Unix only: Windows searches the parent's PATH after the child's, so cargo would be found.
+    #[cfg(unix)]
+    #[test]
+    fn a_cargo_build_without_cargo_on_path_names_cargo_and_doctor() {
+        // Issue #1585: it said only "running cargo: No such file or directory (os error 2)".
+        let app_dir = Path::new("rust/app");
+        let mut cmd = cargo_build_command(app_dir, None);
+        // A folder that does not exist, not a removed or empty PATH: without PATH the child
+        // searches the default /bin:/usr/bin, and an empty entry means the current folder, so a
+        // system cargo could still start (review of #1849).
+        let nowhere = std::env::temp_dir().join(format!("ra-no-cargo-{}", std::process::id()));
+        assert!(!nowhere.exists());
+        cmd.env("PATH", &nowhere);
+        let err = build_binary(&mut cmd, app_dir).unwrap_err();
+        let msg = format!("{err:#}");
+        assert!(msg.starts_with("`cargo` not found on PATH"), "{msg}");
+        assert!(msg.contains("rust-anything doctor"), "{msg}");
+        assert!(!msg.contains("os error"), "{msg}");
+        let fix = crate::gate::spawn_fix(&err).unwrap();
+        assert!(
+            fix.contains("`cargo`") && fix.contains("rust-anything doctor"),
+            "{fix}"
+        );
+    }
 
     #[test]
     fn the_wire_hint_has_a_form_for_each_kind_of_app() {

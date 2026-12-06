@@ -1989,7 +1989,8 @@ fn report(
                     );
                 }
                 format!(
-                    "Hot and exported by `{u}`: port it (`{bridge}`), then check `rust-anything bench`."
+                    "Hot and exported by `{u}`: port it (`{bridge}`), then check `rust-anything bench {}`.",
+                    crate::app::cli_path(crate::bridge::default_crate_dir(root, u))
                 )
             };
             let advice = match (&unit, &export) {
@@ -2698,6 +2699,16 @@ mod tests {
             let h = hot(name);
             assert_eq!(h.js_only, None, "{name}");
             assert!(h.advice.starts_with("Hot and exported by"), "{}", h.advice);
+            let krate = crate::app::cli_path(root.join("rust").join(format!(
+                "{}-rs",
+                if name == "half" { "plug" } else { "lib" }
+            )));
+            assert!(
+                h.advice
+                    .ends_with(&format!("then check `rust-anything bench {krate}`.")),
+                "{}",
+                h.advice
+            );
         }
         // `go` passes over the hottest functions, which `bridge` would keep in JS.
         assert_eq!(crate::go::pick(&r, None).unwrap().function, "half");

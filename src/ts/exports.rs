@@ -332,7 +332,9 @@ fn functions(path: &str, source: &str, declarations: bool) -> Vec<ExportedFn> {
             f.generator,
             f.body.is_some(),
         );
-        let blocker = if f.body.is_some() {
+        let blocker = if f.params.rest.is_some() {
+            Some("takes a rest parameter".to_string())
+        } else if f.body.is_some() {
             effect_blocker(&params, &code)
         } else {
             None
@@ -396,7 +398,11 @@ fn functions(path: &str, source: &str, declarations: bool) -> Vec<ExportedFn> {
             name: exported.unwrap_or(name),
             file: path.to_string(),
             line: line(span.start),
-            blocker: effect_blocker(&params, &code),
+            blocker: if fn_params.rest.is_some() {
+                Some("takes a rest parameter".to_string())
+            } else {
+                effect_blocker(&params, &code)
+            },
             params,
             returns,
             is_async,
@@ -737,6 +743,7 @@ mod tests {
         assert_eq!(found[0].returns, "number");
         assert_eq!(found[1].line, 2);
         assert!(found[1].params[1].rest);
+        assert_eq!(found[1].blocker.as_deref(), Some("takes a rest parameter"));
         assert!(found[2].is_async && found[2].params[0].optional);
         assert_eq!(
             (

@@ -976,6 +976,27 @@ pub fn shell_split(line: &str) -> Result<Vec<String>> {
     Ok(toks.into_iter().map(|t| t.text).collect())
 }
 
+/// `text` as one Markdown code span: CommonMark closes a span only at a run of
+/// backticks as long as the one that opened it, and drops one space on each
+/// side, so the padding keeps a backtick at either end apart from the fence.
+pub(crate) fn code_span(text: &str) -> String {
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    if longest == 0 {
+        return format!("`{text}`");
+    }
+    let ticks = "`".repeat(longest + 1);
+    format!("{ticks} {text} {ticks}")
+}
+
+/// A case's arguments for a report line: one code span, or "none" when there are no arguments.
+pub(crate) fn arguments(words: &[String]) -> String {
+    if words.is_empty() {
+        return "none".to_string();
+    }
+    let quoted: Vec<String> = words.iter().map(|w| shell_quote(w)).collect();
+    code_span(&quoted.join(" "))
+}
+
 pub(crate) fn shell_quote(word: &str) -> String {
     let plain = !word.is_empty()
         && word
@@ -4358,15 +4379,7 @@ fn report_body(outcome: &ReplayOutcome) -> String {
     }
     out += "## Failing cases\n";
     for f in &outcome.failures {
-        out += &format!(
-            "\n### {}\n\nArguments: `{}`\n",
-            f.case,
-            f.args
-                .iter()
-                .map(|w| shell_quote(w))
-                .collect::<Vec<_>>()
-                .join(" ")
-        );
+        out += &format!("\n### {}\n\nArguments: {}\n", f.case, arguments(&f.args));
         for p in &f.problems {
             if let Some(at) = &p.at {
                 out += &format!("\n{}\n", at.describe().replace("```", "`\u{200b}``"));
@@ -5230,6 +5243,29 @@ mod tests {
             stable_paths(&line.replace("4242-7", "99-0")),
             "{stable}"
         );
+    }
+
+    #[test]
+    fn the_replay_report_writes_arguments_as_one_code_span() {
+        let case = |name: &str, args: &[&str]| Failure {
+            case: name.to_string(),
+            args: args.iter().map(|w| w.to_string()).collect(),
+            problems: vec![Problem::new("stdout", "-a\n+b\n")],
+        };
+        let outcome = ReplayOutcome {
+            build: vec!["python3".to_string(), "other.py".to_string()],
+            passed: 0,
+            total: 2,
+            skipped: 0,
+            failures: vec![case("tick", &["a`b c"]), case("bare", &[])],
+            fallback: None,
+            report: PathBuf::new(),
+            groups: Vec::new(),
+        };
+        let text = report_markdown(&outcome);
+        assert!(text.contains("\nArguments: `` 'a`b c' ``\n"), "{text}");
+        assert!(text.contains("\nArguments: none\n"), "{text}");
+        assert!(!text.contains("Arguments: ``\n"), "{text}");
     }
 
     fn text_matches_exact(e: &str, a: &str) -> bool {

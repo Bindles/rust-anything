@@ -87,6 +87,82 @@ fn analyze_reads_a_latin_1_file_and_says_it_was_not_utf_8() {
 }
 
 #[test]
+fn one_not_utf_8_file_is_one_file_and_says_what_holds_for_a_unit_that_has_it() {
+    // The note read "results for their units are partial" for a single file, and a file that is a
+    // test is in no unit at all: one file is one file, and the note may only speak about the units
+    // that do hold one.
+    let one = folder(
+        "utf8-one",
+        &[
+            ("package.json", b"{\"name\":\"p\"}"),
+            (
+                "src/u/latin1.js",
+                b"// caf\xe9\nexport function run(s) { return eval(s) }\n",
+            ),
+        ],
+    );
+    let report = analyze(&one).unwrap();
+    let _ = std::fs::remove_dir_all(&one);
+    let note = report
+        .warnings
+        .iter()
+        .find(|w| w.contains("not valid UTF-8"))
+        .unwrap_or_else(|| panic!("no not-UTF-8 note: {:?}", report.warnings));
+    assert!(note.starts_with("1 source file is"), "{note}");
+    assert!(!note.contains("their units"), "{note}");
+    assert!(
+        note.contains("units that hold one have partial results"),
+        "{note}"
+    );
+    assert!(note.contains("Save it as UTF-8 to analyze it"), "{note}");
+
+    // Two files still read as files, and a folder with none says nothing.
+    let two = folder(
+        "utf8-two",
+        &[
+            ("package.json", b"{\"name\":\"p\"}"),
+            (
+                "src/u/latin1.js",
+                b"// caf\xe9\nexport function run(s) { return eval(s) }\n",
+            ),
+            (
+                "src/v/latin2.js",
+                b"// na\xefve\nexport function go(s) { return s }\n",
+            ),
+        ],
+    );
+    let plural = analyze(&two).unwrap();
+    let _ = std::fs::remove_dir_all(&two);
+    let both = plural
+        .warnings
+        .iter()
+        .find(|w| w.contains("not valid UTF-8"))
+        .unwrap_or_else(|| panic!("no not-UTF-8 note: {:?}", plural.warnings));
+    assert!(both.starts_with("2 source files are"), "{both}");
+    assert!(
+        both.contains("Save them as UTF-8 to analyze them"),
+        "{both}"
+    );
+    let clean = folder(
+        "utf8-none",
+        &[
+            ("package.json", b"{\"name\":\"p\"}"),
+            (
+                "src/u/plain.js",
+                b"// cafe\nexport function run(s) { return eval(s) }\n",
+            ),
+        ],
+    );
+    let quiet = analyze(&clean).unwrap();
+    let _ = std::fs::remove_dir_all(&clean);
+    assert!(
+        !quiet.warnings.iter().any(|w| w.contains("not valid UTF-8")),
+        "{:?}",
+        quiet.warnings
+    );
+}
+
+#[test]
 fn files_scanned_on_many_threads_keep_their_order_and_their_not_utf_8_flag() {
     // Enough files for every scan thread to take several; each imports the one before it, so a
     // result stored under the wrong file changes the waves, and only the odd file is Latin-1.

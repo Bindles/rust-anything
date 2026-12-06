@@ -41,6 +41,7 @@
     "issues": "이슈",
     "status": "현황",
     "sponsor": "후원",
+    "footerBrand": "브랜드",
     "madeBy": "제작"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "후원사",
     "sponsorsDesc": "rust-anything은 무료 오픈 소스입니다. 작업에 도움이 된다면 후원을 고려해 주세요. 여러분의 후원이 개발을 이어 가게 합니다.",
     "companySponsor": "기업 후원사",
+    "partner": "파트너",
     "domainSponsor": "도메인 후원사",
     "peopleSponsors": "개인 후원자",
     "buyCoffee": "커피 한 잔 사주기",

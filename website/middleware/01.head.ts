@@ -9,7 +9,7 @@ declare module 'void' {
   }
 }
 
-const THEME_BOOTSTRAP = `document.documentElement.setAttribute("data-theme","light")`
+const THEME_BOOTSTRAP = `document.documentElement.setAttribute("data-theme","dark")`
 
 const EXTERNAL_LINKS = `(function(){
 function mark(a){if(a.host&&a.host!==location.host&&/^https?:$/.test(a.protocol)){a.target="_blank";a.rel="noopener noreferrer"}}

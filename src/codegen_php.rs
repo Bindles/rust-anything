@@ -344,17 +344,25 @@ const DRIVER_PHP: &str = r#"namespace {
 
     function rust_anything_args(string $target, array $c): array
     {
-        $args = $c['args'] ?? [];
+        $args = \array_values($c['args'] ?? []);
+        $params = null;
         while ($args && \is_array(\end($args)) && \array_key_exists('$undefined', \end($args))) {
+            $params ??= rust_anything_params($target);
+            $param = $params[\count($args) - 1] ?? null;
+            if ($param !== null && !$param->isOptional()) {
+                break;
+            }
             \array_pop($args);
         }
-        $params = null;
         $out = [];
         $named = false;
-        foreach (\array_values($args) as $i => $arg) {
+        foreach ($args as $i => $arg) {
             if (\is_array($arg) && \count($arg) === 1 && \array_key_exists('$undefined', $arg)) {
-                $named = true;
-                continue;
+                $params ??= rust_anything_params($target);
+                if (!isset($params[$i]) || $params[$i]->isOptional()) {
+                    $named = true;
+                    continue;
+                }
             }
             if ($named) {
                 $params ??= rust_anything_params($target);
@@ -402,12 +410,11 @@ const DRIVER_PHP: &str = r#"namespace {
         return $out;
     }
 
+    // The return value or the error: all a case recorded before `post` holds, and so all such a
+    // case is compared on. What the call printed is post-call state, compared with the rest of it.
     function rust_anything_same(array $expected, array $got): bool
     {
         if (\str_starts_with((string) ($got['error'] ?? ''), 'Rust panic:')) {
-            return false;
-        }
-        if (($expected['output'] ?? '') !== ($got['output'] ?? '')) {
             return false;
         }
         if (\array_key_exists('error', $expected)) {
@@ -469,7 +476,13 @@ const DRIVER_PHP: &str = r#"namespace {
                     } elseif (\array_key_exists('args_after', $fx)) {
                         $got['args_after'] = $fx['args_after'];
                     }
-                    $effectsSame = \json_encode($c['args_after'] ?? null, Codec::FLAGS) === \json_encode($fx['args_after'] ?? null, Codec::FLAGS);
+                    // `record` keeps what the call printed beside the arguments after it. A
+                    // mismatch shows an empty text the same way it shows the arguments.
+                    if (\array_key_exists('output', $c)) {
+                        $got['output'] = $got['output'] ?? '';
+                    }
+                    $effectsSame = \json_encode($c['args_after'] ?? null, Codec::FLAGS) === \json_encode($fx['args_after'] ?? null, Codec::FLAGS)
+                        && ($c['output'] ?? '') === ($got['output'] ?? '');
                 } else {
                     $summary['legacy_cases']++;
                 }
@@ -801,6 +814,76 @@ mod tests {
         assert_eq!(summary["passed"], 1);
         assert_eq!(summary["failed"], 1);
         assert_eq!(summary["missing"], serde_json::json!(["gone"]));
+    }
+
+    #[test]
+    fn a_case_recorded_without_post_does_not_compare_what_the_call_printed() {
+        if !crate::setup::on_path("php") {
+            return;
+        }
+        let dir = crate::app::temp_dir("php-legacy-recording").unwrap();
+        std::fs::write(dir.join("driver.php"), driver()).unwrap();
+        std::fs::write(dir.join("targets.json"), r#"{"say": "say"}"#).unwrap();
+        std::fs::write(
+            dir.join("prints.php"),
+            "<?php\nfunction say(string $s): int { echo $s, '!'; return strlen($s); }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("quiet.php"),
+            "<?php\nfunction say(string $s): int { return strlen($s); }\n",
+        )
+        .unwrap();
+        let run = |unit: &str, cases: &str| -> serde_json::Value {
+            std::fs::write(dir.join("cases.jsonl"), cases).unwrap();
+            let ran = std::process::Command::new("php")
+                .arg(dir.join("driver.php"))
+                .arg("diff")
+                .arg(dir.join("targets.json"))
+                .arg(dir.join("cases.jsonl"))
+                .arg(dir.join("out.json"))
+                .arg("0")
+                .arg(dir.join(unit))
+                .output()
+                .unwrap();
+            assert!(
+                ran.status.success(),
+                "{}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            serde_json::from_str(&std::fs::read_to_string(dir.join("out.json")).unwrap()).unwrap()
+        };
+        // A case recorded before `post` holds no post-call state, so it holds nothing about what
+        // the call printed: the note says so, and the port's text is not compared.
+        let legacy = run(
+            "prints.php",
+            "{\"fn\":\"say\",\"args\":[\"hi\"],\"ok\":2}\n",
+        );
+        assert_eq!(legacy["total"], 1);
+        assert_eq!(legacy["legacy_cases"], 1, "{legacy}");
+        assert_eq!(legacy["passed"], 1, "{legacy}");
+        // A case that recorded its post-call state and printed nothing fails the same port.
+        let posted = run(
+            "prints.php",
+            "{\"fn\":\"say\",\"args\":[\"hi\"],\"ok\":2,\"post\":true}\n",
+        );
+        assert_eq!(posted["legacy_cases"], 0, "{posted}");
+        assert_eq!(posted["failed"], 1, "{posted}");
+        // A port that prints nothing fails a case that recorded the text.
+        let silent = run(
+            "quiet.php",
+            "{\"fn\":\"say\",\"args\":[\"hi\"],\"ok\":2,\"output\":\"hi!\",\"post\":true}\n",
+        );
+        assert_eq!(silent["failed"], 1, "{silent}");
+        assert_eq!(silent["mismatches"][0]["actual"]["output"], "", "{silent}");
+        // And one that recorded the text passes the port that prints it.
+        let printed = run(
+            "prints.php",
+            "{\"fn\":\"say\",\"args\":[\"hi\"],\"ok\":2,\"output\":\"hi!\",\"post\":true}\n",
+        );
+        assert_eq!(printed["failed"], 0, "{printed}");
+        assert_eq!(printed["passed"], 1, "{printed}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

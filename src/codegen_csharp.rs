@@ -659,6 +659,7 @@ const DRIVER_CS: &str = r#"namespace RustAnything.Driver
     using global::System.IO;
     using global::System.Reflection;
     using global::System.Text.Json;
+    using global::System.Text.Json.Nodes;
 
     public static class Program
     {
@@ -675,6 +676,33 @@ const DRIVER_CS: &str = r#"namespace RustAnything.Driver
 
         private static bool IsUndefined(JsonElement e) =>
             e.ValueKind == JsonValueKind.Object && e.TryGetProperty("$undefined", out _);
+
+        private static JsonNode? Defined(JsonElement e)
+        {
+            if (IsUndefined(e))
+            {
+                return null;
+            }
+            if (e.ValueKind == JsonValueKind.Array)
+            {
+                var a = new JsonArray();
+                foreach (var x in e.EnumerateArray())
+                {
+                    a.Add(Defined(x));
+                }
+                return a;
+            }
+            if (e.ValueKind == JsonValueKind.Object)
+            {
+                var o = new JsonObject();
+                foreach (var p in e.EnumerateObject())
+                {
+                    o[p.Name] = Defined(p.Value);
+                }
+                return o;
+            }
+            return JsonValue.Create(e);
+        }
 
         private static object? Missing(ParameterInfo p)
         {
@@ -712,7 +740,7 @@ const DRIVER_CS: &str = r#"namespace RustAnything.Driver
                 }
                 try
                 {
-                    out_[i] = given[i].Deserialize(ps[i].ParameterType, DriverCodec.Options);
+                    out_[i] = Defined(given[i]).Deserialize(ps[i].ParameterType, DriverCodec.Options);
                 }
                 catch (Exception)
                 {

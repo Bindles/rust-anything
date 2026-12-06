@@ -97,7 +97,7 @@ pub struct Log {
     pub file: PathBuf,
     /// Oldest first, as appended.
     pub entries: Vec<Entry>,
-    /// Lines that are not an entry (a torn write, a hand edit); skipped.
+    /// Lines that are not an entry (a torn write, a hand edit, bytes that are not UTF-8); skipped.
     pub unreadable: usize,
 }
 
@@ -110,16 +110,25 @@ pub fn read(root: &Path) -> Result<Log> {
     let repo = crate::rules::repo_of(root);
     let repo = repo.canonical().unwrap_or(repo);
     let file = repo.join(FILE);
-    let text = match std::fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let bytes = match std::fs::read(&file) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
     };
     let mut entries = Vec::new();
     let mut unreadable = 0;
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        match serde_json::from_str(line) {
-            Ok(entry) => entries.push(entry),
+    // A line is read on its own: a write cut short inside a character leaves bytes that are not
+    // UTF-8, and that line is a torn entry like any other, not a log that cannot be read.
+    for line in bytes
+        .split(|b| *b == b'\n')
+        .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
+    {
+        match std::str::from_utf8(line) {
+            Ok(line) if line.trim().is_empty() => {}
+            Ok(line) => match serde_json::from_str(line) {
+                Ok(entry) => entries.push(entry),
+                Err(_) => unreadable += 1,
+            },
             Err(_) => unreadable += 1,
         }
     }
@@ -506,6 +515,41 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(log.entries, [entry.clone(), entry]);
         assert_eq!(log.unreadable, 1);
+    }
+
+    #[test]
+    fn a_line_cut_inside_a_character_is_one_unreadable_line_not_a_dead_log() {
+        let dir = crate::app::temp_dir("audit-not-utf8").unwrap();
+        let entry = Entry {
+            command: "gate".into(),
+            change: "gate".into(),
+            version: "1.0.0".into(),
+            ..Entry::default()
+        };
+        append(&dir, &entry).unwrap();
+        let path = dir.join(FILE);
+        let mut bytes = std::fs::read(&path).unwrap();
+        // What a write cut short by a crash leaves: the last line stops inside `é` (`\xc3\xa9`).
+        bytes.extend_from_slice(
+            "{\"time\":\"2026-12-06T10:00:01Z\",\"command\":\"enable\",\"change\":\"on\",\"crate_dir\":\"rust/caf"
+                .as_bytes(),
+        );
+        bytes.push(0xc3);
+        std::fs::write(&path, &bytes).unwrap();
+        let log = read(&dir).unwrap();
+        // The writer still closes the cut line, and the entry after it reads back.
+        append(&dir, &entry).unwrap();
+        let after = read(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(log.entries.len(), 1, "the entry before the cut is read");
+        assert_eq!(log.entries[0], entry, "the entry before the cut is read");
+        assert_eq!(log.unreadable, 1, "the cut line is counted, not fatal");
+        assert_eq!(
+            after.entries,
+            [entry.clone(), entry],
+            "the entry appended after the cut reads back"
+        );
+        assert_eq!(after.unreadable, 1, "the cut line stays one line");
     }
 
     #[test]

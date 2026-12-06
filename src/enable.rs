@@ -56,6 +56,18 @@ pub fn guard(
     force: bool,
     whole: bool,
 ) -> Result<Vec<String>> {
+    guard_as(crate_dir, manifest, force, whole, "--force")
+}
+
+/// `guard`, naming the way past a failing check as the caller spells it: `--force` on the command
+/// line, `force` for the MCP tool.
+pub fn guard_as(
+    crate_dir: &Path,
+    manifest: &Manifest,
+    force: bool,
+    whole: bool,
+    force_name: &str,
+) -> Result<Vec<String>> {
     let pre = crate::gate::enable_preflight(crate_dir, manifest, whole);
     let mut notes = pre.notes;
     if !pre.problems.is_empty() {
@@ -63,7 +75,7 @@ pub fn guard(
             bail!(
                 "not switching {} on: `gate` fails these checks, and a unit that does not pass \
                  them says nothing about the original:\n{}\nFix them and run `rust-anything gate {}`; \
-                 `--force` switches it on anyway and records that it did",
+                 `{force_name}` switches it on anyway and records that it did",
                 manifest.crate_name,
                 pre.problems.join("\n"),
                 crate::app::cli_path(crate_dir)
@@ -102,7 +114,12 @@ pub fn guard_cases(
         ));
     } else if accepted > 0 {
         notes.push(format!(
-            "{accepted} of {total} cases accepted as known differences ({})",
+            "{accepted} of {total} cases accepted as {} ({})",
+            if accepted == 1 {
+                "a known difference"
+            } else {
+                "known differences"
+            },
             crate::recording::KNOWN_DIFFS
         ));
     }
@@ -889,6 +906,34 @@ mod tests {
     use super::*;
 
     const BLOCK: &str = "# >>> rust-anything: fuzzy-rs is on. `rust-anything disable x` removes this block.\nx = 1\n# <<< rust-anything: fuzzy-rs\n";
+
+    #[test]
+    fn the_accepted_cases_note_says_one_known_difference_for_one_case() {
+        let dir = std::env::temp_dir().join(format!("ra-enable-accepted-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".rust-anything")).unwrap();
+        let entry = r#"{"fn":"add","args":[1000,2000],"actual":{"ok":1},"reason":"demo"}"#;
+        std::fs::write(dir.join("known-diffs.jsonl"), format!("{entry}\n{entry}\n")).unwrap();
+        // A gate passed with both entries named, so neither is new.
+        std::fs::write(
+            dir.join(".rust-anything/tests.json"),
+            r#"{"tests":1,"asserts":1,"known_diffs":2,"known_diffs_accepted":2}"#,
+        )
+        .unwrap();
+        let note = |accepted| {
+            let mut notes = Vec::new();
+            guard_cases(&dir, accepted, 215, false, &mut notes).unwrap();
+            notes
+        };
+        assert_eq!(
+            note(1),
+            ["1 of 215 cases accepted as a known difference (known-diffs.jsonl)"]
+        );
+        assert_eq!(
+            note(2),
+            ["2 of 215 cases accepted as known differences (known-diffs.jsonl)"]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn python_goes_before_the_main_guard_and_comes_out_byte_for_byte() {

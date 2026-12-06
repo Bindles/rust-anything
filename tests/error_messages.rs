@@ -204,6 +204,54 @@ fn python_ports_are_held_to_the_recorded_message_only_with_messages() {
     );
 }
 
+#[test]
+fn python_key_error_messages_are_not_quoted_twice() {
+    if common::python().is_none() {
+        return;
+    }
+    let root = project(
+        "pyo3-key-error",
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"keys\"\nversion = \"0.1.0\"\n",
+            ),
+            (
+                "keys/__init__.py",
+                "def lookup(key: str) -> str:\n    return {\"A\": \"apple\"}[key]\n",
+            ),
+        ],
+    );
+    let dir = bridged(&root, "keys/", Kind::Pyo3, "keys-messages-pyo3-rs");
+    let inputs = root.join("inputs.jsonl");
+    std::fs::write(
+        &inputs,
+        "{\"fn\": \"lookup\", \"args\": [\"A\"]}\n{\"fn\": \"lookup\", \"args\": [\"D\"]}\n\
+         {\"fn\": \"lookup\", \"args\": [\"it's\"]}\n{\"fn\": \"lookup\", \"args\": [\"a\\tb\\\\c\"]}\n\
+         {\"fn\": \"lookup\", \"args\": [\"\\u0001\u{e9}\"]}\n",
+    )
+    .unwrap();
+    port_with(
+        &dir,
+        "unimplemented!(\"port `lookup` from keys/__init__.py\")",
+        "match key.as_str() {\n        \
+         \"A\" => Ok(\"apple\".into()),\n        \
+         \"D\" => Err(\"KeyError: 'D'\".into()),\n        \
+         \"it's\" => Err(\"KeyError: \\\"it's\\\"\".into()),\n        \
+         \"a\\tb\\\\c\" => Err(r\"KeyError: 'a\\tb\\\\c'\".into()),\n        \
+         \"\\u{1}\u{e9}\" => Err(r\"KeyError: '\\x01\u{e9}'\".into()),\n        \
+         _ => Err(\"KeyError: not a repr\".into()),\n    }",
+    );
+    record(&dir, &inputs, &["--messages"]);
+    let (report, _) = diff(&dir);
+    assert_eq!(
+        (report["passed"].as_u64(), report["failed"].as_u64()),
+        (Some(5), Some(0)),
+        "{report:#}"
+    );
+    assert_eq!(report["comparison"]["messages"], true, "{report:#}");
+}
+
 /// Two recorded errors of one class, the port throwing it with the first case's message: every
 /// case passes on the class alone, the second fails once messages count.
 const CASES: &str = "{\"fn\":\"check\",\"args\":[1],\"error\":\"right text\",\"error_type\":\"TYPE\"}\n\

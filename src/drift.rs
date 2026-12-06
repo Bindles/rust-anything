@@ -187,25 +187,13 @@ fn quoted(words: &[String]) -> String {
         .join(" ")
 }
 
-/// `text` as one Markdown code span: CommonMark closes a span only at a run of
-/// backticks as long as the one that opened it, and drops one space on each
-/// side, so the padding keeps a backtick at either end apart from the fence.
-fn code_span(text: &str) -> String {
-    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
-    if longest == 0 {
-        return format!("`{text}`");
-    }
-    let ticks = "`".repeat(longest + 1);
-    format!("{ticks} {text} {ticks}")
-}
-
 fn diffs(out: &mut String, drifted: &[Drifted], replay: &ReplayOutcome) {
     for d in drifted {
         *out += &format!(
             "\n### {} ({})\n\nArguments: {}\n",
             d.case,
             d.verdict,
-            code_span(&quoted(&d.args))
+            app::arguments(&d.args)
         );
         let Some(f) = replay.failures.iter().find(|f| f.case == d.case) else {
             continue;
@@ -275,7 +263,8 @@ fn report(
 mod tests {
     use std::path::PathBuf;
 
-    use super::{DriftOutcome, Drifted, code_span, report};
+    use super::{DriftOutcome, Drifted, report};
+    use crate::app::code_span;
     use crate::app::{Failure, Problem, ReplayOutcome};
 
     fn replay(build: &[&str], passed: usize, failures: Vec<Failure>) -> ReplayOutcome {
@@ -460,6 +449,16 @@ mod tests {
         case.args = vec!["a`b c".into()];
         let text = report(&outcome(vec![case], vec![], vec![]), &original, None);
         assert!(text.contains("\nArguments: `` 'a`b c' ``\n"), "{text}");
+    }
+
+    #[test]
+    fn a_case_with_no_arguments_reads_none() {
+        let original = replay(&["node", "cli.js"], 2, vec![]);
+        let mut case = drifted("md");
+        case.args = Vec::new();
+        let text = report(&outcome(vec![case], vec![], vec![]), &original, None);
+        assert!(text.contains("\nArguments: none\n"), "{text}");
+        assert!(!text.contains("Arguments: ``\n"), "{text}");
     }
 
     #[test]

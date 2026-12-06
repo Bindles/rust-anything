@@ -26,6 +26,43 @@ fn a_parse_error_names_a_status_that_exists_and_an_empty_start_here_explains_its
 }
 
 #[test]
+fn a_parse_error_in_a_kept_unit_does_not_claim_the_table_says_caution() {
+    // `analyze` decides keep before the parse error, so a broken UI file leaves one keep unit and
+    // no caution: a note saying every unit with a parse error is caution contradicts the table
+    // right above it. One file is also one file, not "their files".
+    let root = std::env::temp_dir().join(format!("ra-report-parse-keep-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(
+        root.join("package.json"),
+        "{\"name\":\"ui\",\"version\":\"1.0.0\"}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("src/Button.tsx"),
+        "export function Button() {\n  return <button>hi</button>;\n",
+    )
+    .unwrap();
+    let report = analyze(&root).unwrap();
+    let md = report::markdown(&report, "ui");
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert_eq!(report.summary.parse_errors, 1, "{md}");
+    assert_eq!(report.summary.caution, 0, "{md}");
+    assert_eq!(report.summary.keep, 1, "{md}");
+    let note = md
+        .lines()
+        .find(|l| l.contains("had parse errors"))
+        .unwrap_or_else(|| panic!("no parse-error note:\n{md}"));
+    assert!(note.starts_with("> 1 file had parse errors"), "{note}");
+    assert!(!note.contains("1 files"), "{note}");
+    assert!(
+        note.contains("unless they were already blocked or kept"),
+        "{note}"
+    );
+}
+
+#[test]
 fn an_empty_start_here_with_only_kept_units_says_so() {
     let root = std::env::temp_dir().join(format!("ra-report-keep-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

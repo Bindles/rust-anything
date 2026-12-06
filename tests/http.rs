@@ -2891,3 +2891,101 @@ fn http_flow_invalid_dependencies_do_not_start_a_server_or_replace_cases() {
     assert!(!repo.join("started").exists());
     assert_eq!(std::fs::read(case).unwrap(), before);
 }
+
+/// A server whose two routes answer the same JSON, unless its first argument is `wrong`.
+const TWO_ROUTES: &str = r#"import os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+MODE = sys.argv[1] if len(sys.argv) > 1 else ""
+
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = ('{"route":"%s","state":"%s"}' % (self.path, "wrong" if MODE else "ok")).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()
+"#;
+
+#[test]
+fn a_recorded_http_case_whose_files_are_gone_is_not_a_case_that_passed() {
+    let Some(python) = common::python() else {
+        return;
+    };
+    let repo = std::env::temp_dir().join(format!("rust-anything-http-gone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(repo.join("server.py"), TWO_ROUTES).unwrap();
+    std::fs::write(
+        repo.join("inputs.jsonl"),
+        "{\"name\":\"a\",\"path\":\"/a\"}\n{\"name\":\"b\",\"path\":\"/b\"}\n",
+    )
+    .unwrap();
+    let recorded = app::record(&RecordOptions {
+        repo: &repo,
+        run: &[python.to_string(), "server.py".to_string()],
+        inputs: Some(&repo.join("inputs.jsonl")),
+        normalize: &[],
+        name: None,
+        traps: false,
+        timeout_secs: None,
+        http: Some(true),
+        server_args: None,
+        fresh: None,
+        pace_ms: None,
+        port: None,
+        float_tolerance: None,
+        float_files: &[],
+        effects: None,
+        ready_secs: None,
+        ready_request: None,
+        sandbox: false,
+    })
+    .unwrap();
+    assert_eq!(recorded.cases, 2, "{recorded:?}");
+    let dir = repo.join("rust/app-cases/http");
+    let wrong = format!("{python} server.py wrong");
+    let build = Some(wrong.as_str());
+    // Both answers differ, so both cases fail while their files are there.
+    let whole = replay(&repo, build);
+    assert_eq!((whole.passed, whole.total), (0, 2), "{:?}", whole.failures);
+    // A case file the recording wrote and someone deleted used to leave both counts, so a build
+    // that only failed there read as `1/1 passed`; the expected body alone left the body of a
+    // case it still ran out of the comparison.
+    std::fs::remove_file(dir.join("b.toml")).unwrap();
+    std::fs::remove_file(dir.join("a.body")).unwrap();
+    let gone = replay(&repo, build);
+    let _ = std::fs::remove_dir_all(&repo);
+    assert_eq!((gone.passed, gone.total), (0, 2), "{:?}", gone.failures);
+    let fields: Vec<(String, String)> = gone
+        .failures
+        .iter()
+        .flat_map(|f| f.problems.iter().map(|p| (f.case.clone(), p.field.clone())))
+        .collect();
+    assert!(
+        fields.contains(&("a".to_string(), "recording".to_string())),
+        "{fields:?}"
+    );
+    assert!(
+        fields.contains(&("b".to_string(), "recording".to_string())),
+        "{fields:?}"
+    );
+    let aside = gone
+        .failures
+        .iter()
+        .find(|f| f.case == "b")
+        .expect("b is counted");
+    assert!(
+        aside.problems[0].detail.contains("http/b.toml"),
+        "{}",
+        aside.problems[0].detail
+    );
+}

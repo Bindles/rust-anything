@@ -251,7 +251,8 @@ state the original also treats as impossible, a `// INFALLIBLE: <why>` comment),
 matching the original needs more, such as a parser no crate reproduces, tell the user instead of
 dropping behavior: only they can allow the unit more, with a `[[size]]` decision), the
 module builds, every export present, every recorded case matches. A Rust panic never matches a
-recorded error: return `Err` where the original throws. Gate also fails a port that writes
+recorded error: return `Err` where the original throws. In a Swift crate a panic is a trap and
+matches a recorded trap, and only a trap: see [swift.md](languages/swift.md). Gate also fails a port that writes
 recorded results into its code, has fewer tests or assertions than at its last passing gate, or
 runs on an edited `cases.jsonl`: compute every result, and never weaken a test or the recording.
 

@@ -41,6 +41,7 @@
     "issues": "Issues",
     "status": "ステータス",
     "sponsor": "スポンサー",
+    "footerBrand": "ブランド",
     "madeBy": "作者"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "スポンサー",
     "sponsorsDesc": "Rust Anything は無料のオープンソースです。お役に立ちましたら、ぜひスポンサーをご検討ください。皆様のご支援が開発を支えます。",
     "companySponsor": "企業スポンサー",
+    "partner": "パートナー",
     "domainSponsor": "ドメインスポンサー",
     "peopleSponsors": "個人スポンサー",
     "buyCoffee": "コーヒーをおごる",

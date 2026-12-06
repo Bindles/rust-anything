@@ -51,6 +51,7 @@
     "issues": "Issues",
     "status": "Status",
     "sponsor": "Sponsor",
+    "footerBrand": "பிராண்ட்",
     "madeBy": "உருவாக்கியவர்"
   },
   "nav": {
@@ -303,6 +304,7 @@
     "sponsorsTitle": "Sponsors",
     "sponsorsDesc": "Rust Anything free மற்றும் open source. உங்க வேலைக்கு இது உதவுதுன்னா sponsor பண்ண நினைச்சுப் பாருங்க. உங்க support தான் development-ஐ தொடர்ந்து ஓட வைக்குது.",
     "companySponsor": "Company sponsor",
+    "partner": "கூட்டாளர்",
     "bandText": "Free மற்றும் open source, MIT. வேலையில use பண்றீங்களா?",
     "bandLink": "Project-க்கு sponsor பண்ணுங்க",
     "raceFiles": "files format ஆச்சு",

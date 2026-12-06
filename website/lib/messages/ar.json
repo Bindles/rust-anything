@@ -41,6 +41,7 @@
     "issues": "المشكلات",
     "status": "الحالة",
     "sponsor": "ادعم المشروع",
+    "footerBrand": "العلامة التجارية",
     "madeBy": "من صنع"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "الرعاة",
     "sponsorsDesc": "Rust Anything مجاني ومفتوح المصدر. إذا ساعدك في عملك، ففكّر في رعايته. دعمك يبقي التطوير مستمرًا.",
     "companySponsor": "راعي الشركة",
+    "partner": "شريك",
     "domainSponsor": "راعي النطاق",
     "peopleSponsors": "الرعاة الأفراد",
     "buyCoffee": "ادعمني بفنجان قهوة",

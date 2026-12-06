@@ -41,6 +41,7 @@
     "issues": "Issue'lar",
     "status": "Holat",
     "sponsor": "Homiylik",
+    "footerBrand": "Brend",
     "madeBy": "Muallif"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Homiylar",
     "sponsorsDesc": "Rust Anything bepul va ochiq manbali. Agar u ishingizga yordam bersa, iltimos, unga homiylik qilishni o'ylab ko'ring. Qo'llab-quvvatlashingiz ishlab chiqishni davom ettirishga yordam beradi.",
     "companySponsor": "Kompaniya homiysi",
+    "partner": "Hamkor",
     "domainSponsor": "Domen homiysi",
     "peopleSponsors": "Shaxsiy homiylar",
     "buyCoffee": "Menga qahva oling",

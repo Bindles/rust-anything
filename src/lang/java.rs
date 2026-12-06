@@ -1273,6 +1273,11 @@ public class Totals {
              public class Clock {\n\
              public static long stamps() { return System.currentTimeMillis(); }\n\
              public static String upper(String s) { return s.toUpperCase(Locale.getDefault()); }\n\
+             public static int age(int born) { return Year.now().getValue() - born; }\n\
+             public static int month(int m) { return YearMonth.now().getMonthValue() + m; }\n\
+             public static int day(int o) { return MonthDay.now().getDayOfMonth() + o; }\n\
+             public static long since(long t) { return Clock.systemDefaultZone().millis() - t; }\n\
+             public static long zoned(long t) { return Clock.system(ZoneOffset.UTC).millis() - t; }\n\
              public static long plain() { return 1L; }\n\
              }\n";
         let fns = exports("src/a/Clock.java", source);
@@ -1286,6 +1291,19 @@ public class Totals {
             Some("reads the clock (`System.currentTimeMillis`)"),
             "{fns:?}"
         );
+        for (name, call) in [
+            ("age", "Year.now"),
+            ("month", "YearMonth.now"),
+            ("day", "MonthDay.now"),
+            ("since", "Clock.systemDefaultZone"),
+            ("zoned", "Clock.system"),
+        ] {
+            assert_eq!(
+                reason(name).as_deref(),
+                Some(format!("reads the clock (`{call}`)").as_str()),
+                "{name}: {fns:?}"
+            );
+        }
         assert_eq!(
             reason("upper").as_deref(),
             Some("reads the default locale (`Locale.getDefault`)"),

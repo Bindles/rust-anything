@@ -82,7 +82,8 @@ they also compare what it did besides returning:
   `kwargs_after`). `diff` does the same to the port's arguments and compares the two. It is done
   whether the call returned or threw, since a function can change its argument before it fails.
 - **What it printed to standard output**, as `stdout`: `console.log`, `console.info`,
-  `console.debug` and `process.stdout.write` in TS/JS, `print` and `sys.stdout.write` in Python, `puts`, `print`, `pp` and
+  `console.debug`, `console.dir`, `console.dirxml` and
+  `process.stdout.write` in TS/JS, `print` and `sys.stdout.write` in Python, `puts`, `print`, `pp` and
   `$stdout` in Ruby (the `STDOUT` constant is not swapped, so a function that writes there stays
   in the original), `fmt.Print*` in Go (`os.Stdout` is swapped for a pipe), `System.out` in Java and
   Kotlin (`println` too), `echo`, `print`, `printf`, `var_dump` and `print_r` in PHP and
@@ -209,7 +210,9 @@ Ports and bridges build into one cargo target folder: `CARGO_TARGET_DIR` when it
 `~/.cache` on Linux, `%LOCALAPPDATA%` on Windows). napi-rs, PyO3, serde and the rest compile once
 for every crate instead of once per crate. `rust-anything clean` removes the folder
 (`--dry-run` prints its size; a folder named by `CARGO_TARGET_DIR` needs `--force`, since other
-projects may build there).
+projects may build there). `--json` carries the same answer: `removed`, `dry_run` for a
+measurement, and `next` (`rust-anything clean --force`) when `CARGO_TARGET_DIR` names the folder
+and `--force` was not passed.
 
 Cargo names a crate's library after its package name alone, so two crates with one name would
 replace each other's library in a shared folder (see `docs/pitfalls.md`). Each package name, and
@@ -547,8 +550,9 @@ usually lives outside the recording, so know where the edges are:
   after its summary. Record real payloads with `--inputs`. TS/JS only; Python's `json.loads`
   and `base64.b64decode` are not checked yet.
 - **An original that moved on.** `record` saves a fingerprint of the unit's files
-  (`recorded-from.json`); when the original changes later, `diff` warns and `gate` fails until you
-  record again, instead of passing against what the original used to do.
+  (`recorded-from.json`); when the original changes later, `diff` reports a stale recording (and
+  exits 1, even when every case matches) and `gate` fails until you record again, instead of
+  passing against what the original used to do.
 - **Regexes.** The `regex` crate has no lookaround or backreferences, and even a pattern that
   compiles can treat `\w`, `\b`, `\d` and case-insensitive matching on non-ASCII text differently
   from JS, Python or Java. Swapping in `fancy-regex` or rewriting the pattern can pass every

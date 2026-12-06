@@ -22,6 +22,17 @@ fn is_value(t: &str) -> bool {
     matches!(t.trim(), "Value" | "serde_json::Value")
 }
 
+/// A name for a local the generated `run` binds: `base`, or `base_` (`base__`, ...) when one of the
+/// ports' own parameters, which are in scope there, already declares it. The parameter list of the
+/// function being generated is the list: a second one would drift from it.
+fn local(base: &str, params: &[&str]) -> String {
+    let mut name = base.to_string();
+    while params.contains(&name.as_str()) {
+        name.push('_');
+    }
+    name
+}
+
 // ---- Ruby ------------------------------------------------------------------------------------
 
 /// Splits a Ruby parameter list at its top-level commas.
@@ -84,33 +95,40 @@ pub fn ruby_rs(m: &Manifest, api: &PortApi) -> Result<(String, String), String> 
                 }
             })
             .collect();
+        let names: Vec<&str> = fixed.iter().map(|(n, _)| n.as_str()).collect();
+        // `run` receives the port's own parameters beside magnus's `ruby` and `rb_self`: a port
+        // parameter called `ruby` must not be declared twice.
+        let ruby = local("ruby", &names);
+        let this = local("rb_self", &names);
         let mut convert = String::new();
         for (n, t) in fixed.iter().filter(|(_, t)| is_value(t)) {
             let _ = writeln!(
                 convert,
-                "        let {n}: {t} = rbconv::arg({n}).map_err(|m| error(ruby, m))?;"
+                "        let {n}: {t} = rbconv::arg({n}).map_err(|m| error({ruby}, m))?;"
             );
         }
-        let names: Vec<&str> = fixed.iter().map(|(n, _)| n.as_str()).collect();
         let sep = if params.is_empty() { "" } else { ", " };
         let (items_param, items_convert) = if item_value {
             (
                 "items: magnus::RArray".to_string(),
                 "        let items = (0..items.len())\n            \
                  .map(|i| rbconv::from_rb(items.entry(isize::try_from(i).unwrap_or(isize::MAX)).map_err(|e| e.to_string())?))\n            \
-                 .collect::<Result<Vec<_>, _>>()\n            .map_err(|m| error(ruby, m))?;\n",
+                 .collect::<Result<Vec<_>, _>>()\n            .map_err(|m| error(ruby, m))?;\n"
+                    .to_string(),
             )
         } else {
-            (format!("items: Vec<{}>", s.item_ty), "")
+            (format!("items: Vec<{}>", s.item_ty), String::new())
         };
         let (run_ret, run_tail) = if ret_value {
             (
                 "magnus::RArray".to_string(),
-                "\n            .and_then(|out| {\n                let array = ruby.ary_new_capa(out.len());\n                \
-                 for v in &out {\n                    array.push(rbconv::to_rb(ruby, v)?)?;\n                }\n                Ok(array)\n            })",
+                format!(
+                    "\n            .and_then(|out| {{\n                let array = {ruby}.ary_new_capa(out.len());\n                \
+                     for v in &out {{\n                    array.push(rbconv::to_rb({ruby}, v)?)?;\n                }}\n                Ok(array)\n            }})"
+                ),
             )
         } else {
-            (format!("Vec<{ret}>"), "")
+            (format!("Vec<{ret}>"), String::new())
         };
         let _ = write!(
             code,
@@ -121,8 +139,8 @@ pub fn ruby_rs(m: &Manifest, api: &PortApi) -> Result<(String, String), String> 
              impl {class} {{\n    \
              fn new(ruby: &Ruby, {items_param}) -> Result<Self, Error> {{\n{items_convert}        \
              guard(ruby, || Ok(Self {{ inner: {index}::new(items) }}))\n    }}\n\n    \
-             fn run(ruby: &Ruby, rb_self: &Self{sep}{params}) -> Result<{run_ret}, Error> {{\n{convert}        \
-             guard(ruby, || rb_self.inner.run({names})){run_tail}\n    }}\n",
+             fn run({ruby}: &Ruby, {this}: &Self{sep}{params}) -> Result<{run_ret}, Error> {{\n{convert}        \
+             guard({ruby}, || {this}.inner.run({names})){run_tail}\n    }}\n",
             js = s.f.js_name,
             param = b.param,
             camel = crate::codegen_ruby::camel(&m.lib_name()),
@@ -130,6 +148,8 @@ pub fn ruby_rs(m: &Manifest, api: &PortApi) -> Result<(String, String), String> 
             index = s.index,
             params = params.join(", "),
             names = names.join(", "),
+            ruby = ruby,
+            this = this,
         );
         let n = fixed.len();
         let _ = write!(
@@ -143,10 +163,12 @@ pub fn ruby_rs(m: &Manifest, api: &PortApi) -> Result<(String, String), String> 
             let from = code.len();
             let _ = write!(
                 code,
-                "\n    fn rank(ruby: &Ruby, rb_self: &Self{sep}{params}, min: f64) -> Result<Vec<u32>, Error> {{\n{convert}        \
-                 let out = guard(ruby, || rb_self.inner.run({names}))?;\n        {rank}\n        Ok(order)\n    }}\n",
+                "\n    fn rank({ruby}: &Ruby, {this}: &Self{sep}{params}, min: f64) -> Result<Vec<u32>, Error> {{\n{convert}        \
+                 let out = guard({ruby}, || {this}.inner.run({names}))?;\n        {rank}\n        Ok(order)\n    }}\n",
                 params = params.join(", "),
                 names = names.join(", "),
+                ruby = ruby,
+                this = this,
             );
             use_custom_rank(&mut code, from, &s, &names);
             let _ = writeln!(
@@ -349,21 +371,55 @@ fn go_fixed_params(
 
 /// The results' C out-parameters: Go-owned for numbers and booleans; for strings, the results
 /// stay in Rust until Go has a buffer of their total size (`rust_anything_b_take_strings`).
-fn go_out_params(result_c: &str) -> (&'static str, String) {
+fn go_out_params(result_c: &str, l: &GoLocals) -> (String, String) {
     match result_c {
         "string" => (
-            "void **res, size_t *total",
-            "res: *mut *mut Vec<String>, total: *mut usize".into(),
+            format!("void **{}, size_t *{}", l.res, l.total),
+            format!("{}: *mut *mut Vec<String>, {}: *mut usize", l.res, l.total),
         ),
         "int64_t" => (
-            "int64_t *out, size_t cap",
-            "out: *mut i64, cap: usize".into(),
+            format!("int64_t *{}, size_t {}", l.out, l.cap),
+            format!("{}: *mut i64, {}: usize", l.out, l.cap),
         ),
         "double" => (
-            "double *out, size_t cap",
-            "out: *mut f64, cap: usize".into(),
+            format!("double *{}, size_t {}", l.out, l.cap),
+            format!("{}: *mut f64, {}: usize", l.out, l.cap),
         ),
-        _ => ("bool *out, size_t cap", "out: *mut bool, cap: usize".into()),
+        _ => (
+            format!("bool *{}, size_t {}", l.out, l.cap),
+            format!("{}: *mut bool, {}: usize", l.out, l.cap),
+        ),
+    }
+}
+
+/// The names the exported `run` and `rank` bind, in Rust and in C: the handle, the error slot, the
+/// results' out-parameters. None repeats one of the port's own parameters, which arrive in the same
+/// list.
+struct GoLocals {
+    h: String,
+    index: String,
+    err: String,
+    res: String,
+    total: String,
+    out: String,
+    cap: String,
+    order_out: String,
+    n: String,
+}
+
+impl GoLocals {
+    fn new(names: &[&str]) -> Self {
+        Self {
+            h: local("h", names),
+            index: local("index", names),
+            err: local("err", names),
+            res: local("res", names),
+            total: local("total", names),
+            out: local("out", names),
+            cap: local("cap", names),
+            order_out: local("order_out", names),
+            n: local("n", names),
+        }
     }
 }
 
@@ -383,17 +439,26 @@ pub fn go_prototypes(m: &Manifest, api: &PortApi) -> String {
         let (items, _) = go_item_params(g.item.c);
         let (fixed, _, _) = go_fixed_params(&g.fixed);
         let pre: String = fixed.iter().map(|p| format!(", {p}")).collect();
-        let (outs, _) = go_out_params(g.result_c);
+        let names: Vec<&str> = g.fixed.iter().map(|(n, ..)| n.as_str()).collect();
+        let l = GoLocals::new(&names);
+        let (outs, _) = go_out_params(g.result_c, &l);
         let _ = writeln!(out, "void *rust_anything_b_{name}_new({items});");
         let _ = writeln!(out, "void rust_anything_b_{name}_free(void *h);");
         let _ = writeln!(
             out,
-            "int rust_anything_b_{name}_run(const void *h{pre}, {outs}, char **err);"
+            "int rust_anything_b_{name}_run(const void *{h}{pre}, {outs}, char **{err});",
+            h = l.h,
+            err = l.err
         );
         if rank_body(g.s.f.ret.trim()).is_some() {
             let _ = writeln!(
                 out,
-                "int rust_anything_b_{name}_rank(const void *h{pre}, double min, uint32_t *order, size_t cap, size_t *n, char **err);"
+                "int rust_anything_b_{name}_rank(const void *{h}{pre}, double min, uint32_t *{order}, size_t {cap}, size_t *{n}, char **{err});",
+                h = l.h,
+                order = l.order_out,
+                cap = l.cap,
+                n = l.n,
+                err = l.err
             );
         }
     }
@@ -515,15 +580,22 @@ pub fn go_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
         let (_, fixed, convert) = go_fixed_params(&g.fixed);
         let pre: String = fixed.iter().map(|p| format!(", {p}")).collect();
         let names: Vec<&str> = g.fixed.iter().map(|(n, ..)| n.as_str()).collect();
-        let (_, outs) = go_out_params(g.result_c);
+        let l = GoLocals::new(&names);
+        let (_, outs) = go_out_params(g.result_c, &l);
         let write = if g.result_c == "string" {
-            "            // SAFETY: Go passes valid `res` and `total`, and takes the results with\n            \
-             // `rust_anything_b_take_strings`.\n            \
-             unsafe {\n                *total = values.iter().map(String::len).sum();\n                \
-             *res = Box::into_raw(Box::new(values));\n            }"
-                .to_string()
+            format!(
+                "            // SAFETY: Go passes valid `{res}` and `{total}`, and takes the results with\n            \
+                 // `rust_anything_b_take_strings`.\n            \
+                 unsafe {{\n                *{total} = values.iter().map(String::len).sum();\n                \
+                 *{res} = Box::into_raw(Box::new(values));\n            }}",
+                res = l.res,
+                total = l.total
+            )
         } else {
-            "            // SAFETY: Go passes a slice of `cap` values.\n            unsafe { batch_out(out, cap, &values) };".to_string()
+            format!(
+                "            // SAFETY: Go passes a slice of `{}` values.\n            unsafe {{ batch_out({}, {}, &values) }};",
+                l.cap, l.out, l.cap
+            )
         };
         let _ = write!(
             out,
@@ -541,13 +613,16 @@ pub fn go_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
              /// `{name}` over every item: 0, or 1 with the error in `err`.\n///\n/// # Safety\n///\n/// Called by the generated Go wrapper with a live handle and valid pointers.\n\
              // SAFETY: exported unmangled under a name only rust-anything defines.\n#[unsafe(no_mangle)]\n\
              // SAFETY: callers uphold the contract under `# Safety`.\n\
-             pub unsafe extern \"C\" fn rust_anything_b_{name}_run(h: *const {index}{pre}, {outs}, err: *mut *mut c_char) -> i32 {{\n    \
-             if h.is_null() {{\n        // SAFETY: Go passes a valid `err`.\n        return unsafe {{ fail(err, \"{class} is closed\".into()) }};\n    }}\n{convert}    \
-             // SAFETY: Go keeps the batch alive during the call.\n    let index = unsafe {{ &*h }};\n    \
-             match run(|| index.run({args})) {{\n        Ok(values) => {{\n{write}\n            0\n        }}\n        \
-             // SAFETY: Go passes a valid `err`.\n        Err(message) => unsafe {{ fail(err, message) }},\n    }}\n}}\n",
+             pub unsafe extern \"C\" fn rust_anything_b_{name}_run({h}: *const {index}{pre}, {outs}, {err}: *mut *mut c_char) -> i32 {{\n    \
+             if {h}.is_null() {{\n        // SAFETY: Go passes a valid `{err}`.\n        return unsafe {{ fail({err}, \"{class} is closed\".into()) }};\n    }}\n{convert}    \
+             // SAFETY: Go keeps the batch alive during the call.\n    let {handle} = unsafe {{ &*{h} }};\n    \
+             match run(|| {handle}.run({args})) {{\n        Ok(values) => {{\n{write}\n            0\n        }}\n        \
+             // SAFETY: Go passes a valid `{err}`.\n        Err(message) => unsafe {{ fail({err}, message) }},\n    }}\n}}\n",
             class = s.class,
             args = names.join(", "),
+            h = l.h,
+            handle = l.index,
+            err = l.err,
         );
         if let Some(rank) = rank_for(s) {
             let from = out.len();
@@ -557,15 +632,21 @@ pub fn go_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
                  /// Called by the generated Go wrapper with a live handle and valid pointers.\n\
                  // SAFETY: exported unmangled under a name only rust-anything defines.\n#[unsafe(no_mangle)]\n\
                  // SAFETY: callers uphold the contract under `# Safety`.\n\
-                 pub unsafe extern \"C\" fn rust_anything_b_{name}_rank(h: *const {index}{pre}, min: f64, order_out: *mut u32, cap: usize, n: *mut usize, err: *mut *mut c_char) -> i32 {{\n    \
-                 if h.is_null() {{\n        // SAFETY: Go passes a valid `err`.\n        return unsafe {{ fail(err, \"{class} is closed\".into()) }};\n    }}\n{convert}    \
-                 // SAFETY: Go keeps the batch alive during the call.\n    let index = unsafe {{ &*h }};\n    \
-                 match run(|| index.run({args})) {{\n        Ok(out) => {{\n            {rank}\n            \
-                 // SAFETY: Go passes `order_out` of `cap` values and a valid `n`.\n            unsafe {{\n                \
-                 batch_out(order_out, cap, &order);\n                *n = order.len().min(cap);\n            }}\n            0\n        }}\n        \
-                 // SAFETY: Go passes a valid `err`.\n        Err(message) => unsafe {{ fail(err, message) }},\n    }}\n}}\n",
+                 pub unsafe extern \"C\" fn rust_anything_b_{name}_rank({h}: *const {index}{pre}, min: f64, {order_out}: *mut u32, {cap}: usize, {n}: *mut usize, {err}: *mut *mut c_char) -> i32 {{\n    \
+                 if {h}.is_null() {{\n        // SAFETY: Go passes a valid `{err}`.\n        return unsafe {{ fail({err}, \"{class} is closed\".into()) }};\n    }}\n{convert}    \
+                 // SAFETY: Go keeps the batch alive during the call.\n    let {handle} = unsafe {{ &*{h} }};\n    \
+                 match run(|| {handle}.run({args})) {{\n        Ok(out) => {{\n            {rank}\n            \
+                 // SAFETY: Go passes `{order_out}` of `{cap}` values and a valid `{n}`.\n            unsafe {{\n                \
+                 batch_out({order_out}, {cap}, &order);\n                *{n} = order.len().min({cap});\n            }}\n            0\n        }}\n        \
+                 // SAFETY: Go passes a valid `{err}`.\n        Err(message) => unsafe {{ fail({err}, message) }},\n    }}\n}}\n",
                 class = s.class,
                 args = names.join(", "),
+                h = l.h,
+                handle = l.index,
+                err = l.err,
+                order_out = l.order_out,
+                cap = l.cap,
+                n = l.n,
             );
             use_custom_rank(&mut out, from, s, &names);
         }
@@ -949,6 +1030,30 @@ fn batch_int_array(env: &mut jni::JNIEnv, order: &[u32]) -> jni::sys::jintArray 
 }
 "#;
 
+/// The names the exported `nRun` and `nRank` bind beside JNI's `env`, `_class`, `handle` and
+/// `slot`: none repeats one of the port's own parameters, which arrive in the same list.
+struct JavaLocals {
+    env: String,
+    class: String,
+    handle: String,
+    slot: String,
+    lens: String,
+    index: String,
+}
+
+impl JavaLocals {
+    fn new(names: &[&str]) -> Self {
+        Self {
+            env: local("env", names),
+            class: local("_class", names),
+            handle: local("handle", names),
+            slot: local("slot", names),
+            lens: local("lens", names),
+            index: local("index", names),
+        }
+    }
+}
+
 /// The batch functions for `lib.rs`.
 pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
     let batches = java_batches(m, api)?;
@@ -977,6 +1082,8 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
                 from = map(g.item.from_jni),
             )
         };
+        let taken: Vec<&str> = g.fixed.iter().map(|(n, ..)| n.as_str()).collect();
+        let l = JavaLocals::new(&taken);
         let mut params = String::new();
         let mut convert = String::new();
         let mut args = Vec::new();
@@ -985,7 +1092,8 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
             if t.port == "String" {
                 let _ = writeln!(
                     convert,
-                    "    let Some({n}) = string_arg(&mut env, &{n}) else {{\n        return std::ptr::null_mut();\n    }};"
+                    "    let Some({n}) = string_arg(&mut {env}, &{n}) else {{\n        return std::ptr::null_mut();\n    }};",
+                    env = l.env
                 );
             } else {
                 if t.from_jni.is_some() {
@@ -997,7 +1105,7 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
         let (array_ty, write) = if g.result.port == "String" {
             (
                 "jni::sys::jcharArray".to_string(),
-                "batch_utf16(&mut env, values, &lens)".to_string(),
+                format!("batch_utf16(&mut {}, values, &{})", l.env, l.lens),
             )
         } else {
             (
@@ -1005,12 +1113,13 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
                 format!(
                     "{{\n            let raw: Vec<{scalar}> = values.into_iter(){to}.collect();\n            \
                      let n = jni::sys::jsize::try_from(raw.len()).unwrap_or(jni::sys::jsize::MAX);\n            \
-                     match env.new_{region}_array(n) {{\n                Ok(array) => {{\n                    \
-                     let _ = env.set_{region}_array_region(&array, 0, &raw);\n                    array.into_raw()\n                }}\n                \
+                     match {env}.new_{region}_array(n) {{\n                Ok(array) => {{\n                    \
+                     let _ = {env}.set_{region}_array_region(&array, 0, &raw);\n                    array.into_raw()\n                }}\n                \
                      Err(_) => std::ptr::null_mut(),\n            }}\n        }}",
                     scalar = g.result.scalar,
                     to = map(g.result.to_jni),
                     region = g.result.region,
+                    env = l.env,
                 ),
             )
         };
@@ -1027,12 +1136,12 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
              if handle != 0 {{\n        // SAFETY: Java frees each handle from `nNew` once (its Cleaner runs once).\n        \
              let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(unsafe {{ Box::from_raw(handle as *mut {index}) }})));\n    }}\n}}\n\n\
              /// `{name}` over every item; errors go to `slot`.\n// SAFETY: the JNI symbol of `{package}.{class}.nRun`; nothing else defines it.\n#[unsafe(no_mangle)]\n\
-             pub extern \"system\" fn {run}<'local>(mut env: jni::JNIEnv<'local>, _class: jni::objects::JClass<'local>, handle: jni::sys::jlong{params}{lens_param}, slot: jni::objects::JObjectArray<'local>) -> {array_ty} {{\n    \
-             if handle == 0 {{\n        report(&mut env, &slot, \"IllegalStateException: {class} is closed\");\n        return std::ptr::null_mut();\n    }}\n\
+             pub extern \"system\" fn {run}<'local>(mut {env}: jni::JNIEnv<'local>, {this}: jni::objects::JClass<'local>, {handle}: jni::sys::jlong{params}{lens_param}, {slot}: jni::objects::JObjectArray<'local>) -> {array_ty} {{\n    \
+             if {handle} == 0 {{\n        report(&mut {env}, &{slot}, \"IllegalStateException: {class} is closed\");\n        return std::ptr::null_mut();\n    }}\n\
              {convert}    // SAFETY: Java passes a live handle (it checks for 0 and holds the read lock across the call).\n    \
-             let index: &{index} = unsafe {{ batch_ref(handle) }};\n    \
-             match run(|| index.run({args})) {{\n        Ok(values) => {write},\n        \
-             Err(message) => {{\n            report(&mut env, &slot, &message);\n            std::ptr::null_mut()\n        }}\n    }}\n}}\n",
+             let {batch}: &{index} = unsafe {{ batch_ref({handle}) }};\n    \
+             match run(|| {batch}.run({args})) {{\n        Ok(values) => {write},\n        \
+             Err(message) => {{\n            report(&mut {env}, &{slot}, &message);\n            std::ptr::null_mut()\n        }}\n    }}\n}}\n",
             class = s.class,
             package = g.package,
             name = g.e.name,
@@ -1041,11 +1150,16 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
             run = sym("nRun"),
             item_array = g.item.array,
             lens_param = if g.result.port == "String" {
-                ", lens: jni::objects::JIntArray<'local>"
+                format!(", {}: jni::objects::JIntArray<'local>", l.lens)
             } else {
-                ""
+                String::new()
             },
             args = args.join(", "),
+            env = l.env,
+            this = l.class,
+            handle = l.handle,
+            slot = l.slot,
+            batch = l.index,
         );
         if let Some(rank) = rank_for(s) {
             let from = out.len();
@@ -1053,16 +1167,21 @@ pub fn java_rs(m: &Manifest, api: &PortApi) -> Result<String, String> {
                 out,
                 "\n/// Indexes of the items whose result is at least `min`, best first.\n\
                  // SAFETY: the JNI symbol of `{package}.{class}.nRank`; nothing else defines it.\n#[unsafe(no_mangle)]\n\
-                 pub extern \"system\" fn {rank_sym}<'local>(mut env: jni::JNIEnv<'local>, _class: jni::objects::JClass<'local>, handle: jni::sys::jlong{params}, min: jni::sys::jdouble, slot: jni::objects::JObjectArray<'local>) -> jni::sys::jintArray {{\n    \
-                 if handle == 0 {{\n        report(&mut env, &slot, \"IllegalStateException: {class} is closed\");\n        return std::ptr::null_mut();\n    }}\n\
+                 pub extern \"system\" fn {rank_sym}<'local>(mut {env}: jni::JNIEnv<'local>, {this}: jni::objects::JClass<'local>, {handle}: jni::sys::jlong{params}, min: jni::sys::jdouble, {slot}: jni::objects::JObjectArray<'local>) -> jni::sys::jintArray {{\n    \
+                 if {handle} == 0 {{\n        report(&mut {env}, &{slot}, \"IllegalStateException: {class} is closed\");\n        return std::ptr::null_mut();\n    }}\n\
                  {convert}    // SAFETY: Java passes a live handle (it checks for 0 and holds the read lock across the call).\n    \
-                 let index: &{index} = unsafe {{ batch_ref(handle) }};\n    \
-                 match run(|| index.run({args})) {{\n        Ok(out) => {{\n            {rank}\n            batch_int_array(&mut env, &order)\n        }}\n        \
-                 Err(message) => {{\n            report(&mut env, &slot, &message);\n            std::ptr::null_mut()\n        }}\n    }}\n}}\n",
+                 let {batch}: &{index} = unsafe {{ batch_ref({handle}) }};\n    \
+                 match run(|| {batch}.run({args})) {{\n        Ok(out) => {{\n            {rank}\n            batch_int_array(&mut {env}, &order)\n        }}\n        \
+                 Err(message) => {{\n            report(&mut {env}, &{slot}, &message);\n            std::ptr::null_mut()\n        }}\n    }}\n}}\n",
                 class = s.class,
                 package = g.package,
                 rank_sym = sym("nRank"),
                 args = args.join(", "),
+                env = l.env,
+                this = l.class,
+                handle = l.handle,
+                slot = l.slot,
+                batch = l.index,
             );
             use_custom_rank(&mut out, from, s, &args);
         }
@@ -1179,6 +1298,148 @@ pub fn java_files(m: &Manifest, api: &PortApi) -> Result<Vec<(String, String)>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A unit with one batch class, as `bridge --batch` builds it.
+    fn manifest(language: crate::lang::Lang, unit: &str, src: &str, batch: &str) -> Manifest {
+        let exports = match language {
+            crate::lang::Lang::Go => crate::lang::go::exports(unit, src),
+            crate::lang::Lang::Java => crate::lang::java::exports(unit, src),
+            crate::lang::Lang::Ruby => crate::lang::ruby::exports(unit, src),
+            other => panic!("{other:?} has no batch generator"),
+        };
+        Manifest {
+            schema: String::new(),
+            root: std::path::PathBuf::new(),
+            root_written: None,
+            unit: unit.into(),
+            language,
+            kind: crate::bridge::Kind::Ffi,
+            crate_name: "names-rs".into(),
+            exports,
+            classes: vec![],
+            js_only: vec![],
+            batches: vec![crate::codegen_batch::Batch::parse(batch).unwrap()],
+            allocator: Default::default(),
+            float_tolerance: None,
+            ignore_key_order: false,
+            messages: false,
+            end_state: None,
+        }
+    }
+
+    /// The generated code for that manifest, parsed the way `refresh` does.
+    fn generated<T>(m: &Manifest, f: impl Fn(&Manifest, &PortApi) -> T) -> T {
+        let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(m));
+        crate::bridge::match_export_names(m, &mut api);
+        f(m, &api)
+    }
+
+    /// The parameters of the `fn` that starts with `header` (which ends at its `(`).
+    fn params_of(code: &str, header: &str) -> Vec<String> {
+        let start = code
+            .find(header)
+            .unwrap_or_else(|| panic!("no `{header}` in\n{code}"))
+            + header.len();
+        let mut depth = 0i32;
+        let mut out = vec![String::new()];
+        for c in code[start..].chars() {
+            match c {
+                '(' | '[' | '<' => depth += 1,
+                ')' | ']' | '>' if depth == 0 => break,
+                ')' | ']' | '>' => depth -= 1,
+                ',' if depth == 0 => {
+                    out.push(String::new());
+                    continue;
+                }
+                _ => {}
+            }
+            out.last_mut().unwrap().push(c);
+        }
+        out.into_iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect()
+    }
+
+    /// A batch's `run` declares the port's own parameters beside the ones the generator binds
+    /// itself (`index` for the handle, `env`, `_class`, `handle`, `slot` and `lens` for JNI, `h`,
+    /// `err` and the results' out-parameters for C, `ruby` and `rb_self` for magnus). A port
+    /// parameter with one of those names made the crate stop at E0415 (`run` declared `total`
+    /// twice) or E0308 (the handle shadowed `index` and was passed where the port takes an `i64`).
+    #[test]
+    fn a_batch_run_does_not_reuse_the_ports_parameter_names() {
+        let go = manifest(
+            crate::lang::Lang::Go,
+            "names.go",
+            "package names\n\nfunc Spaced(text string, index int) string {\n\treturn text\n}\n",
+            "Spaced:text",
+        );
+        let rs = generated(&go, |m, api| go_rs(m, api).unwrap());
+        assert!(
+            rs.lines().any(|l| l == "    let index_ = unsafe { &*h };"),
+            "{rs}"
+        );
+        assert!(
+            rs.lines()
+                .any(|l| l == "    match run(|| index_.run(index)) {"),
+            "{rs}"
+        );
+
+        let go = manifest(
+            crate::lang::Lang::Go,
+            "names.go",
+            "package names\n\nfunc Spaced(text string, total int) string {\n\treturn text\n}\n",
+            "Spaced:text",
+        );
+        let rs = generated(&go, |m, api| go_rs(m, api).unwrap());
+        assert_eq!(
+            params_of(&rs, "fn rust_anything_b_Spaced_run("),
+            [
+                "h: *const SpacedDefaultIndex",
+                "total: i64",
+                "res: *mut *mut Vec<String>",
+                "total_: *mut usize",
+                "err: *mut *mut c_char",
+            ]
+        );
+
+        let java = |param: &str| {
+            manifest(
+                crate::lang::Lang::Java,
+                "com/example/Textkit.java",
+                &format!(
+                    "package com.example;\n\npublic final class Textkit {{\n    public static String spaced(String text, int {param}) {{\n        return text;\n    }}\n}}\n"
+                ),
+                "spaced:text",
+            )
+        };
+        let rs = generated(&java("index"), |m, api| java_rs(m, api).unwrap());
+        assert!(rs.lines().any(|l| l == "    let index_: &SpacedDefaultIndex = unsafe { batch_ref(handle) };"), "{rs}");
+        assert!(
+            rs.lines()
+                .any(|l| l == "    match run(|| index_.run(index)) {"),
+            "{rs}"
+        );
+        let rs = generated(&java("slot"), |m, api| java_rs(m, api).unwrap());
+        assert!(
+            params_of(&rs, "fn Java_com_example_SpacedBatch_nRun<'local>(").last()
+                == Some(&"slot_: jni::objects::JObjectArray<'local>".to_string()),
+            "{rs}"
+        );
+
+        let ruby = manifest(
+            crate::lang::Lang::Ruby,
+            "lib/textkit.rb",
+            "module Textkit\n  def self.spaced(text, rb_self)\n    text\n  end\nend\n",
+            "spaced:text",
+        );
+        let rs = generated(&ruby, |m, api| ruby_rs(m, api).unwrap().0);
+        assert!(
+            rs.lines().any(|l| l
+                .starts_with("    fn run(ruby: &Ruby, rb_self_: &Self, rb_self: magnus::Value)")),
+            "{rs}"
+        );
+    }
 
     #[test]
     fn ruby_params() {

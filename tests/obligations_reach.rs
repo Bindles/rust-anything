@@ -168,7 +168,7 @@ fn an_unread_importable_testing_subpackage_is_a_site_unless_it_holds_tests() {
         .filter(|r| r.contains("pkg/testing is importable but classified as tests"))
         .collect();
     assert_eq!(hidden.len(), 1, "{:?}", ledger.unresolved);
-    assert!(hidden[0].contains("files are not read"), "{}", hidden[0]);
+    assert!(hidden[0].contains("2 files are not read"), "{}", hidden[0]);
     assert!(completeness(&ledger, Family::Export).is_open());
 
     let mut with_tests = base.to_vec();
@@ -225,7 +225,9 @@ fn a_cython_file_is_a_site() {
     let ledger = repo.ledger();
     for family in [Family::Export, Family::Env, Family::ErrorPath] {
         assert!(
-            reasons(&ledger, family).iter().any(|r| r.contains(".pyx")),
+            reasons(&ledger, family)
+                .iter()
+                .any(|r| r.contains("1 .pyx file is not read (pkg/fast.pyx)")),
             "{family:?}: {:?}",
             ledger.unresolved
         );

@@ -140,7 +140,11 @@ fn bullets(faults: &[String]) -> String {
 pub(super) fn app_kind(root: &Path) -> Result<AppKind> {
     let rel = format!("{APP_DIR}/{STATE_FILE}");
     match open(root, &rel) {
-        Opened::Absent => bail!("{rel} does not exist: run `rust-anything app front-door` first"),
+        Opened::Absent => {
+            let dir = crate::app::cli_path(root.join(APP_DIR));
+            let repo = crate::app::cli_path(root);
+            bail!("no front door in {dir}: run `rust-anything app front-door {repo}` first")
+        }
         Opened::Refused(why) => bail!("{rel} is not opened: {why}"),
         Opened::Text(text) => serde_json::from_str::<State>(&text)
             .map(|state| state.kind)
@@ -982,7 +986,7 @@ mod tests {
         .unwrap();
         let err = format!("{:#}", stored(&root).unwrap_err());
         assert!(
-            err.contains("front-door") || err.contains("does not exist"),
+            err.contains("front-door") && err.contains(&crate::app::cli_path(&root)),
             "{err}"
         );
     }

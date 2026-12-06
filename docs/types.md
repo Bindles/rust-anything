@@ -40,7 +40,7 @@ Types are read from the annotations. Local type aliases are resolved first.
 | `Iterator<number>`, `Generator<number>` | refused | a lazy iterator |
 
 A parameter with no annotation takes its JSDoc type, else the type of its default, else
-`serde_json::Value`. A rest parameter (`...xs: string[]`) is `Option<Vec<String>>`. A type whose members include a method, and a function's own type parameter
+`serde_json::Value`. A function with a rest parameter (`...xs: string[]`) is kept in TypeScript/JavaScript. A type whose members include a method, and a function's own type parameter
 that is not limited to data, are refused too.
 
 ## JavaScript
@@ -56,7 +56,7 @@ source.
 | `{string[]}`, `{Array<string>}`, `{Array.<string>}` | `Vec<String>` | |
 | `{?number}` | `Option<f64>` | |
 | `{number=}` | `Option<f64>` | an optional parameter |
-| `{...string}` | `Option<Vec<String>>` | a rest parameter, which may be left out |
+| `{...string}` | refused | takes a rest parameter |
 | `{Object.<string, number>}`, `{Object}`, `{*}` | `serde_json::Value` | |
 | `{function(string): number}` | `serde_json::Value` | not read: the parameter counts as untyped |
 | `{RegExp}` | refused | takes or returns a RegExp |
@@ -320,7 +320,9 @@ A declared type wins, except `array` and `mixed`, where a phpdoc type is used wh
 | `array{a: int}` | `serde_json::Value` | a shape is not read |
 
 A parameter with no type takes the type of its default, else `serde_json::Value`. A declared
-`callable` or class type, a parameter by reference, `...$args` and generators are refused.
+`callable` or class type, a parameter by reference, `...$args` and generators are refused. A
+function whose default names a constant the file declares with `const`, or one imported with
+`use const`, stays in PHP: the wrapper copies neither.
 
 A public static method of a class crosses the bridge like a function only when the wrapper can
 replace the class's file: one declaration, no top-level code (a `define`, a `require` or a side

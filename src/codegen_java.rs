@@ -1801,7 +1801,7 @@ fn java_ty_inner(t: &str, in_param: bool) -> Option<Ty> {
                 });
             }
             let (head, args) = split_generic(t)?;
-            match head.rsplit('.').next().unwrap_or(head) {
+            match type_name(head) {
                 "List" | "ArrayList" | "Collection" | "Iterable" | "LinkedList" | "SortedSet"
                 | "NavigableSet" | "TreeSet" | "LinkedHashSet" => Ty::List {
                     item: Box::new(java_ty_inner(args.first()?, in_param)?),
@@ -1826,6 +1826,19 @@ fn java_ty_inner(t: &str, in_param: bool) -> Option<Ty> {
     })
 }
 
+/// The name a type is read by: its head without the package, so that `java.util.Optional<String>`
+/// and `Optional<String>` are the one type `Optional`. Every reader of a native type goes through
+/// here, or a signature that names the package means a different type in one place than another.
+fn type_name(t: &str) -> &str {
+    let head = split_generic(t).map_or(t, |(head, _)| head);
+    head.rsplit('.').next().unwrap_or(head)
+}
+
+/// Whether `native` is `java.util.Optional`.
+fn java_optional(native: &str) -> bool {
+    type_name(native) == "Optional"
+}
+
 /// Java statements writing `expr` of type `t` to writer `w`.
 fn java_enc(expr: &str, t: &Ty, depth: usize) -> String {
     let d = depth;
@@ -1834,7 +1847,7 @@ fn java_enc(expr: &str, t: &Ty, depth: usize) -> String {
         Ty::F64(_) => format!("w.f64({expr});"),
         Ty::Bool => format!("w.bool({expr});"),
         Ty::Str => format!("w.str({expr});"),
-        Ty::Opt { inner, native } if native.starts_with("Optional") => format!(
+        Ty::Opt { inner, native } if java_optional(native) => format!(
             "{{ var o{d} = {expr}; if (o{d} == null || o{d}.isEmpty()) {{ w.tag(0); }} else {{ w.tag(1); {} }} }}",
             java_enc(&format!("o{d}.get()"), inner, d + 1)
         ),
@@ -1897,7 +1910,7 @@ fn java_dec(t: &Ty, used: &mut BTreeSet<String>) -> Option<String> {
         },
         Ty::Bool => "r.bool()".into(),
         Ty::Str => "r.str()".into(),
-        Ty::Opt { inner, native } if native.starts_with("Optional") => {
+        Ty::Opt { inner, native } if java_optional(native) => {
             let arg = split_generic(native)?.1.first()?.clone();
             format!(
                 "(r.tag() == 0 ? java.util.Optional.<{arg}>empty() : java.util.Optional.of({}))",
@@ -1928,10 +1941,7 @@ fn java_dec(t: &Ty, used: &mut BTreeSet<String>) -> Option<String> {
             }
         }
         Ty::List { item, native, .. } => {
-            let head = split_generic(native)
-                .map(|(h, _)| h.rsplit('.').next().unwrap_or(h))
-                .unwrap_or("");
-            let method = match head {
+            let method = match type_name(native) {
                 "SortedSet" | "NavigableSet" | "TreeSet" => "treeSet",
                 "LinkedHashSet" => "linkedHashSet",
                 _ => "list",

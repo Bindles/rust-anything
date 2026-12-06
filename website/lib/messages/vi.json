@@ -41,6 +41,7 @@
     "issues": "Issues",
     "status": "Trạng thái",
     "sponsor": "Tài trợ",
+    "footerBrand": "Thương hiệu",
     "madeBy": "Tạo bởi"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Nhà tài trợ",
     "sponsorsDesc": "Rust Anything miễn phí và mã nguồn mở. Nếu nó giúp ích cho công việc của bạn, hãy cân nhắc tài trợ. Sự ủng hộ của bạn giúp việc phát triển được tiếp tục.",
     "companySponsor": "Nhà tài trợ doanh nghiệp",
+    "partner": "Đối tác",
     "domainSponsor": "Nhà tài trợ tên miền",
     "peopleSponsors": "Nhà tài trợ cá nhân",
     "buyCoffee": "Mời tôi một ly cà phê",

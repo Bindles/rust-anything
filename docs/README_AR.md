@@ -56,6 +56,15 @@ Rust Anything مجاني ومفتوح المصدر. إن كان يفيدك في 
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -123,7 +132,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**ما الذي يُعدّ منجزًا.** السلوك، لا اختباراتك. يشغّل `record` الأصل على مدخلات مولّدة ومعطاة، ويحفظ ما يعيده كل استدعاء وما يرميه وما يطبعه. يكتمل النقل عندما ينجح `gate`: تتطابق كل حالة مسجّلة، وتنجح جميعها: fmt وclippy و`cargo test` وفحص `unsafe` وفحص البدائل الفارغة (stub) وفحص الإجابات المسجّلة الملصوقة في النقل. وتُشغَّل اختباراتك أيضًا.
+**ما الذي يُعدّ منجزًا.** السلوك، لا اختباراتك. يشغّل `record` الأصل على مدخلات مولّدة ومعطاة، ويحفظ ما يعيده كل استدعاء وما يرميه وما يطبعه. يكتمل النقل عندما ينجح `gate`: تتطابق كل حالة مسجّلة (بما في ذلك أنواع الأخطاء)، وتنجح جميعها: fmt وclippy و`cargo test` وفحص `unsafe` وفحص البدائل الفارغة (stub) وفحص الإجابات المسجّلة الملصوقة في النقل. تُتجاهل رسائل الأخطاء افتراضيًا. يقارنها `record --messages` في كل `diff` و`gate` لاحق. تقارن Go وSwift الرسائل مع `--messages` أو بدونه، باستثناء أخطاء trap في Swift. وتُشغَّل اختباراتك أيضًا.
 
 **اختباراتك تصبح حالات.** يشغّل `record --from-tests -- npx jest` (أو `pytest`) مجموعة اختبارات الأصل نفسه، ويسجّل كل استدعاء تجريه للوحدة. ويثبّت `--pin-clock` الساعة والأرقام العشوائية في الجانبين، حتى تتطابق الشيفرة التي تعتمد على التاريخ.
 

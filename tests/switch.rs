@@ -1202,6 +1202,34 @@ fn enable_checks_the_recording_before_it_edits_a_source_file() {
     let log = common::cli().arg("log").arg(&root).output().unwrap();
     let log = String::from_utf8_lossy(&log.stdout).into_owned();
     assert!(log.contains("note: FORCED past a failing check"), "{log}");
+
+    enable::disable(&crate_dir).unwrap();
+    std::fs::remove_file(crate_dir.join("cases.jsonl")).unwrap();
+    let out = enable_cli(&crate_dir, &[]);
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(!out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("no cases.jsonl: nothing was recorded"),
+        "{stderr}"
+    );
+    assert_eq!(std::fs::read(root.join("fuzzy.py")).unwrap(), original);
+    let out = enable_cli(&crate_dir, &["--force"]);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.contains("FORCED past a failing check: no cases.jsonl"),
+        "{stdout}"
+    );
+    let log = common::cli().arg("log").arg(&root).output().unwrap();
+    let log = String::from_utf8_lossy(&log.stdout).into_owned();
+    assert!(
+        log.contains("note: FORCED past a failing check: no cases.jsonl"),
+        "{log}"
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -1554,4 +1582,46 @@ fn enable_on_a_c_crate_says_how_c_switches_not_import_or_mode() {
     assert!(!stderr.contains("RUST_ANYTHING_MODE"), "{stderr}");
     assert!(!stderr.contains("import"), "{stderr}");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_java_shadow_names_the_support_folder_that_bridge_wrote() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/java");
+    let dir = common::Scratch::new(std::env::temp_dir().join(format!(
+        "rust-anything-switch-java-support-{}",
+        std::process::id()
+    )));
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "src/main/java/com/example/text/Strings.java",
+        kind: None,
+        out: Some(dir.join("strings-rs")),
+        name: None,
+        force: false,
+        keep: Vec::new(),
+        lang: None,
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let crate_dir = dir.join("strings-rs");
+    let out = common::cli()
+        .arg("shadow")
+        .arg(&crate_dir)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{stdout}{:?}", out.stderr);
+
+    let support = crate_dir.join("java").join("rustanything");
+    assert!(support.is_dir(), "missing {}", support.display());
+    assert!(
+        stdout.contains(&format!(
+            "originals and {}.",
+            rust_anything::app::cli_path(&support)
+        )),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("java/rust-anything"), "{stdout}");
 }

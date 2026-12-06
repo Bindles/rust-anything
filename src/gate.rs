@@ -25,7 +25,7 @@ pub struct Check {
 }
 
 /// Recovery guidance when an outside tool failed to start (structured `SpawnError`).
-fn spawn_fix(err: &anyhow::Error) -> Option<String> {
+pub(crate) fn spawn_fix(err: &anyhow::Error) -> Option<String> {
     let spawn = err.downcast_ref::<crate::process::SpawnError>()?;
     Some(if spawn.missing {
         match crate::doctor::missing_command(&spawn.program) {
@@ -114,8 +114,9 @@ fn fix_for(check: &Check, crate_dir: &Path) -> Option<String> {
             crate::recording::KNOWN_DIFFS
         ),
         "tests" => format!(
-            "restore the removed tests or assertions; if the change is intended, delete \
-             `{c}/{TESTS_BASELINE}` and run gate again"
+            "restore the removed tests or assertions, or drop the `#[should_panic]` that makes a \
+             failing test pass; if the change is intended, delete `{c}/{TESTS_BASELINE}` and run \
+             gate again"
         ),
         "build" => format!("fix the compile error above, then `rust-anything build {q}`"),
         "recording" => format!("rust-anything record {q}"),
@@ -1378,6 +1379,15 @@ fn known_diffs_added(crate_dir: &Path) -> usize {
     known_diff_entries(crate_dir).saturating_sub(before)
 }
 
+/// "a known difference" for one, "known differences" for any other count.
+fn known_differences(n: usize) -> &'static str {
+    if n == 1 {
+        "a known difference"
+    } else {
+        "known differences"
+    }
+}
+
 /// What gate says about the cases a recording accepts through `known-diffs.jsonl`. The numbers
 /// are cases the port answers differently from the original; each is a judgement a person made.
 fn behavior_detail(passed: usize, total: usize, accepted: usize) -> String {
@@ -1385,9 +1395,9 @@ fn behavior_detail(passed: usize, total: usize, accepted: usize) -> String {
         format!("{passed}/{total} recorded cases match")
     } else {
         format!(
-            "{}/{total} recorded cases match exactly, {accepted} more accepted as known \
-             differences ({})",
+            "{}/{total} recorded cases match exactly, {accepted} more accepted as {} ({})",
             passed - accepted.min(passed),
+            known_differences(accepted),
             crate::recording::KNOWN_DIFFS
         )
     }
@@ -1466,7 +1476,8 @@ fn accepted_diffs_check(
         passed: problems.is_empty(),
         detail: if problems.is_empty() {
             format!(
-                "{accepted} of {total} cases accepted as known differences, {entries} {} in {}{said_note}",
+                "{accepted} of {total} cases accepted as {}, {entries} {} in {}{said_note}",
+                known_differences(accepted),
                 if entries == 1 { "entry" } else { "entries" },
                 crate::recording::KNOWN_DIFFS
             )
@@ -1499,8 +1510,8 @@ fn save_baseline(
     Ok(())
 }
 
-/// Fails when tests or assertions were removed, or tests ignored, since the last passing gate:
-/// weakening the tests is not a way to pass.
+/// Fails when tests or assertions were removed, tests ignored, or a test newly marked
+/// `#[should_panic]`, since the last passing gate: weakening the tests is not a way to pass.
 pub fn tests_check(crate_dir: &Path) -> Check {
     let now = test_counts(crate_dir);
     let counts = format!(
@@ -1525,6 +1536,14 @@ pub fn tests_check(crate_dir: &Path) -> Check {
     }
     if now.ignored > before.ignored {
         worse.push(format!("ignored {} -> {}", before.ignored, now.ignored));
+    }
+    // `cargo test` passes a test whose assertion fails once it is marked `#[should_panic]`, and
+    // neither the test nor the assertion count moves: only this count can see it.
+    if now.should_panic > before.should_panic {
+        worse.push(format!(
+            "tests marked `#[should_panic]` {} -> {}",
+            before.should_panic, now.should_panic
+        ));
     }
     Check {
         fix: None,
@@ -1827,6 +1846,10 @@ pub fn enable_preflight(crate_dir: &Path, manifest: &Manifest, whole: bool) -> P
                 crate::app::cli_path(crate_dir)
             ));
         }
+    } else {
+        pre.problems.push(format!(
+            "no {CASES}: nothing was recorded (run `rust-anything record` first)"
+        ));
     }
     for check in [
         literals_check(crate_dir, manifest),
@@ -1985,11 +2008,17 @@ fn lifted_checks(crate_dir: &Path, app: &str) -> Result<GateOutcome> {
 }
 
 fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<GateOutcome> {
+    if !node_args.is_empty()
+        && let Ok(manifest) = Manifest::load(crate_dir)
+    {
+        harness::check_node_flags(None, None, node_args, &manifest)?;
+    }
     let _lock = crate::fuzz::RecordingLock::take_recovered(crate_dir)?;
     if let Some(app) = lifted_into(crate_dir) {
         return lifted_checks(crate_dir, &app);
     }
     let manifest = Manifest::load(crate_dir)?;
+    harness::check_node_flags(None, None, node_args, &manifest)?;
     let lockfile = lockfile_check(crate_dir);
     let mut cases = None;
     let mut notes = Vec::new();
@@ -2086,7 +2115,12 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
                     );
                     if let Some(n) = opts.accept_known_diffs.filter(|_| c.passed) {
                         notes.push(format!(
-                            "{n} known differences accepted with --accept-known-diffs"
+                            "{n} {} accepted with --accept-known-diffs",
+                            if n == 1 {
+                                "known difference"
+                            } else {
+                                "known differences"
+                            }
                         ));
                     }
                     checks.push(c);
@@ -3286,8 +3320,8 @@ fn clippy_detail(stderr: &str, n: usize) -> String {
 mod tests {
     use super::{
         CASES, Check, GateOutcome, TESTS_BASELINE, behavior_detail, fix_for, known_diffs_added,
-        lifted_into, spawn_fix, spawn_sites, stubs, unexcused_spawns, unsafe_blocks,
-        unsafe_pass_detail,
+        lifted_into, save_tests_baseline, spawn_fix, spawn_sites, stubs, tests_check,
+        unexcused_spawns, unsafe_blocks, unsafe_pass_detail,
     };
     use std::path::{Path, PathBuf};
 
@@ -3323,6 +3357,11 @@ mod tests {
         assert_eq!(
             behavior_detail(10, 10, 3),
             "7/10 recorded cases match exactly, 3 more accepted as known differences \
+             (known-diffs.jsonl)"
+        );
+        assert_eq!(
+            behavior_detail(10, 10, 1),
+            "9/10 recorded cases match exactly, 1 more accepted as a known difference \
              (known-diffs.jsonl)"
         );
     }
@@ -3556,6 +3595,33 @@ mod tests {
             compile_fix.starts_with("fix the compile error above"),
             "{compile_fix}"
         );
+    }
+
+    #[test]
+    fn a_test_marked_should_panic_since_the_last_passing_gate_fails_the_tests_check() {
+        let dir = crate::app::temp_dir("gate-should-panic").unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let port = "pub fn halves(n: u32) -> u32 { n }\n\n#[cfg(test)]\nmod tests {\n    use super::halves;\n\n    #[test]\n    fn halves_two() {\n        assert_eq!(halves(2), 1);\n    }\n}\n";
+        std::fs::write(dir.join("src/port.rs"), port).unwrap();
+        save_tests_baseline(&dir).unwrap();
+        let before = tests_check(&dir);
+        assert!(before.passed, "{before:?}");
+        // `cargo test` passes a failing assertion once its test is `#[should_panic]`; the test
+        // and assertion counts do not move, so only the `#[should_panic]` count can see it.
+        let tricked = port.replace("#[test]", "#[test]\n    #[should_panic]");
+        std::fs::write(dir.join("src/port.rs"), tricked).unwrap();
+        let after = tests_check(&dir);
+        assert!(!after.passed, "{after:?}");
+        assert_eq!(
+            after.detail,
+            "tests marked `#[should_panic]` 0 -> 1 since the last passing gate"
+        );
+        // The other direction is not a weakening: dropping the mark makes the test panic again.
+        save_tests_baseline(&dir).unwrap();
+        std::fs::write(dir.join("src/port.rs"), port).unwrap();
+        let reverted = tests_check(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(reverted.passed, "{reverted:?}");
     }
 
     #[test]
@@ -4738,6 +4804,15 @@ mod guard_tests {
             c.passed && c.detail.contains("named by --accept-known-diffs"),
             "{c:?}"
         );
+        // One accepted case reads in the singular.
+        write(1);
+        let c = accepted_diffs_check(&dir, 1, 100, &opts(Some(1))).unwrap();
+        assert_eq!(
+            c.detail,
+            "1 of 100 cases accepted as a known difference, 1 entry in known-diffs.jsonl; \
+             1 named by --accept-known-diffs"
+        );
+        write(2);
         // After a passing gate they are the baseline; one more is new again.
         save_baseline(&dir, Some(2), None).unwrap();
         assert!(

@@ -163,7 +163,11 @@ pub fn waive(repo: &Path, items: &[String], reason: &str) -> Result<Waived> {
             )
         },
         decision: &format!("waived, because {}", reason.trim()),
-        consequences: "`app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again",
+        consequences: if ids.len() == 1 {
+            "`app lift` no longer stops on it, and nothing proves the lifted program reproduces it; delete the entry from the decisions file to make it block again"
+        } else {
+            "`app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again"
+        },
     };
     let section = adr::with_section(existing.as_deref(), &id, &date, &record);
     adr::verify(existing.as_deref(), &section, &id, &[ids[0].as_str()])?;
@@ -257,9 +261,20 @@ pub fn attest(repo: &Path, families: &[Family], reason: &str) -> Result<Attested
             count(names.len(), "family"),
             names.join(", ")
         ),
-        context: &format!("the ledger cannot prove these families complete ({context})"),
+        context: &format!(
+            "the ledger cannot prove {} complete ({context})",
+            if names.len() == 1 {
+                "this family"
+            } else {
+                "these families"
+            }
+        ),
         decision: &format!("attested by a person, because {}", reason.trim()),
-        consequences: "`app lift` accepts the family as it is listed today; the attestation stops holding as soon as the ledger of the family changes, and a new one is then needed",
+        consequences: if names.len() == 1 {
+            "`app lift` accepts the family as it is listed today; the attestation stops holding as soon as the ledger of the family changes, and a new one is then needed"
+        } else {
+            "`app lift` accepts the families as they are listed today; the attestation stops holding as soon as the ledger of any of them changes, and a new one is then needed"
+        },
     };
     let section = adr::with_section(existing.as_deref(), &id, &date, &record);
     adr::verify(existing.as_deref(), &section, &id, &names)?;

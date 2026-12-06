@@ -153,12 +153,26 @@ fn symlinked_files(
             families: all(),
             site: format!("{first}:1"),
             reason: format!(
-                "{} symlinked file(s) are not read ({})",
-                unread.len(),
+                "{} not read ({})",
+                files_are(unread.len(), "symlinked "),
                 example(&unread)
             ),
         });
     }
+}
+
+/// "1 .pyx file is" / "2 .pyx files are"; `kind` is the adjective with its trailing space, or "".
+fn files_are(n: usize, kind: &str) -> String {
+    if n == 1 {
+        format!("1 {kind}file is")
+    } else {
+        format!("{n} {kind}files are")
+    }
+}
+
+/// `n` with `one` or `many`, no verb: "1 file", "2 files".
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// The `.pyx` files (Cython): no reader reads them.
@@ -173,8 +187,8 @@ fn cython_files(root: &Path, lang: Lang, files: &[String], gaps: &mut Vec<Gap>) 
             families: all(),
             site: format!("{first}:1"),
             reason: format!(
-                "{} .pyx file(s) are not read ({})",
-                pyx.len(),
+                "{} not read ({})",
+                files_are(pyx.len(), ".pyx "),
                 example(&pyx)
             ),
         });
@@ -229,7 +243,8 @@ fn importable_tests(
             families: vec![Family::Export, Family::Env, Family::ErrorPath],
             site: format!("{init}:1"),
             reason: format!(
-                "{dir} is importable but classified as tests; {unread} files are not read"
+                "{dir} is importable but classified as tests; {} not read",
+                files_are(unread, "")
             ),
         });
     }
@@ -247,8 +262,8 @@ fn ui_files(workspace: &Workspace, gaps: &mut Vec<Gap>) {
             families: all(),
             site: format!("{first}:1"),
             reason: format!(
-                "{} UI file(s) are not read and may export, read the environment or throw ({})",
-                ui.len(),
+                "{} not read and may export, read the environment or throw ({})",
+                files_are(ui.len(), "UI "),
                 example(&ui)
             ),
         });
@@ -366,8 +381,8 @@ fn other_languages(root: &Path, lang: Lang, files: &[String], gaps: &mut Vec<Gap
             families: all(),
             site: format!("{}:1", paths[0]),
             reason: format!(
-                "{} {name} file(s) are not read by the {} scan ({})",
-                paths.len(),
+                "{} not read by the {} scan ({})",
+                files_are(paths.len(), &format!("{name} ")),
                 lang.name(),
                 example(&paths)
             ),
@@ -418,8 +433,8 @@ fn skipped_dirs(
             site: format!("{}:1", paths[0]),
             reason: format!(
                 "`{name}` is skipped by name but sits inside the source directory `{parent}` and \
-                 holds {} file(s) ({})",
-                paths.len(),
+                 holds {} ({})",
+                plural(paths.len(), "file", "files"),
                 example(&paths)
             ),
         });

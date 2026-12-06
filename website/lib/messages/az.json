@@ -41,6 +41,7 @@
     "issues": "Issue-lar",
     "status": "Vəziyyət",
     "sponsor": "Sponsor olun",
+    "footerBrand": "Brend",
     "madeBy": "Müəllif"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Sponsorlar",
     "sponsorsDesc": "Rust Anything pulsuz və açıq mənbəlidir. Əgər işinizə yarayırsa, lütfən ona sponsorluq etməyi düşünün. Dəstəyiniz inkişafın davam etməsinə kömək edir.",
     "companySponsor": "Şirkət sponsoru",
+    "partner": "Tərəfdaş",
     "domainSponsor": "Domen sponsoru",
     "peopleSponsors": "Fərdi sponsorlar",
     "buyCoffee": "Mənə qəhvə al",

@@ -41,6 +41,7 @@
     "issues": "Issues",
     "status": "स्थिति",
     "sponsor": "स्पॉन्सर करें",
+    "footerBrand": "ब्रांड",
     "madeBy": "निर्माता"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "प्रायोजक",
     "sponsorsDesc": "Rust Anything मुफ़्त और ओपन सोर्स है। अगर यह आपके काम में मदद करता है, तो कृपया स्पॉन्सर करने पर विचार करें। आपका सहयोग विकास को चालू रखता है।",
     "companySponsor": "कंपनी प्रायोजक",
+    "partner": "साझेदार",
     "domainSponsor": "डोमेन प्रायोजक",
     "peopleSponsors": "व्यक्तिगत प्रायोजक",
     "buyCoffee": "मुझे एक कॉफ़ी पिलाएँ",

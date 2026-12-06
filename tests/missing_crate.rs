@@ -165,6 +165,37 @@ fn app_spec_map_and_obligations_name_a_missing_folder_once() {
 }
 
 #[test]
+fn app_wire_and_lift_name_a_folder_with_no_front_door_once() {
+    // The folder is there, `app front-door` has not run: say so with the folder in the command,
+    // no operating system error, and not the `not_found` code a missing folder gets.
+    let dir = missing("no-front-door");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.display().to_string();
+    // The commands canonicalize the folder (macOS's temp folder sits behind a symlink).
+    let real = rust_anything::walk::Canonical::canonical(dir.as_path()).unwrap();
+    let hint = format!(
+        "no front door in {}: run `rust-anything app front-door {}` first",
+        rust_anything::app::cli_path(real.join("rust/app")),
+        rust_anything::app::cli_path(&real),
+    );
+    for args in [
+        vec!["app", "wire", &path, "some-unit"],
+        vec!["app", "lift", &path],
+    ] {
+        let out = common::cli().args(&args).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {err}");
+        assert_eq!(err.trim(), format!("error: {hint}"), "{args:?}");
+        assert!(!err.contains("os error"), "{args:?}: {err}");
+        let out = common::cli().args(&args).arg("--json").output().unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(json["error"]["code"], "failed", "{args:?}: {json}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn crate_commands_name_a_missing_or_empty_folder_once() {
     // A folder that is not there, and one with no manifest: one line each, no operating system
     // error, and the `bridge` hint that `--json` keys `not_bridged` on.

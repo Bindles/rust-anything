@@ -20,6 +20,31 @@ use crate::ts::exports::{
 
 pub const MANIFEST: &str = "rust-anything.json";
 pub const SCHEMA: &str = "rust-anything/bridge@1";
+/// Ends the "no manifest" error that names the crates under `rust/`; the CLI's `--json` error code
+/// and the MCP classifier look for it to call that error `not_bridged` too.
+pub const PASS_THE_CRATE: &str = "pass the crate folder, as in";
+
+/// The crate folders under `<dir>/rust` (each with a manifest), sorted and shown relative to the
+/// current folder when they are inside it.
+fn crates_under_rust(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir.join("rust")) else {
+        return Vec::new();
+    };
+    let here = std::env::current_dir().ok();
+    let mut crates: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join(MANIFEST).is_file())
+        .map(
+            |p| match here.as_deref().and_then(|h| p.strip_prefix(h).ok()) {
+                Some(rel) => rel.to_path_buf(),
+                None => p,
+            },
+        )
+        .collect();
+    crates.sort();
+    crates
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -42,6 +67,16 @@ impl Kind {
             Kind::Pyo3 => "PyO3",
             Kind::CAbi => "the C ABI",
             Kind::Ffi => "a JSON dispatcher",
+        }
+    }
+
+    /// The label naming the language's bridge when it is more specific than the kind.
+    pub fn label_for(self, lang: crate::lang::Lang) -> &'static str {
+        match (self, Bridge::for_lang(lang)) {
+            (Kind::Ffi, Bridge::Cgo) => "cgo, a JSON dispatcher",
+            (Kind::Ffi, Bridge::Magnus) => "magnus, a JSON dispatcher",
+            (Kind::Ffi, Bridge::Jni) => "JNI, a JSON dispatcher",
+            _ => self.label(),
         }
     }
 }
@@ -769,11 +804,34 @@ impl Manifest {
 
     fn missing(crate_dir: &Path) -> anyhow::Error {
         let dir = crate_dir.display();
-        if crate_dir.is_dir() {
-            anyhow::anyhow!("no {MANIFEST} in {dir} (run `rust-anything bridge` first)")
-        } else {
-            anyhow::anyhow!("no folder {dir} (run `rust-anything bridge` first)")
+        if !crate_dir.is_dir() {
+            return anyhow::anyhow!("no folder {dir} (run `rust-anything bridge` first)");
         }
+        // Run in the repository root, where `bridge` ran, the crate is one folder down: name it
+        // rather than advise a second `bridge` (issue #1590).
+        let crates = crates_under_rust(crate_dir);
+        let Some(first) = crates.first() else {
+            return anyhow::anyhow!("no {MANIFEST} in {dir} (run `rust-anything bridge` first)");
+        };
+        const SHOWN: usize = 3;
+        let mut list = crates
+            .iter()
+            .take(SHOWN)
+            .map(crate::app::cli_path)
+            .collect::<Vec<_>>()
+            .join(", ");
+        if crates.len() > SHOWN {
+            list.push_str(&format!(" and {} more", crates.len() - SHOWN));
+        }
+        let crates_here = if crates.len() == 1 {
+            "the crate here is"
+        } else {
+            "the crates here are"
+        };
+        anyhow::anyhow!(
+            "no {MANIFEST} in {dir}; {crates_here} {list}: {PASS_THE_CRATE} `rust-anything gate {}`",
+            crate::app::cli_path(first)
+        )
     }
 
     /// The manifest written in `text`, as found in `crate_dir`: `load` without the reading, for a
@@ -782,6 +840,12 @@ impl Manifest {
         let path = crate_dir.join(MANIFEST);
         let mut manifest: Self =
             serde_json::from_str(text).with_context(|| format!("parsing {}", path.display()))?;
+        // The crate name names files inside the crate (`include/<lib>.h`, and
+        // `python/<lib>/__init__.py`): `bridge` refuses a `--name` that would put one of them
+        // outside the folder, so a manifest read from a repository is judged by the same rule.
+        validate_crate_name(&manifest.crate_name)
+            .map(|_| ())
+            .with_context(|| format!("parsing {}", path.display()))?;
         if manifest.root.is_relative() {
             let resolved = crate_dir.join(&manifest.root);
             let resolved = resolved.canonical().unwrap_or(resolved);
@@ -832,6 +896,7 @@ pub struct Options<'a> {
 pub struct Outcome {
     pub crate_dir: PathBuf,
     pub kind: Kind,
+    pub language: crate::lang::Lang,
     pub files: Vec<String>,
     pub exports: Vec<String>,
     pub notes: Vec<String>,
@@ -951,7 +1016,8 @@ fn is_string_literal(ts: &str) -> bool {
     let ts = ts.trim();
     ts.len() >= 2
         && ((ts.starts_with('\'') && ts.ends_with('\''))
-            || (ts.starts_with('"') && ts.ends_with('"')))
+            || (ts.starts_with('"') && ts.ends_with('"'))
+            || (ts.starts_with('`') && ts.ends_with('`')))
 }
 
 fn balanced(ts: &str) -> bool {
@@ -1894,6 +1960,23 @@ fn validate_crate_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
+/// The crate folder `bridge` creates for a unit when `--out` and `--name` are not given.
+pub(crate) fn default_crate_dir(root: &Path, unit_id: &str) -> PathBuf {
+    root.join("rust").join(default_unit_crate_name(unit_id))
+}
+
+fn default_unit_crate_name(unit_id: &str) -> String {
+    let stem = unit_id
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("unit")
+        .split('.')
+        .next()
+        .unwrap_or("unit");
+    default_crate_name(stem)
+}
+
 /// Derives a valid Cargo crate name from a unit's file/folder stem.
 fn default_crate_name(stem: &str) -> String {
     let clean: String = stem
@@ -2226,18 +2309,9 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
         );
     }
 
-    let stem = unit
-        .id
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or("unit")
-        .split('.')
-        .next()
-        .unwrap_or("unit");
     let crate_name = explicit_name
         .map(str::to_string)
-        .unwrap_or_else(|| default_crate_name(stem));
+        .unwrap_or_else(|| default_unit_crate_name(&unit.id));
     let crate_dir = opts
         .out
         .clone()
@@ -2369,6 +2443,7 @@ pub fn bridge(opts: &Options) -> Result<Outcome> {
     Ok(Outcome {
         crate_dir,
         kind,
+        language: lang,
         files: files.into_iter().map(|(p, _)| p).collect(),
         exports: exports
             .iter()
@@ -2599,6 +2674,7 @@ fn bridge_ffi(
     Ok(Outcome {
         crate_dir: crate_dir.to_path_buf(),
         kind: Kind::Ffi,
+        language: manifest.language,
         files: files.into_iter().map(|(p, _)| p).collect(),
         exports: manifest.exports.iter().map(|f| f.name.clone()).collect(),
         notes,
@@ -2702,6 +2778,7 @@ fn bridge_c(
     Ok(Outcome {
         crate_dir: crate_dir.to_path_buf(),
         kind: Kind::CAbi,
+        language: manifest.language,
         files: files.into_iter().map(|(p, _)| p).collect(),
         exports: manifest.exports.iter().map(|f| f.name.clone()).collect(),
         notes,
@@ -2865,7 +2942,7 @@ fn readme(m: &Manifest) -> String {
          rust-anything gate .     # fmt, clippy, tests, unsafe, API, diff\n```\n{switch}",
         name = m.crate_name,
         unit = m.unit,
-        kind = m.kind.label(),
+        kind = m.kind.label_for(m.language),
     )
 }
 
@@ -2957,6 +3034,51 @@ mod tests {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_folder_with_a_crate_under_rust_names_it_instead_of_advising_bridge() {
+        // Issue #1590: run in the repository root, the crate commands said "run `rust-anything
+        // bridge` first" with the crate already under `rust/`.
+        let root = std::env::temp_dir().join(format!("ra-crates-here-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("rust")).unwrap();
+        let message = || format!("{:#}", Manifest::load(&root).unwrap_err());
+        assert_eq!(
+            message(),
+            format!(
+                "no {MANIFEST} in {} (run `rust-anything bridge` first)",
+                root.display()
+            ),
+            "with no crate under rust/, the advice stays"
+        );
+
+        let add = |name: &str| {
+            let dir = root.join("rust").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(MANIFEST), "{}").unwrap();
+            crate::app::cli_path(dir)
+        };
+        let tally = add("tally-rs");
+        std::fs::create_dir_all(root.join("rust/app-without-manifest")).unwrap();
+        assert_eq!(
+            message(),
+            format!(
+                "no {MANIFEST} in {}; the crate here is {tally}: {PASS_THE_CRATE} `rust-anything gate {tally}`",
+                root.display()
+            )
+        );
+
+        let others: Vec<String> = ["a-rs", "b-rs", "c-rs", "d-rs"].map(add).into();
+        let shown = format!("{}, {}, {}", others[0], others[1], others[2]);
+        assert_eq!(
+            message(),
+            format!(
+                "no {MANIFEST} in {}; the crates here are {shown} and 2 more: {PASS_THE_CRATE} `rust-anything gate {}`",
+                root.display(),
+                others[0]
+            )
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
     fn manifest_json(extra: &str) -> String {
         format!(
             r#"{{"schema":"{SCHEMA}","root":".","unit":"u","kind":"napi","crate_name":"u-rs","exports":[]{extra}}}"#
@@ -2996,12 +3118,61 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_whose_crate_name_leaves_the_folder_is_refused() {
+        let dir = crate::app::temp_dir("bridge-manifest-name").unwrap();
+        let write = |name: &str| {
+            std::fs::write(
+                dir.join(MANIFEST),
+                format!(
+                    r#"{{"schema":"{SCHEMA}","root":".","unit":"add.c","kind":"c-abi","crate_name":"{name}","exports":[]}}"#
+                ),
+            )
+            .unwrap();
+        };
+        // `refresh` writes `include/<lib>.h` and `python/<lib>/__init__.py` from this name, so
+        // `include/../../escaped.h` is a file three folders above the crate.
+        write("../../escaped");
+        let path = dir.join(MANIFEST);
+        let err = format!("{:#}", Manifest::load(&dir).unwrap_err());
+        assert!(
+            err.starts_with(&format!(
+                "parsing {}: invalid crate name `../../escaped`",
+                path.display()
+            )),
+            "{err}"
+        );
+        // A name `bridge` writes for a C unit still loads, and its kind with it.
+        write("add-rs");
+        let m = Manifest::load(&dir).unwrap();
+        assert_eq!((m.crate_name.as_str(), m.kind), ("add-rs", Kind::CAbi));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn kind_labels_match_documentation() {
         assert_eq!(Kind::Napi.label(), "napi-rs");
         assert_eq!(Kind::Wasm.label(), "wasm-bindgen");
         assert_eq!(Kind::Pyo3.label(), "PyO3");
         assert_eq!(Kind::CAbi.label(), "the C ABI");
         assert_eq!(Kind::Ffi.label(), "a JSON dispatcher");
+    }
+
+    #[test]
+    fn bridge_labels_name_the_language_bridge() {
+        use crate::lang::Lang;
+        assert_eq!(Kind::Ffi.label_for(Lang::Ruby), "magnus, a JSON dispatcher");
+        assert_eq!(Kind::Ffi.label_for(Lang::Go), "cgo, a JSON dispatcher");
+        assert_eq!(Kind::Ffi.label_for(Lang::Kotlin), "JNI, a JSON dispatcher");
+        assert_eq!(Kind::Ffi.label_for(Lang::Php), "a JSON dispatcher");
+        for lang in [Lang::Ruby, Lang::Go, Lang::Java, Lang::Kotlin] {
+            assert!(
+                Kind::Ffi
+                    .label_for(lang)
+                    .contains(Bridge::for_lang(lang).label()),
+                "{lang:?}: {}",
+                Kind::Ffi.label_for(lang)
+            );
+        }
     }
 
     #[test]
@@ -3456,6 +3627,8 @@ mod tests {
             "Option<String>"
         );
         assert_eq!(RType::from_ts("'a' | 'b'").rust(), "String");
+        assert_eq!(RType::from_ts("`user-${number}`").rust(), "String");
+        assert_eq!(RType::from_ts("`a` | `b`").rust(), "String");
         assert_eq!(RType::from_ts("Promise<boolean>").rust(), "bool");
         assert_eq!(
             RType::from_ts("Map<string, number>").rust(),
@@ -3724,6 +3897,21 @@ mod tests {
         assert!(!cs.contains("rust-anything shadow") && cs.contains("C# has no shadow module"));
         let php = readme(&manifest("php", "ffi"));
         assert!(!php.contains("rust-anything shadow") && php.contains("PHP has no shadow module"));
+    }
+
+    #[test]
+    fn readme_names_the_language_bridge() {
+        let readme = |language: &str| -> String {
+            let manifest: Manifest = serde_json::from_str(&format!(
+                r#"{{"schema": "rust-anything/bridge@1", "root": ".", "unit": "src/X", "language": "{language}", "kind": "ffi", "crate_name": "x-rs", "exports": []}}"#
+            ))
+            .unwrap();
+            readme(&manifest)
+        };
+        assert!(readme("ruby").contains("bridged with magnus, a JSON dispatcher"));
+        assert!(readme("go").contains("bridged with cgo, a JSON dispatcher"));
+        assert!(readme("kotlin").contains("bridged with JNI, a JSON dispatcher"));
+        assert!(readme("php").contains("bridged with a JSON dispatcher"));
     }
 
     #[test]

@@ -143,7 +143,27 @@ pub fn rust_read(t: &Ty, rust: &str, schema: &str) -> Option<String> {
         return Some("wire::read_dyn_opt(r)?".into());
     }
     if *t == Ty::Dyn {
-        // Any JS value into a typed port parameter: through a tagged value and serde.
+        // A JS number into a scalar float port reads the bits: `read_dyn` makes NaN, the
+        // infinities and -0 into `{"$num": ...}`, which `from_value` refuses as an object, so
+        // the port could not be called with a value the writer sends as a number.
+        // The standard float and its two canonical paths — not any type whose last segment
+        // happens to read `f64`: `my_mod::f64` is a different type, and reading the bits into it
+        // would not compile (review of #1846).
+        let spelled = rust.trim();
+        let scalar = match spelled {
+            "f64" | "std::primitive::f64" | "core::primitive::f64" => Some("f64"),
+            "f32" | "std::primitive::f32" | "core::primitive::f32" => Some("f32"),
+            _ => None,
+        };
+        if let Some(scalar) = scalar {
+            let read = if scalar == "f32" {
+                "wire::read_dyn_f32(r)?"
+            } else {
+                "wire::read_dyn_f64(r)?"
+            };
+            return Some(read.into());
+        }
+        // Any other JS value into a typed port parameter: through a tagged value and serde.
         return Some(
             "serde_json::from_value(wire::read_dyn(r)?).map_err(|e| format!(\"TypeError: {e}\"))?"
                 .into(),
@@ -687,6 +707,25 @@ fn js_string(units: Vec<u16>) -> Value {
     }
 }
 
+/// A JS number for a scalar float port: tag 4's bits as they are, so NaN, the infinities and
+/// -0 reach the port. Any other value goes through a `Value`, for serde's own message.
+pub fn read_dyn_f64(r: &mut Reader) -> Result<f64, String> {
+    if matches!(r.bytes.get(r.at), Some(4)) {
+        r.at += 1;
+        return r.f64();
+    }
+    serde_json::from_value(read_dyn(r)?).map_err(|e| format!("TypeError: {e}"))
+}
+
+/// The same for an `f32` port: tag 4's bits are cast, so its message still names `f32`.
+pub fn read_dyn_f32(r: &mut Reader) -> Result<f32, String> {
+    if matches!(r.bytes.get(r.at), Some(4)) {
+        r.at += 1;
+        return Ok(r.f64()? as f32);
+    }
+    serde_json::from_value(read_dyn(r)?).map_err(|e| format!("TypeError: {e}"))
+}
+
 /// Any JS value, tagged: 0 undefined, 1 null, 2 false, 3 true, 4 number, 5 string, 6 array,
 /// 7 object.
 /// An optional JS value: `undefined` and `null` are `None`, as JSON gives for an `Option`.
@@ -1008,6 +1047,49 @@ mod tests {
             assert!(qualified.contains("w.f64("), "{spelled}: {qualified}");
             assert!(!qualified.contains("to_value"), "{spelled}: {qualified}");
         }
+    }
+
+    #[test]
+    fn a_scalar_float_under_an_untyped_declaration_reads_nan_and_minus_zero() {
+        // `read_dyn` makes NaN, the infinities and -0 into `{"$num": ...}`, and `from_value`
+        // refused that object: a port typed `f64` whose declaration says only `unknown` threw
+        // `TypeError: invalid type: map, expected f64` for a number the writer sends as is.
+        assert_eq!(
+            rust_read(&Ty::Dyn, "f64", "S").unwrap(),
+            "wire::read_dyn_f64(r)?"
+        );
+        assert_eq!(
+            rust_read(&Ty::Dyn, "f32", "S").unwrap(),
+            "wire::read_dyn_f32(r)?"
+        );
+        // A qualified spelling is the same type.
+        for (spelled, read) in [
+            ("std::primitive::f64", "wire::read_dyn_f64(r)?"),
+            ("core::primitive::f32", "wire::read_dyn_f32(r)?"),
+        ] {
+            assert_eq!(
+                rust_read(&Ty::Dyn, spelled, "S").unwrap(),
+                read,
+                "{spelled}"
+            );
+        }
+        // Each helper reads tag 4's bits; any other value keeps serde's own message.
+        for helper in [
+            "pub fn read_dyn_f64(r: &mut Reader) -> Result<f64, String> {",
+            "pub fn read_dyn_f32(r: &mut Reader) -> Result<f32, String> {",
+        ] {
+            assert!(WIRE_RS.contains(helper), "wire::WIRE_RS lost {helper}");
+        }
+        // A `Value` port still reads the tagged value, and a string port still cannot take one.
+        assert_eq!(
+            rust_read(&Ty::Dyn, "Value", "S").unwrap(),
+            "wire::read_value(r, &S)?"
+        );
+        assert!(
+            rust_read(&Ty::Dyn, "String", "S")
+                .unwrap()
+                .contains("from_value")
+        );
     }
 
     #[test]

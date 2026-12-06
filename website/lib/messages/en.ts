@@ -48,6 +48,7 @@ export const en = {
     footerChangelog: 'Changelog',
     footerDecisions: 'Design decisions',
     footerLicense: 'MIT',
+    footerBrand: 'Brand',
     footerEmail: 'Email us',
     cliReference: 'CLI reference',
     issues: 'Issues',
@@ -170,7 +171,20 @@ export const en = {
     vizGate: 'gate passes',
     vizLift: 'json-server fallback, 514/514 passing',
     vizLiftSteps: ['front door', 'reads wired', 'every route'],
-    demoTitle: 'What the recording catches',
+    vsTitle: 'Why not just port until the tests pass?',
+    vsDesc:
+      "Passing tests show the port does what the tests check. Rust Anything checks what the original does: it records every value the original returns or throws, on the tests' own calls and on generated and real inputs, and replays each one against the Rust.",
+    vsHead: ['', 'Port until the tests pass', 'Rust Anything'],
+    vsRows: [
+      ['What is compared', 'The assertions someone wrote', 'Every value the original returned or threw, on every recorded input'],
+      ['Inputs', 'The test suite', "The test suite's own calls, generated edge cases, traps (UTF-16, -0, NaN, 32-bit overflow) and your real inputs"],
+      ['Inputs nobody wrote down', 'Not checked', '`gate` runs fresh inputs from a new seed and compares them with the original'],
+      ['A port that hard-codes the expected answers', 'Can pass', '`gate` refuses recorded values written into the port'],
+      ['A port that calls the original', 'Can pass', '`gate` refuses a port that runs the original or starts another program'],
+      ['Done means', 'The suite is green', 'Every recorded case matches and `gate` passes'],
+    ],
+    vsLink: 'How each port on this site was checked',
+
     demoDesc: "A first port of x18n's `fuzzyScore` indexed by Rust `char`. It passed simple tests, and failed `diff`.",
     demoComments: {
       profile: '# where the time goes, and who calls it',
@@ -255,6 +269,7 @@ export const en = {
     sponsorsDesc:
       'Rust Anything is free and open source. If it helps your work, please consider sponsoring it. Your support keeps development going.',
     companySponsor: 'Company sponsor',
+    partner: 'Partner',
     bandText: 'Free and open source, MIT. Using it at work?',
     bandLink: 'Sponsor the project',
     raceFiles: 'files formatted',

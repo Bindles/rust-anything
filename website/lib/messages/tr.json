@@ -41,6 +41,7 @@
     "issues": "Issue'lar",
     "status": "Durum",
     "sponsor": "Sponsor ol",
+    "footerBrand": "Marka",
     "madeBy": "Yapan:"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Sponsorlar",
     "sponsorsDesc": "Rust Anything ücretsiz ve açık kaynaktır. İşinize yarıyorsa lütfen sponsor olmayı düşünün. Desteğiniz geliştirmenin sürmesini sağlar.",
     "companySponsor": "Şirket sponsoru",
+    "partner": "Partner",
     "domainSponsor": "Alan adı sponsoru",
     "peopleSponsors": "Bireysel sponsorlar",
     "buyCoffee": "Bana bir kahve ısmarla",

@@ -56,6 +56,15 @@ Rust Anything gratis dan open source. Jika membantu pekerjaan Anda, sponsor Anda
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -124,7 +133,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**Apa yang dianggap selesai.** Perilaku, bukan tes Anda. `record` menjalankan versi asli dengan input yang dihasilkan dan yang diberikan, lalu menyimpan apa yang dikembalikan, dilempar, dan dicetak setiap panggilan. Port selesai saat `gate` lolos: setiap kasus yang direkam cocok, dan fmt, clippy, `cargo test`, pemeriksaan `unsafe`, pemeriksaan stub, serta pemeriksaan jawaban rekaman yang ditempel ke port semuanya lolos. Tes Anda sendiri juga dijalankan.
+**Apa yang dianggap selesai.** Perilaku, bukan tes Anda. `record` menjalankan versi asli dengan input yang dihasilkan dan yang diberikan, lalu menyimpan apa yang dikembalikan, dilempar, dan dicetak setiap panggilan. Port selesai saat `gate` lolos: setiap kasus yang direkam cocok (termasuk tipe error), dan fmt, clippy, `cargo test`, pemeriksaan `unsafe`, pemeriksaan stub, serta pemeriksaan jawaban rekaman yang ditempel ke port semuanya lolos. Pesan error diabaikan secara default. `record --messages` membandingkannya di setiap `diff` dan `gate` berikutnya. Go dan Swift membandingkan pesan dengan atau tanpa `--messages`, kecuali untuk trap Swift. Tes Anda sendiri juga dijalankan.
 
 **Tes Anda menjadi kasus.** `record --from-tests -- npx jest` (atau `pytest`) menjalankan suite tes milik versi asli dan merekam setiap panggilan yang dibuatnya ke unit. `--pin-clock` mengunci jam dan angka acak di kedua sisi, sehingga kode yang bergantung pada tanggal bisa cocok.
 

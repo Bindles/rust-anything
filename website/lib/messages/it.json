@@ -41,6 +41,7 @@
     "issues": "Issue",
     "status": "Stato",
     "sponsor": "Sostieni",
+    "footerBrand": "Marchio",
     "madeBy": "Creato da"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Sponsor",
     "sponsorsDesc": "Rust Anything è gratuito e open source. Se ti aiuta nel lavoro, considera di sostenerlo. Il tuo contributo mantiene vivo lo sviluppo.",
     "companySponsor": "Sponsor aziendale",
+    "partner": "Partner",
     "domainSponsor": "Sponsor del dominio",
     "peopleSponsors": "Sponsor individuali",
     "buyCoffee": "Offrimi un caffè",

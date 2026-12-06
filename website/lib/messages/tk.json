@@ -41,6 +41,7 @@
     "issues": "Issue-lar",
     "status": "Ýagdaý",
     "sponsor": "Hemaýatkär bol",
+    "footerBrand": "Brend",
     "madeBy": "Awtory"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Hemaýatkärler",
     "sponsorsDesc": "Rust Anything mugt we açyk çeşmeli. Eger ol işiňize kömek edýän bolsa, oňa hemaýatkär bolmagy göz öňünde tutuň. Siziň goldawyňyz işläp düzmegiň dowam etmegine kömek edýär.",
     "companySponsor": "Kompaniýa hemaýatkäri",
+    "partner": "Hyzmatdaş",
     "domainSponsor": "Domen hemaýatkäri",
     "peopleSponsors": "Şahsy hemaýatkärler",
     "buyCoffee": "Maňa kofe al",

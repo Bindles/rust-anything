@@ -41,6 +41,7 @@
     "issues": "Issues",
     "status": "狀態",
     "sponsor": "贊助",
+    "footerBrand": "品牌",
     "madeBy": "作者"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "贊助者",
     "sponsorsDesc": "Rust Anything 是免費的開源軟體。如果它對你的工作有幫助，請考慮贊助。你的支持能讓開發持續下去。",
     "companySponsor": "企業贊助者",
+    "partner": "合作夥伴",
     "domainSponsor": "網域贊助者",
     "peopleSponsors": "個人贊助者",
     "buyCoffee": "請我喝杯咖啡",

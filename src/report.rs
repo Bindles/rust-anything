@@ -123,10 +123,14 @@ fn render(out: &mut String, r: &Report, title: &str) -> std::fmt::Result {
         "| {} | {} | {} | {} |\n",
         s.ready, s.caution, s.blocked, s.keep
     )?;
+    // `analyze` decides keep and blocked before a parse error, and a test file belongs to no
+    // unit: saying every unit with a parse error is caution contradicts the table above it
+    // (0 caution, 1 keep), so the note says what holds for any unit that has one.
     if s.parse_errors > 0 {
         writeln!(
             out,
-            "> {} had parse errors; their units are marked caution.\n",
+            "> {} had parse errors: units that hold one have partial results, and are marked \
+             caution unless they were already blocked or kept.\n",
             count(s.parse_errors, "file")
         )?;
     }

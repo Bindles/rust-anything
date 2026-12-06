@@ -41,6 +41,7 @@
     "issues": "مشکل‌ها",
     "status": "وضعیت",
     "sponsor": "حمایت مالی",
+    "footerBrand": "برند",
     "madeBy": "ساخته‌ی"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "حامیان مالی",
     "sponsorsDesc": "Rust Anything رایگان و متن‌باز است. اگر در کارتان به شما کمک می‌کند، لطفاً از آن حمایت کنید. حمایت شما توسعه را ادامه‌دار نگه می‌دارد.",
     "companySponsor": "حامی شرکتی",
+    "partner": "همکار",
     "domainSponsor": "حامی دامنه",
     "peopleSponsors": "حامیان فردی",
     "buyCoffee": "یک قهوه مهمانم کنید",

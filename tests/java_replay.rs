@@ -502,6 +502,77 @@ fn replay(root: &Path) -> anyhow::Result<DiffOutcome> {
     )?)?)
 }
 
+#[test]
+fn java_wrapper_reads_a_packaged_optional_as_the_jdk_type() {
+    if !common::have("javac") {
+        return;
+    }
+
+    let root = std::env::temp_dir().join(format!(
+        "rust-anything-java-packaged-optional-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("acme")).unwrap();
+    // The signature names `Optional` with its package, as a class that cannot import it does:
+    // both the parameter type and the return type are `java.util.Optional<String>`.
+    let src = r#"package acme;
+public class Finder {
+    public static java.util.Optional<String> find(String s) {
+        return s.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(s);
+    }
+    public static int length(java.util.Optional<String> opt) {
+        return opt.map(String::length).orElse(0);
+    }
+}
+"#;
+    std::fs::write(root.join("acme/Finder.java"), src).unwrap();
+
+    let out = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "acme/Finder.java",
+        kind: None,
+        out: Some(out.clone()),
+        name: Some("finder-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: Some(rust_anything::lang::Lang::Java),
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+
+    let java_dir = out.join("java");
+    let native =
+        std::fs::read_to_string(java_dir.join("rustanything/FinderRsNative.java")).unwrap();
+    assert!(
+        native.contains("java.util.Optional.of(r.str())"),
+        "the packaged Optional is decoded as the JDK optional: {native}"
+    );
+    assert!(
+        native.contains("w.str(o0.get())"),
+        "the packaged Optional is encoded through its value: {native}"
+    );
+
+    let classes = root.join("classes");
+    std::fs::create_dir_all(&classes).unwrap();
+    let mut javac = Command::new("javac");
+    javac.args(["-d", classes.to_str().unwrap()]);
+    for rel in [
+        "rustanything/RustAnythingJson.java",
+        "rustanything/RustAnythingWire.java",
+        "rustanything/RustAnythingError.java",
+        "rustanything/FinderRsNative.java",
+        "acme/Finder.java",
+    ] {
+        javac.arg(java_dir.join(rel));
+    }
+    run(&mut javac).unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn run(cmd: &mut Command) -> anyhow::Result<()> {
     let output = cmd.output()?;
     anyhow::ensure!(

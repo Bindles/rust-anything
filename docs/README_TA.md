@@ -58,6 +58,15 @@
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -126,7 +135,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**எப்போ முடிஞ்சதா கணக்கு.** உங்க tests இல்ல, behavior தான். `record` generated மற்றும் கொடுத்த inputs-ல original code-ஐ run பண்ணி, ஒவ்வொரு call-உம் என்ன return பண்ணுது, throw பண்ணுது, print பண்ணுதுன்னு save பண்ணும். `gate` pass ஆகும்போது தான் ஒரு port முடியும்: record ஆன எல்லா case-உம் match ஆகணும், கூடவே fmt, clippy, `cargo test`, `unsafe` check, stub check மற்றும் recorded answers-ஐ port-ல copy அடிச்சு வச்சிருக்காங்களான்னு பாக்குற check எல்லாம் pass ஆகணும். உங்க சொந்த tests-உம் run ஆகும்.
+**எப்போ முடிஞ்சதா கணக்கு.** உங்க tests இல்ல, behavior தான். `record` generated மற்றும் கொடுத்த inputs-ல original code-ஐ run பண்ணி, ஒவ்வொரு call-உம் என்ன return பண்ணுது, throw பண்ணுது, print பண்ணுதுன்னு save பண்ணும். `gate` pass ஆகும்போது தான் ஒரு port முடியும்: record ஆன எல்லா case-உம் match ஆகணும் (error types-உம் சேர்த்து), கூடவே fmt, clippy, `cargo test`, `unsafe` check, stub check மற்றும் recorded answers-ஐ port-ல copy அடிச்சு வச்சிருக்காங்களான்னு பாக்குற check எல்லாம் pass ஆகணும். Default-ஆ error messages-ஐ ignore பண்ணும். `record --messages` கொடுத்தா அதுக்கப்புறம் வர்ற எல்லா `diff`, `gate`-லயும் messages compare ஆகும். Go, Swift ரெண்டும் `--messages` இருந்தாலும் இல்லாட்டியும் messages-ஐ compare பண்ணும், Swift traps மட்டும் விதிவிலக்கு. உங்க சொந்த tests-உம் run ஆகும்.
 
 **உங்க tests cases-ஆ மாறும்.** `record --from-tests -- npx jest` (இல்ல `pytest`) original-ஓட சொந்த test suite-ஐ run பண்ணி, அது unit-க்கு பண்ற ஒவ்வொரு call-ஐயும் record பண்ணும். `--pin-clock` ரெண்டு பக்கமும் clock-ஐயும் random numbers-ஐயும் fix பண்ணும், அதனால date-dependent code-உம் match ஆகும்.
 

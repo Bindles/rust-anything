@@ -54,6 +54,15 @@ Rust Anything は無料のオープンソースです。お仕事の役に立っ
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**何をもって完了とするか。** あなたのテストではなく、振る舞いです。`record` は生成した入力と与えた入力でオリジナルを実行し、各呼び出しが返す値、投げる例外、出力する内容を保存します。`gate` が通れば移植は完了です。つまり、記録したすべてのケースが一致し、fmt、clippy、`cargo test`、`unsafe` チェック、スタブチェック、記録済みの答えを移植版に貼り付けていないかのチェックがすべて通ることです。あなた自身のテストも実行されます。
+**何をもって完了とするか。** あなたのテストではなく、振る舞いです。`record` は生成した入力と与えた入力でオリジナルを実行し、各呼び出しが返す値、投げる例外、出力する内容を保存します。`gate` が通れば移植は完了です。つまり、記録したすべてのケースが一致し（エラーの型を含む）、fmt、clippy、`cargo test`、`unsafe` チェック、スタブチェック、記録済みの答えを移植版に貼り付けていないかのチェックがすべて通ることです。エラーメッセージはデフォルトでは無視されます。`record --messages` を使うと、以降のすべての `diff` と `gate` でメッセージも比較されます。Go と Swift は `--messages` の有無にかかわらずメッセージを比較します（Swift のトラップを除く）。あなた自身のテストも実行されます。
 
 **あなたのテストがケースになります。** `record --from-tests -- npx jest`（または `pytest`）はオリジナル自身のテストスイートを実行し、それがユニットに対して行うすべての呼び出しを記録します。`--pin-clock` は両側で時計と乱数を固定するので、日付に依存するコードも一致させられます。
 

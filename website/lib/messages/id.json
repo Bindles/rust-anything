@@ -41,6 +41,7 @@
     "issues": "Issue",
     "status": "Status",
     "sponsor": "Sponsor",
+    "footerBrand": "Merek",
     "madeBy": "Dibuat oleh"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Sponsor",
     "sponsorsDesc": "Rust Anything gratis dan sumber terbuka. Jika membantu pekerjaanmu, pertimbangkan untuk menjadi sponsor. Dukunganmu menjaga pengembangan tetap berjalan.",
     "companySponsor": "Sponsor perusahaan",
+    "partner": "Mitra",
     "domainSponsor": "Sponsor domain",
     "peopleSponsors": "Sponsor perorangan",
     "buyCoffee": "Traktir saya kopi",

@@ -54,6 +54,15 @@ Rust Anything miễn phí và mã nguồn mở. Nếu nó giúp ích cho công v
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**Thế nào là xong.** Hành vi, không phải test của bạn. `record` chạy bản gốc trên các input được sinh ra và được cung cấp, rồi lưu lại những gì mỗi lời gọi trả về, ném ra và in ra. Một bản port xong khi `gate` qua: mọi case đã ghi đều khớp, và fmt, clippy, `cargo test`, kiểm tra `unsafe`, kiểm tra stub và kiểm tra câu trả lời đã ghi bị dán vào bản port đều qua. Test của chính bạn cũng được chạy.
+**Thế nào là xong.** Hành vi, không phải test của bạn. `record` chạy bản gốc trên các input được sinh ra và được cung cấp, rồi lưu lại những gì mỗi lời gọi trả về, ném ra và in ra. Một bản port xong khi `gate` qua: mọi case đã ghi đều khớp (kể cả kiểu lỗi), và fmt, clippy, `cargo test`, kiểm tra `unsafe`, kiểm tra stub và kiểm tra câu trả lời đã ghi bị dán vào bản port đều qua. Mặc định, thông báo lỗi bị bỏ qua. `record --messages` so sánh chúng trong mọi lần `diff` và `gate` sau đó. Go và Swift so sánh thông báo dù có hay không có `--messages`, trừ các trap của Swift. Test của chính bạn cũng được chạy.
 
 **Test của bạn trở thành case.** `record --from-tests -- npx jest` (hoặc `pytest`) chạy bộ test của chính bản gốc và ghi lại mọi lời gọi mà nó thực hiện tới unit. `--pin-clock` cố định đồng hồ và số ngẫu nhiên ở cả hai phía, nên code phụ thuộc vào ngày tháng cũng có thể khớp.
 

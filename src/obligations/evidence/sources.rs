@@ -244,9 +244,10 @@ fn toml_cases<T>(
 }
 
 /// The unit crates: `rust/*/rust-anything.json` of schema `bridge@1` whose root names this
-/// repository. A manifest of another schema (`app-cases`, `app`), an unreadable one or one that
-/// names another repository is ignored: fewer cases read means more obligations without a case,
-/// the safe side.
+/// repository. A manifest of another schema (`app-cases`, `app`) or one that names another
+/// repository is ignored, and a manifest that is there but does not parse is ignored and listed
+/// in `refused` with the reason: fewer cases read means more obligations without a case, the safe
+/// side, and a unit left out for a broken manifest is not a unit that does not exist.
 fn unit_crates(root: &Path, refused: &mut Vec<String>) -> Vec<UnitCrate> {
     let names = match list(root, "rust") {
         Ok(names) => names,
@@ -279,11 +280,30 @@ fn unit_crate(root: &Path, name: &str, refused: &mut Vec<String>) -> Option<Unit
             return None;
         }
     };
-    let schema = serde_json::from_str::<Value>(&text).ok()?;
+    let schema = match serde_json::from_str::<Value>(&text) {
+        Ok(schema) => schema,
+        // Not JSON at all: no schema to compare, so this is a manifest that could not be read
+        // rather than one of another project.
+        Err(e) => {
+            refused.push(format!("{manifest_path}: {e}"));
+            return None;
+        }
+    };
     if schema.get("schema").and_then(Value::as_str) != Some(SCHEMA) {
         return None;
     }
-    let manifest = Manifest::parse(&text, &root.join(&folder)).ok()?;
+    let manifest = match Manifest::parse(&text, &root.join(&folder)) {
+        Ok(manifest) => manifest,
+        // The unit is left out (fewer cases read, the safe side), but a unit that is there and
+        // rejected must not look like a unit that does not exist: the reason is kept. `#1832`
+        // makes a manifest whose crate name is illegal fail here.
+        Err(e) => {
+            // The cause alone: `parse` puts the manifest's path in its context, and the line
+            // already names it.
+            refused.push(format!("{manifest_path}: {}", e.root_cause()));
+            return None;
+        }
+    };
     if manifest.root.canonical().ok()?.as_path() != root {
         return None;
     }
@@ -382,6 +402,44 @@ mod tests {
         }
         let why = list(&root, "d").unwrap_err();
         assert!(why.contains("not UTF-8"), "{why}");
+    }
+
+    #[test]
+    fn a_manifest_that_does_not_parse_is_left_out_with_its_reason() {
+        // The unit is left out of the cases (fewer cases read, the safe side), but a unit that is
+        // there and rejected must not read like a unit that does not exist.
+        let root = scratch("bad-manifest");
+        let manifest = r#"{"schema":"rust-anything/bridge@1","root":"../..","unit":"src/a.ts",
+                           "kind":"napi","crate_name":"a","exports":[]}"#;
+        std::fs::create_dir_all(root.join("rust/a")).unwrap();
+        std::fs::write(root.join("rust/a/rust-anything.json"), manifest).unwrap();
+        std::fs::create_dir_all(root.join("rust/bad")).unwrap();
+        // A `crate_name` that is not a string: `Manifest::parse` refuses it, as it refuses a name
+        // that is not legal (`#1832`).
+        let broken = manifest.replace(r#""crate_name":"a""#, r#""crate_name":42"#);
+        assert_ne!(broken, manifest);
+        std::fs::write(root.join("rust/bad/rust-anything.json"), broken).unwrap();
+        // Not JSON at all: no schema to tell another project's manifest by, so it is bad too.
+        std::fs::create_dir_all(root.join("rust/garbage")).unwrap();
+        std::fs::write(root.join("rust/garbage/rust-anything.json"), "= 1\n").unwrap();
+
+        let sources = Sources::read(&root).unwrap();
+        let folders: Vec<&str> = sources.units.iter().map(|u| u.folder.as_str()).collect();
+        assert_eq!(folders, ["rust/a"], "{:#?}", sources.refused);
+        let reasons: Vec<(&str, &str)> = sources
+            .refused
+            .iter()
+            .map(|r| r.split_once(": ").unwrap())
+            .collect();
+        assert_eq!(reasons.len(), 2, "{:#?}", sources.refused);
+        assert_eq!(reasons[0].0, "rust/bad/rust-anything.json");
+        assert!(
+            reasons[0].1.contains("expected a string"),
+            "{}",
+            reasons[0].1
+        );
+        assert_eq!(reasons[1].0, "rust/garbage/rust-anything.json");
+        assert!(reasons[1].1.contains("expected value"), "{}", reasons[1].1);
     }
 
     #[test]

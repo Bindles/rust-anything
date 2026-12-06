@@ -110,8 +110,11 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
         let mut first = None;
         for (path, text) in &files {
             let target = dir.join(path.trim_start_matches("shadow/"));
-            std::fs::create_dir_all(target.parent().context("no folder")?)?;
-            std::fs::write(&target, with_kill_switch(text, &manifest.crate_name))?;
+            let folder = target.parent().context("no folder")?;
+            std::fs::create_dir_all(folder)
+                .with_context(|| format!("creating {}", folder.display()))?;
+            std::fs::write(&target, with_kill_switch(text, &manifest.crate_name))
+                .with_context(|| format!("writing {}", target.display()))?;
             first.get_or_insert(target);
         }
         return Ok(ShadowOutcome {
@@ -133,7 +136,7 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
             bail!("{} exists; remove it first or pass --out", path.display());
         }
         let dir = path.parent().context("output path has no folder")?;
-        std::fs::create_dir_all(dir)?;
+        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         // `build` puts the extension in `<crate>/ruby`; the shadow may be written anywhere, so say
         // where it is from the shadow's own folder (just its name when they are the same folder).
         let extension = crate_dir
@@ -148,7 +151,8 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
                 &crate::codegen_ruby::shadow(&manifest, native),
                 &manifest.crate_name,
             ),
-        )?;
+        )
+        .with_context(|| format!("writing {}", path.display()))?;
         return Ok(ShadowOutcome {
             path,
             exports: manifest.exports.iter().map(|f| f.name.clone()).collect(),
@@ -166,7 +170,8 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
         if path.exists() {
             bail!("{} exists; remove it first or pass --out", path.display());
         }
-        std::fs::create_dir_all(path.parent().context("output path has no folder")?)?;
+        let dir = path.parent().context("output path has no folder")?;
+        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         let original = crate::harness_go::import_path(&manifest)?;
         std::fs::write(
             &path,
@@ -174,7 +179,8 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
                 &crate::codegen_go::shadow(&manifest, &original),
                 &manifest.crate_name,
             ),
-        )?;
+        )
+        .with_context(|| format!("writing {}", path.display()))?;
         let _ = crate::process::output(
             std::process::Command::new("gofmt").arg("-w").arg(&path),
             crate::process::QUICK,
@@ -202,7 +208,7 @@ pub fn shadow(crate_dir: &Path, out: Option<&Path>) -> Result<ShadowOutcome> {
         bail!("{} exists; remove it first or pass --out", path.display());
     }
     let dir = path.parent().context("output path has no folder")?;
-    std::fs::create_dir_all(dir)?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let dir = dir.canonical()?;
 
     let mut code = String::from(
@@ -539,7 +545,8 @@ fn shadow_python(
     if path.exists() {
         bail!("{} exists; remove it first or pass --out", path.display());
     }
-    std::fs::create_dir_all(path.parent().context("output path has no folder")?)?;
+    let dir = path.parent().context("output path has no folder")?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut files: Vec<&str> = manifest
         .exports
         .iter()
@@ -735,12 +742,12 @@ fn shadow_c(crate_dir: &Path, manifest: &Manifest, out: Option<&Path>) -> Result
         bail!("{} exists; remove it first or pass --out", path.display());
     }
     let dir = path.parent().context("output path has no folder")?;
-    std::fs::create_dir_all(dir)?;
-    std::fs::write(&path, crate::codegen_c::shadow_c(manifest))?;
-    std::fs::write(
-        dir.join("flags.txt"),
-        crate::codegen_c::shadow_flags(manifest),
-    )?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    std::fs::write(&path, crate::codegen_c::shadow_c(manifest))
+        .with_context(|| format!("writing {}", path.display()))?;
+    let flags = dir.join("flags.txt");
+    std::fs::write(&flags, crate::codegen_c::shadow_flags(manifest))
+        .with_context(|| format!("writing {}", flags.display()))?;
     Ok(ShadowOutcome {
         path,
         exports: manifest.exports.iter().map(|f| f.name.clone()).collect(),
@@ -1085,5 +1092,21 @@ mod tests {
         assert!(helpers.contains("def standard_value("));
         assert!(helpers.contains("def canon("));
         assert!(!helpers.contains("def dec("));
+    }
+
+    #[test]
+    fn an_out_under_a_file_names_the_file() {
+        // Issue #1749: the folder could not be created, and the error named nothing.
+        let source = "def shout(s: str) -> str:\n    return s.upper() + \"!\"\n";
+        let (root, crate_dir) = bridged("out-under-file", "shout.py", source);
+        let notes = root.join("notes.txt");
+        std::fs::write(&notes, "").unwrap();
+        let out = notes.join("shout_shadow.py");
+        let refused = format!("{:#}", super::shadow(&crate_dir, Some(&out)).unwrap_err());
+        assert!(
+            refused.starts_with(&format!("creating {}: ", notes.display())),
+            "{refused}"
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 }

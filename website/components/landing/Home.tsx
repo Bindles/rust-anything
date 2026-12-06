@@ -15,7 +15,7 @@ const HOW_DOCS = [
   [['Switch on and off', '/docs/concepts/switch'], ['Port a whole app', '/docs/whole-apps/overview']],
 ]
 
-function Head({ id, title, desc, locale, dark }: { id: string; title: string; desc: string; locale: string; dark?: boolean }) {
+export function Head({ id, title, desc, locale, dark }: { id: string; title: string; desc: string; locale: string; dark?: boolean }) {
   const cut = /^(.+?[.。!?])\s*([\s\S]+)$/.exec(desc)
   const short = !!cut && cut[1].length <= 34 && !cut[1].includes('`')
   const lead = short && cut ? cut[1] : ''
@@ -54,6 +54,7 @@ const LANGS = [
 
 const CODERABBIT = 'https://coderabbit.link/er-kam'
 const ATAK_DOMAIN = 'https://www.atakdomain.com/'
+const CONTEXT_MODE = 'https://contextmode.ai'
 
 const SPONSORS: { login: string; name: string; href?: string }[] = [
   { login: 'santoshyadavdev', name: 'Santosh Yadav' },
@@ -94,7 +95,7 @@ export default function Home({ hero, install, locale = 'en' }: { hero: React.Rea
       <div className="band">
         <div className="wrap">
           <p>
-            {m.sponsoredBy} <a href={CODERABBIT}>CodeRabbit</a> and <a href={ATAK_DOMAIN}>Atak Domain</a>.
+            {m.sponsoredBy} <a href={CODERABBIT}>CodeRabbit</a>. {m.partner}: <a href={CONTEXT_MODE}>Context Mode</a>.
           </p>
           <p className="band-sub">
             {m.bandText} <a href="https://github.com/sponsors/erkamyaman">{m.bandLink}</a>
@@ -250,6 +251,37 @@ export default function Home({ hero, install, locale = 'en' }: { hero: React.Rea
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="vs-title">
+        <div className="wrap">
+          <Head id="vs-title" title={m.vsTitle} desc={m.vsDesc} locale={locale} />
+          <div className="panel vs-panel">
+            <table className="vs">
+              <thead>
+                <tr>
+                  {m.vsHead.map((h, i) => (
+                    <th key={i} scope="col">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {m.vsRows.map(([k, a, b]) => (
+                  <tr key={k}>
+                    <th scope="row">{k}</th>
+                    <td data-label={m.vsHead[1]}>{a}</td>
+                    <td data-label={m.vsHead[2]}>
+                      <Rich text={b} locale={locale} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="vs-more">
+            <a href={L('/verify')}>{m.vsLink}</a>
+          </p>
         </div>
       </section>
 
@@ -414,6 +446,13 @@ export default function Home({ hero, install, locale = 'en' }: { hero: React.Rea
                 CodeRabbit
               </span>
               <span className="sponsor-role">{m.companySponsor}</span>
+            </a>
+            <a href={CONTEXT_MODE} className="sponsor-tier">
+              <span className="sponsor-co">
+                <img src="/brands/contextmode.svg" width={36} height={36} alt="" loading="lazy" />
+                Context Mode
+              </span>
+              <span className="sponsor-role">{m.partner}</span>
             </a>
             <a href={ATAK_DOMAIN} className="sponsor-tier">
               <span className="sponsor-co">

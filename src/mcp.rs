@@ -593,6 +593,19 @@ const FAILURES: &[FailureKind] = &[
         next: None,
         next_for_repo: None,
     },
+    // A folder with crates under `rust/` (the repository root): `Manifest::missing` names them
+    // and the command to rerun, so `next` is not `bridge`, which would make a second crate
+    // (issue #1590). Ahead of the rules that match free text, since the crate names it lists
+    // could contain their words ("no recorded cases", "still running after").
+    FailureKind {
+        code: "not_bridged",
+        retryable: false,
+        matches: |t| {
+            t.starts_with("no rust-anything.json in ") && t.contains(crate::bridge::PASS_THE_CRATE)
+        },
+        next: None,
+        next_for_repo: None,
+    },
     // Before the other substantive rules: a refusal of `app_lift` also lists other blockers
     // (replay, gate) whose text could look like another entry; this one is recognised by the very
     // sentences `lift` writes for the registry, not by a copy. It comes after `invalid_arguments`,
@@ -1576,6 +1589,10 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let device = opt_string(args, "device")?;
             let test_command = strings("test_command")?;
             anyhow::ensure!(
+                count != 0 || inputs.is_some() || !test_command.is_empty(),
+                "`count` must be at least 1 unless `inputs` or `test_command` gives the cases, not 0"
+            );
+            anyhow::ensure!(
                 !sandbox || test_command.is_empty(),
                 crate::from_tests::NOT_SANDBOXED
             );
@@ -1584,6 +1601,16 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let captured = if test_command.is_empty() {
                 None
             } else {
+                if (module.is_some() || resolve_from.is_some() || !node_args.is_empty())
+                    && let Ok(manifest) = bridge::Manifest::load(&crate_dir)
+                {
+                    harness::check_node_flags(
+                        module.as_deref(),
+                        resolve_from.as_deref(),
+                        &node_args,
+                        &manifest,
+                    )?;
+                }
                 let c = crate::from_tests::capture(&crate_dir, &test_command)?;
                 _run_inputs.track(&c.inputs);
                 let combined =
@@ -1882,8 +1909,13 @@ fn call(name: &str, args: &Value) -> Result<Value> {
             let _lock = crate::fuzz::RecordingLock::take_recovered(&crate_dir)?;
             let manifest = bridge::Manifest::load(&crate_dir)?;
             // The recording and the cheat guard first, as `gate` reads them.
-            let mut notes =
-                crate::enable::guard(&crate_dir, &manifest, force, !partial && only.is_empty())?;
+            let mut notes = crate::enable::guard_as(
+                &crate_dir,
+                &manifest,
+                force,
+                !partial && only.is_empty(),
+                "force",
+            )?;
             let diff_opts = harness::DiffOptions {
                 crate_dir: &crate_dir,
                 module: None,
@@ -2349,6 +2381,11 @@ mod tests {
                 "`rounds` must be at least 1, not 0",
             ),
             (
+                "record",
+                json!({ "crate": ".", "count": 0 }),
+                "`count` must be at least 1 unless `inputs` or `test_command` gives the cases, not 0",
+            ),
+            (
                 "bench",
                 json!({ "crate": ".", "min_ms": 0 }),
                 "`min_ms` must be at least 1, not 0",
@@ -2371,6 +2408,31 @@ mod tests {
             assert!(
                 !result["message"].as_str().unwrap().contains("--"),
                 "{tool}: {result}"
+            );
+        }
+    }
+
+    #[test]
+    fn record_count_zero_with_inputs_or_a_test_command_is_not_refused_for_the_count() {
+        for extra in [
+            json!({ "inputs": "cases.json" }),
+            json!({ "test_command": ["true"] }),
+        ] {
+            let mut arguments = json!({ "crate": ".", "count": 0 });
+            arguments
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let response = handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": "record", "arguments": arguments } }))
+            .unwrap();
+            let result = &response["result"]["structuredContent"];
+            assert!(
+                !result["message"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("`count` must be at least 1"),
+                "{arguments}: {result}"
             );
         }
     }
@@ -3571,6 +3633,25 @@ mod tests {
         );
         assert_eq!(empty["code"], "not_bridged", "{empty}");
         assert_eq!(empty["retryable"], false, "{empty}");
+
+        // With a crate under `rust/` (issue #1590) it is still `not_bridged`, but `next` is not
+        // `bridge`, which would make a second crate: the message names the crate to pass.
+        let tally = dir.join("rust").join("tally-rs");
+        std::fs::create_dir_all(&tally).unwrap();
+        std::fs::write(tally.join(bridge::MANIFEST), "{}").unwrap();
+        let root = call("report", &dir);
+        let message = root["message"].as_str().unwrap();
+        assert!(message.contains(bridge::PASS_THE_CRATE), "{root}");
+        assert!(message.contains("tally-rs"), "{root}");
+        assert_eq!(root["code"], "not_bridged", "{root}");
+        assert!(root["next"].is_null(), "{root}");
+        // A crate name that reads like another rule's text does not change the decision.
+        let odd = dir.join("rust").join("no recorded cases");
+        std::fs::create_dir_all(&odd).unwrap();
+        std::fs::write(odd.join(bridge::MANIFEST), "{}").unwrap();
+        let odd_root = call("report", &dir);
+        assert_eq!(odd_root["code"], "not_bridged", "{odd_root}");
+        assert!(odd_root["next"].is_null(), "{odd_root}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3619,6 +3700,32 @@ mod tests {
         );
         assert_eq!(gone["code"], "not_bridged", "{gone}");
         assert_eq!(gone["next"], "rust-anything bridge <root> <unit>", "{gone}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_enable_refused_for_a_failing_check_names_force_not_the_flag() {
+        // `enable::guard` is the CLI's too and said "`--force` switches it on anyway"; the tool's
+        // argument is `force`, as in the other `enable` refusal here.
+        let dir = std::env::temp_dir().join(format!("ra-mcp-force-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = r#"{"schema": "rust-anything/bridge@1", "root": ".", "unit": "src/x.ts", "kind": "napi", "crate_name": "x-rs", "exports": []}"#;
+        std::fs::write(dir.join(bridge::MANIFEST), manifest).unwrap();
+        std::fs::write(dir.join("cases.jsonl"), "{\"a\":1}\n").unwrap();
+        // The recording had two lines; one was removed.
+        std::fs::write(
+            dir.join(crate::recording::RECORDED_FROM),
+            r#"{"fingerprint": "0", "cases": 2, "cases_hash": "0"}"#,
+        )
+        .unwrap();
+        let out = tool_call("enable", json!({ "crate": &dir }));
+        let message = out["structuredContent"]["message"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(message.contains("edited or removed"), "{out}");
+        assert!(message.contains("`force` switches it on anyway"), "{out}");
+        assert!(!message.contains("--force"), "{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

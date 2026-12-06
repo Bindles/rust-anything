@@ -1060,22 +1060,23 @@ fn is_static(node: Node<'_>, source: &str) -> bool {
 }
 
 /// Start from the printers and follow reverse edges so recursive helpers are visited once.
-fn printing_helpers<'s>(definitions: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
+/// Maps each printing function defined in the file to whether it is `static`.
+fn printing_helpers<'s>(definitions: &[Node<'_>], source: &'s str) -> HashMap<&'s str, bool> {
+    let mut is_static_by_name = HashMap::<&'s str, bool>::new();
     let helpers: Vec<_> = definitions
         .iter()
         .copied()
-        .filter(|&node| is_static(node, source))
         .filter_map(|node| {
+            let static_fn = is_static(node, source);
             let (name, function) = binding(node.child_by_field_name("declarator")?)?;
+            let function = function?;
             let body = node.child_by_field_name("body")?;
-            Some((
-                text(name, source),
-                function?.child_by_field_name("parameters"),
-                body,
-            ))
+            let name = text(name, source);
+            is_static_by_name.insert(name, static_fn);
+            Some((name, function.child_by_field_name("parameters"), body))
         })
         .collect();
-    let names: HashSet<_> = helpers.iter().map(|&(name, _, _)| name).collect();
+    let names: HashSet<_> = is_static_by_name.keys().copied().collect();
     let mut printing = HashSet::new();
     let mut callers = HashMap::<&str, Vec<&str>>::new();
     for (name, parameters, body) in helpers {
@@ -1103,6 +1104,9 @@ fn printing_helpers<'s>(definitions: &[Node<'_>], source: &'s str) -> HashSet<&'
         }
     }
     printing
+        .into_iter()
+        .map(|name| (name, is_static_by_name[name]))
+        .collect()
 }
 
 /// Non-`static` function definitions in `.c` files.
@@ -1228,16 +1232,21 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
         if blocker.is_none()
             && !printing.is_empty()
             && let Some(body) = node.child_by_field_name("body")
-            && let Some((helper, _)) = matching_calls(
+            && let Some(&(helper, _)) = matching_calls(
                 body,
                 function.child_by_field_name("parameters"),
                 source,
-                |name| printing.contains(name),
+                |callee| callee != name.as_str() && printing.contains_key(callee),
             )
             .first()
         {
+            let kind = if printing[helper] {
+                "static helper"
+            } else {
+                "helper"
+            };
             blocker = Some(format!(
-                "prints through static helper `{helper}`: the recording only compares return values, not output"
+                "prints through {kind} `{helper}`: the recording only compares return values, not output"
             ));
         }
         out.push(ExportedFn {
@@ -1415,6 +1424,13 @@ mod tests {
                 int quiet(int n) { return twice(n); }
                 static int log_fd(int n) { write(STDOUT_FILENO, "x", 1); return n; }
                 int announce_fd(int n) { return (log_fd)(n); }
+                int log_value(int n) { printf("value %d\n", n); return n; }
+                int add_logged(int a, int b) { log_value(a); return a + b; }
+                int countdown_logged(int n) {
+                    if (n > 0) return countdown_logged(n - 1);
+                    return log_value(0);
+                }
+                int start_countdown(int n) { return countdown_logged(n); }
                 int shadowed(int n) {
                     int (*emit)(int) = twice;
                     return emit(n);
@@ -1443,6 +1459,25 @@ mod tests {
         assert!(blocker("announce").is_some_and(|why| why.contains("static helper `relay`")));
         assert!(blocker("announce_fd").is_some_and(|why| why.contains("static helper `log_fd`")));
         assert!(blocker("outside_shadow").is_some_and(|why| why.contains("static helper `emit`")));
+        assert!(blocker("log_value").is_some_and(|why| why.starts_with("prints (`printf`)")));
+        assert!(
+            blocker("add_logged")
+                .is_some_and(|why| why.starts_with("prints through helper `log_value`")),
+            "{:?}",
+            blocker("add_logged")
+        );
+        assert!(
+            blocker("countdown_logged")
+                .is_some_and(|why| why.starts_with("prints through helper `log_value`")),
+            "{:?}",
+            blocker("countdown_logged")
+        );
+        assert!(
+            blocker("start_countdown")
+                .is_some_and(|why| why.starts_with("prints through helper `countdown_logged`")),
+            "{:?}",
+            blocker("start_countdown")
+        );
         for name in ["quiet", "shadowed", "member"] {
             assert_eq!(blocker(name), None, "{name}");
         }

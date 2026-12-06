@@ -54,6 +54,15 @@ Rust Anything मुफ़्त और ओपन सोर्स है। अ�
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**किसे पूरा माना जाता है।** व्यवहार, आपके टेस्ट नहीं। `record` मूल कोड को जनरेट किए गए और दिए गए इनपुट पर चलाता है, और हर कॉल जो लौटाती है, फेंकती है और प्रिंट करती है, उसे सहेजता है। पोर्ट तब पूरा होता है जब `gate` पास हो जाए: रिकॉर्ड किया गया हर केस मेल खाता है, और fmt, clippy, `cargo test`, `unsafe` जाँच, स्टब जाँच और पोर्ट में चिपकाए गए रिकॉर्ड किए गए जवाबों की जाँच, सब पास होते हैं। आपके अपने टेस्ट भी चलते हैं।
+**किसे पूरा माना जाता है।** व्यवहार, आपके टेस्ट नहीं। `record` मूल कोड को जनरेट किए गए और दिए गए इनपुट पर चलाता है, और हर कॉल जो लौटाती है, फेंकती है और प्रिंट करती है, उसे सहेजता है। पोर्ट तब पूरा होता है जब `gate` पास हो जाए: रिकॉर्ड किया गया हर केस मेल खाता है (एरर के टाइप समेत), और fmt, clippy, `cargo test`, `unsafe` जाँच, स्टब जाँच और पोर्ट में चिपकाए गए रिकॉर्ड किए गए जवाबों की जाँच, सब पास होते हैं। एरर मैसेज डिफ़ॉल्ट रूप से अनदेखे किए जाते हैं। `record --messages` के बाद हर `diff` और `gate` में उनकी तुलना होती है। Go और Swift, `--messages` हो या न हो, मैसेज की तुलना करते हैं, सिवाय Swift traps के। आपके अपने टेस्ट भी चलते हैं।
 
 **आपके टेस्ट केस बन जाते हैं।** `record --from-tests -- npx jest` (या `pytest`) मूल कोड का अपना टेस्ट सूट चलाता है और यूनिट को की गई हर कॉल रिकॉर्ड करता है। `--pin-clock` दोनों तरफ़ घड़ी और रैंडम नंबर तय कर देता है, ताकि तारीख़ पर निर्भर कोड भी मेल खा सके।
 

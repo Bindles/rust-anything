@@ -87,6 +87,15 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "console.info(",
             "console.debug(",
             "console.table(",
+            "console.dir(",
+            "console.dirxml(",
+            "console.count(",
+            "console.group(",
+            "console.groupCollapsed(",
+            "console.timeEnd(",
+            "console.timeLog(",
+            "console.trace(",
+            "console.assert(",
             "process.stdout.write(",
             "process.stderr.write(",
         ],
@@ -129,8 +138,15 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "slog.Debug(",
             "slog.Log(",
         ],
-        Lang::Java => &["System.out.", "System.err."],
-        Lang::Kotlin => &["println(", "print(", "System.out.", "System.err."],
+        // `printStackTrace()` with no argument writes to standard error (#1755).
+        Lang::Java => &["System.out.", "System.err.", ".printStackTrace()"],
+        Lang::Kotlin => &[
+            "println(",
+            "print(",
+            "System.out.",
+            "System.err.",
+            ".printStackTrace()",
+        ],
         Lang::Ruby => &[
             "puts ", "puts(", "print ", "print(", "$stdout", "$stderr", "STDOUT", "STDERR",
             "warn ", "warn(", "pp ", "pp(",
@@ -140,6 +156,7 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "print ",
             "print(",
             "printf(",
+            "vprintf(",
             "var_dump(",
             "print_r(",
             "error_log(",
@@ -309,6 +326,11 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "Environment.SystemDirectory",
             "Environment.Is64BitProcess",
             "Environment.GetLogicalDrives",
+            // The machine's time zone and culture, as Java's `TimeZone.getDefault(` and
+            // `Locale.getDefault(` (#1747).
+            "TimeZoneInfo.Local",
+            "CultureInfo.CurrentCulture",
+            "CultureInfo.CurrentUICulture",
         ],
         Lang::Powershell => &[
             "$env:",
@@ -428,7 +450,9 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             // `Time.now` does not match inside `DateTime.now`, as a match starts at a name.
             "DateTime.now",
             "Process.clock_gettime",
-            "rand(",
+            // A whole name, with or without parentheses: `rand(6)`, `rand 1..6`, `rand < 0.5`
+            // (#1748). See `RUBY_BARE_CALLS`.
+            "rand",
             "Random.",
             "SecureRandom",
             ".shuffle",
@@ -447,9 +471,15 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "array_rand(",
             "random_bytes(",
             "lcg_value(",
+            "openssl_random_pseudo_bytes(",
+            // `new \Random\Randomizer` matches too, with or without `()`, as a leading `\` is not
+            // part of the name.
+            "Randomizer",
             // A match starts at a name boundary, so `date(` and `time(` miss these. Each reads
             // now when given no timestamp or a relative string.
             "gmdate(",
+            "strftime(",
+            "gmstrftime(",
             "idate(",
             "getdate(",
             "localtime(",
@@ -477,7 +507,15 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             // boundary: `TimeProvider.Systematic` is another member. `find` trims it from the
             // reason, and `System.TimeProvider.System.` still matches.
             "TimeProvider.System.",
-            "Random",
+            // Each ends where the name ends, so `RandomSeed` and `Randomized` are other
+            // names (#1759): `new Random()`, `Random.Shared`, `RandomNumberGenerator.GetInt32`,
+            // and `Random rng = new();`, where the type is written before a target-typed `new()`.
+            "Random(",
+            "Random.",
+            "Random ",
+            "Random?",
+            "RandomNumberGenerator.",
+            "RandomNumberGenerator ",
             "Guid.NewGuid",
             // Also `Environment.TickCount64`.
             "Environment.TickCount",
@@ -518,6 +556,13 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
             "CFAbsoluteTimeGetCurrent(",
             "DispatchTime.now(",
             "mach_absolute_time(",
+            "Date(timeIntervalSinceNow:",
+            "Date.timeIntervalSinceReferenceDate",
+            "ContinuousClock.now",
+            "ContinuousClock().now",
+            "SuspendingClock.now",
+            "SuspendingClock().now",
+            "time(nil)",
         ],
         Lang::C => &[
             "time(",
@@ -839,11 +884,22 @@ const NOW_WITHOUT_ARGUMENTS: &[&str] = &["Time.new"];
 const WHOLE_MEMBERS: &[&str] = &[
     "FileHandle.standardOutput",
     "FileHandle.standardError",
-    // `$pid` is not `$pidfile` (#1576).
+    // PowerShell automatic variables match whole names (#1576, #1745).
     "$pid",
+    "$home",
+    "$pwd",
+    "$pshome",
     // `process.pid` is not `process.pidfd` (#1565).
     "process.pid",
     "process.ppid",
+    // `Randomizer` is not `RandomizerFactory`.
+    "Randomizer",
+    // `ContinuousClock.now` is not `ContinuousClock.nowOffset`.
+    "ContinuousClock.now",
+    "ContinuousClock().now",
+    "SuspendingClock.now",
+    "SuspendingClock().now",
+    "Date.timeIntervalSinceReferenceDate",
 ];
 
 /// Whether `rest`, the text right after such a call, passes it an argument: `(2000, 1, 1)`, or
@@ -898,6 +954,7 @@ fn find_all<'a>(lang: Lang, hay: &'a str, needle: &'a str) -> impl Iterator<Item
     let ruby_member =
         lang == Lang::Ruby && !needle.starts_with('.') && needle.contains('.') && ends_ident;
     let now = NOW_WITHOUT_ARGUMENTS.contains(&needle);
+    let bare = lang == Lang::Ruby && RUBY_BARE_CALLS.contains(&needle);
     let (search, call_open) = match needle.strip_suffix('(') {
         Some(stem) if !stem.is_empty() => (stem, true),
         _ => (needle, false),
@@ -907,6 +964,7 @@ fn find_all<'a>(lang: Lang, hay: &'a str, needle: &'a str) -> impl Iterator<Item
     // Other qualified needles are effects whatever
     // follows them: Environment.TickCount64 still reads the clock.
     let whole = WHOLE_MEMBERS.contains(&needle);
+    let powershell_variable = lang == Lang::Powershell && whole && needle.starts_with('$');
     hay.match_indices(search).filter_map(move |(i, _)| {
         let before = hay[..i].chars().next_back();
         let first = needle.chars().next().unwrap_or(' ');
@@ -932,12 +990,39 @@ fn find_all<'a>(lang: Lang, hay: &'a str, needle: &'a str) -> impl Iterator<Item
         let ruby_suffix = rest.starts_with(is_ident)
             || rest.starts_with('?')
             || (rest.starts_with('!') && !rest.starts_with("!=") && !rest.starts_with("!~"));
-        let longer = ((method || now || whole) && rest.starts_with(is_ident))
-            || (ruby_member && ruby_suffix);
+        // In PowerShell, another `$` starts a new variable rather than continuing the name.
+        let longer_name = rest.starts_with(|c| is_ident(c) && !(powershell_variable && c == '$'));
+        let longer = ((method || now || whole) && longer_name) || (ruby_member && ruby_suffix);
         let fixed = now && passes_arguments(rest);
-        ((!continues || needle.starts_with('$')) && call_ok && !longer && !fixed).then_some(i)
+        // A Ruby call written without parentheses is the name alone: not `rand_seed`, `rand?`,
+        // a `rand:` keyword, a `:rand` symbol, `@rand`, `$rand` or `def rand`.
+        let not_call = bare
+            && (ruby_suffix
+                || (rest.starts_with(':') && !rest.starts_with("::"))
+                // A symbol has no `(` after it; `cond ? 0:rand(6)` is a call.
+                || (before == Some(':') && !hay[..i].ends_with("::") && !rest.starts_with('('))
+                || matches!(before, Some('@' | '$'))
+                || after_def(&hay[..i]));
+        ((!continues || needle.starts_with('$')) && call_ok && !longer && !fixed && !not_call)
+            .then_some(i)
     })
 }
+
+/// Whether `before` ends with the keyword `def` and spaces: `def rand`, not `mydef rand(6)`.
+fn after_def(before: &str) -> bool {
+    let code = before.trim_end_matches([' ', '\t']);
+    code.len() < before.len()
+        && code.strip_suffix("def").is_some_and(|head| {
+            !head
+                .chars()
+                .next_back()
+                .is_some_and(|c| is_ident(c) || c == '.')
+        })
+}
+
+/// Ruby calls that are often written without parentheses (`rand 1..6`, `rand < 0.5`), so the
+/// needle is the bare name and `find_all` checks that the name ends there.
+const RUBY_BARE_CALLS: &[&str] = &["rand"];
 
 /// Whether `before` ends with a member operator: `->` (PHP and C), or `::` after a class name
 /// (`Calendar::time(` in PHP), with or without spaces after it (`$request-> date(`). A leading
@@ -972,7 +1057,12 @@ fn after_member_operator(lang: Lang, before: &str) -> bool {
     let owner = &head[start..];
     !owner.is_empty() && !matches!(owner, "global" | "Kernel" | "Random")
 }
-const SYSTEM_NAMESPACES: &[&str] = &["System.IO.", "System.Diagnostics.", "System."];
+const SYSTEM_NAMESPACES: &[&str] = &[
+    "System.IO.",
+    "System.Diagnostics.",
+    "System.Globalization.",
+    "System.",
+];
 
 /// Whether `before` ends with a .NET `System` namespace written in full (`System.`,
 /// `System.IO.`, `System.Diagnostics.`, `global::System.`): `System.DateTime.Now` is
@@ -1234,6 +1324,8 @@ fn stdout_printers(lang: Lang) -> &'static [&'static str] {
             "console.log(",
             "console.info(",
             "console.debug(",
+            "console.dir(",
+            "console.dirxml(",
             "process.stdout.write(",
         ],
         Lang::Python => &["print(", "sys.stdout.write("],
@@ -1251,12 +1343,14 @@ fn stdout_printers(lang: Lang) -> &'static [&'static str] {
         // `Console.OpenStandardOutput` writes directly to the original stdout handle.
         Lang::Csharp => &["Console.Write", "Console.Out."],
         // `error_log` goes to the log. `print_r($x, true)` returns its text and prints nothing,
-        // which only makes the function "print" for a port that need not.
+        // which only makes the function "print" for a port that need not. `fwrite(STDOUT, ...)`
+        // writes to the stream, which `ob_start` does not see: see `php_stream_write`.
         Lang::Php => &[
             "echo ",
             "print ",
             "print(",
             "printf(",
+            "vprintf(",
             "var_dump(",
             "print_r(",
         ],
@@ -1618,12 +1712,37 @@ fn unobserved_print(lang: Lang, hay: &str, observed: bool) -> Option<&'static st
             }
         })
         .map(|p| p.trim_end_matches(['(', ' ', '.']))
+        .or_else(|| php_stream_write(lang, hay))
         .or_else(|| {
             // POSIX `write` may write to a file, so check the descriptor.
             (lang == Lang::C
                 && find_all(lang, hay, "write(").any(|at| writes_to_console(call_text(hay, at))))
             .then_some("write")
         })
+}
+
+/// A PHP `fwrite(STDOUT, ...)`, `fputs(STDERR, ...)` or `fprintf(\STDOUT, ...)`. A write to a file
+/// handle (`fwrite($fh, ...)`) is not a print. The stream bypasses output buffering, so the
+/// recording never sees it, which is why it is not in `stdout_printers`.
+fn php_stream_write(lang: Lang, hay: &str) -> Option<&'static str> {
+    if lang != Lang::Php {
+        return None;
+    }
+    ["fwrite", "fputs", "fprintf"].into_iter().find(|name| {
+        find_all(lang, hay, &format!("{name}(")).any(|at| {
+            let args = call_text(hay, at)
+                .strip_prefix(name)
+                .and_then(call_args)
+                .unwrap_or("")
+                .trim_start();
+            let stream = args.strip_prefix('\\').unwrap_or(args);
+            ["STDOUT", "STDERR"].iter().any(|std| {
+                stream
+                    .strip_prefix(std)
+                    .is_some_and(|tail| tail.trim_start().starts_with([',', ')']))
+            })
+        })
+    })
 }
 
 pub(super) fn c_output_name(name: &str) -> bool {
@@ -2098,6 +2217,43 @@ mod tests {
     #[test]
     fn prints_are_found_but_not_look_alikes() {
         assert!(reason(Lang::Ts, &[], "function f(){ console.log(1); return 2 }").is_some());
+        // The other `console` methods that write, and a user object with the same method names.
+        for call in [
+            "console.dir(x)",
+            "console.dirxml(x)",
+            "console.count('n')",
+            "console.group('g')",
+            "console.groupCollapsed('g')",
+            "console.timeEnd('t')",
+            "console.timeLog('t')",
+            "console.trace()",
+            "console.assert(false, 'x')",
+        ] {
+            let code = format!("function f(x){{ {call}; return 2 }}");
+            assert!(reason(Lang::Ts, &[], &code).is_some(), "{code}");
+        }
+        for code in [
+            "function f(x){ x.dir(1); return 2 }",
+            "function f(x){ counter.count('n'); return 2 }",
+            "function f(x){ myconsole.trace(); return 2 }",
+            "function f(x){ this.console.dir(1); return 2 }",
+        ] {
+            assert!(reason(Lang::Ts, &[], code).is_none(), "{code}");
+        }
+        // Standard output is recorded, standard error and timings are not, and `count` and `group`
+        // change the caller's console (its counters, its indentation), which a port cannot do.
+        for (call, seen) in [
+            ("console.dir(x)", true),
+            ("console.count('n')", false),
+            ("console.group('g')", false),
+            ("console.groupCollapsed('g')", false),
+            ("console.trace()", false),
+            ("console.assert(false)", false),
+            ("console.timeEnd('t')", false),
+        ] {
+            let code = format!("function f(x){{ {call}; return 2 }}");
+            assert_eq!(observed(Lang::Ts, &[], &code).prints, seen, "{code}");
+        }
         assert!(reason(Lang::Python, &[], "def f():\n    print(1)\n    return 2").is_some());
         assert!(reason(Lang::Python, &[], "def f():\n    pprint(1)\n    return 2").is_none());
         assert!(
@@ -2107,6 +2263,32 @@ mod tests {
                 "int f(){ System.out.println(1); return 2; }"
             )
             .is_some()
+        );
+        // A stack trace with no argument goes to standard error; one written to a
+        // `PrintWriter` prints nothing (#1755).
+        assert!(
+            reason(
+                Lang::Java,
+                &[],
+                "int f(String s){ try { return Integer.parseInt(s); } catch (Exception e) { e.printStackTrace(); return 0; } }"
+            )
+            .is_some()
+        );
+        assert!(
+            reason(
+                Lang::Kotlin,
+                &[],
+                "fun f(s: String): Int { try { return s.toInt() } catch (e: Exception) { e.printStackTrace(); return 0 } }"
+            )
+            .is_some()
+        );
+        assert!(
+            reason(
+                Lang::Java,
+                &[],
+                "String f(Exception e){ StringWriter sw = new StringWriter(); e.printStackTrace(new PrintWriter(sw)); return sw.toString(); }"
+            )
+            .is_none()
         );
         assert!(reason(Lang::Go, &[], "func F() int { fmt.Println(1); return 2 }").is_some());
         for code in [
@@ -2122,6 +2304,27 @@ mod tests {
         assert!(reason(Lang::Go, &[], "func F() int { x.print(1); return 2 }").is_none());
         assert!(reason(Lang::Ruby, &[], "def f\n  puts 1\n  2\nend").is_some());
         assert!(reason(Lang::Php, &[], "function f() { echo 1; return 2; }").is_some());
+        for code in [
+            "function f($a) { vprintf('%d', [$a]); return 2; }",
+            "function f($a) { fwrite(STDOUT, 'x'); return 2; }",
+            "function f($a) { fwrite( STDOUT , 'x'); return 2; }",
+            "function f($a) { fwrite (\\STDOUT, 'x'); return 2; }",
+            "function f($a) { fputs(STDERR, 'x'); return 2; }",
+            "function f($a) { fprintf(STDOUT, '%s', $a); return 2; }",
+        ] {
+            assert!(reason(Lang::Php, &[], code).is_some(), "{code}");
+        }
+        for code in [
+            "function f($fh) { fwrite($fh, 'x'); return 2; }",
+            "function f($fh) { fprintf($fh, '%s', STDOUT); return 2; }",
+            "function f($fh) { fputs(STDOUT_LOG, 'x'); return 2; }",
+            "function f($fh) { $o->fwrite(STDOUT, 'x'); return 2; }",
+        ] {
+            assert!(reason(Lang::Php, &[], code).is_none(), "{code}");
+        }
+        // `ob_start` does not see the STDOUT stream, so only `vprintf` is a captured print.
+        assert!(observed(Lang::Php, &[], "function f() { vprintf('x', []); }").prints);
+        assert!(!observed(Lang::Php, &[], "function f() { fwrite(STDOUT, 'x'); }").prints);
         assert!(reason(Lang::Powershell, &[], "function F { Write-Host 1; 2 }").is_some());
         assert!(
             reason(
@@ -2325,6 +2528,26 @@ mod tests {
                 Lang::Csharp,
                 "public static string F(string x) => Environment.ExpandEnvironmentVariables(\"%HOME%\") + x;",
             ),
+            (
+                Lang::Csharp,
+                "public static double F(int x) => TimeZoneInfo.Local.BaseUtcOffset.TotalHours + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static double F(int x) => System.TimeZoneInfo.Local.BaseUtcOffset.TotalHours + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(double x) => x.ToString(\"C\", CultureInfo.CurrentCulture);",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(double x) => x.ToString(\"C\", System.Globalization.CultureInfo.CurrentCulture);",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(int x) => CultureInfo.CurrentUICulture.Name + x;",
+            ),
             (Lang::Ruby, "def self.f(x)\n  ENV.fetch('HOME') + x\nend"),
             (Lang::Ruby, "def self.f(x)\n  File.join(Dir.tmpdir, x)\nend"),
             (Lang::Ruby, "def self.f(x)\n  File.join(Dir.getwd, x)\nend"),
@@ -2362,6 +2585,18 @@ mod tests {
             ),
             (Lang::Powershell, "function F { param($X) $X + $PID }"),
             (Lang::Powershell, "function F { param($X) \"$X-$PID\" }"),
+            (Lang::Powershell, "function F { param($X) $HOME + $X }"),
+            (Lang::Powershell, "function F { param($X) $PWD.Path }"),
+            (Lang::Powershell, "function F { param($X) $PSHOME }"),
+            (
+                Lang::Powershell,
+                "function F { param($X) Join-Path $HOME 'x' }",
+            ),
+            (Lang::Powershell, "function F { param($X) \"$HOME\\docs\" }"),
+            (Lang::Powershell, "function F { param($X) \"$HOME$X\" }"),
+            (Lang::Powershell, "function F { param($X) \"$PWD$X\" }"),
+            (Lang::Powershell, "function F { param($X) \"$PSHOME$X\" }"),
+            (Lang::Powershell, "function F { param($X) \"$PID$X\" }"),
             (
                 Lang::Powershell,
                 "function F { param($X) [IO.Path]::GetTempPath() + $X }",
@@ -2390,12 +2625,65 @@ mod tests {
                 "{lang:?}: {why:?}"
             );
         }
-        // A longer name is another member or variable (#1576).
+        // The Swift clock: now plus an offset, the reference-date property, the Swift 5.7
+        // clocks and the C `time(nil)` (#1578).
+        for body in [
+            "return Date(timeIntervalSinceNow: 60).timeIntervalSince1970",
+            "return Date.timeIntervalSinceReferenceDate",
+            "return String(describing: ContinuousClock.now)",
+            "return String(describing: ContinuousClock().now)",
+            "return String(describing: SuspendingClock.now)",
+            "return String(describing: SuspendingClock().now)",
+            "return time(nil)",
+        ] {
+            let code = format!("public func f() -> Double {{\n    {body}\n}}");
+            assert!(reason(Lang::Swift, &[], &code).is_some(), "{body}");
+        }
+        // A fixed date from the argument, and an instance property, are not the clock.
+        for body in [
+            "return Date(timeIntervalSince1970: x).timeIntervalSince1970",
+            "return Date(timeIntervalSinceReferenceDate: x).timeIntervalSince1970",
+            "return when.timeIntervalSinceReferenceDate",
+            "return someDate.timeIntervalSinceReferenceDate",
+            "return runtime(nil)",
+            // A longer name a project gives itself is not the clock.
+            "return ContinuousClock.nowOffset",
+            "return SuspendingClock().nowish",
+            "return Date.timeIntervalSinceReferenceDateCached",
+        ] {
+            let code = format!("public func f() -> Double {{\n    {body}\n}}");
+            assert_eq!(reason(Lang::Swift, &[], &code), None, "{body}");
+        }
+        // A longer name is another member or variable (#1576, #1745).
         assert_eq!(
             reason(
                 Lang::Powershell,
                 &[],
                 "function F { param($X) $PidFile + $X }"
+            ),
+            None
+        );
+        assert_eq!(
+            reason(
+                Lang::Powershell,
+                &[],
+                "function F { param($homeScore) $homeScore + 1 }"
+            ),
+            None
+        );
+        assert_eq!(
+            reason(
+                Lang::Powershell,
+                &[],
+                "function F { param($pwdLength) $pwdLength - 1 }"
+            ),
+            None
+        );
+        assert_eq!(
+            reason(
+                Lang::Powershell,
+                &[],
+                "function F { param($pshomeBackup) $pshomeBackup }"
             ),
             None
         );
@@ -2405,6 +2693,14 @@ mod tests {
                 Lang::Powershell,
                 &[],
                 "function F { param($X) \"$X-`$PID\" }"
+            ),
+            None
+        );
+        assert_eq!(
+            reason(
+                Lang::Powershell,
+                &[],
+                "function F { param($home_Score) $home_Score + 1 }"
             ),
             None
         );
@@ -2507,6 +2803,18 @@ mod tests {
             "Kernel::puts prints"
         );
         assert!(reason(Lang::Ruby, &[], "def self.roll\n  Kernel.rand(6)\nend\n").is_some());
+        // `rand` without parentheses is the same call (#1748).
+        for code in [
+            "def self.roll\n  rand 1..6\nend\n",
+            "def self.coin\n  rand < 0.5\nend\n",
+            "def self.pick\n  (rand * 10).floor\nend\n",
+            "def self.unit\n  rand\nend\n",
+            "def self.roll\n  rand(1..6)\nend\n",
+            "def self.roll(c)\n  c ? 0:rand(6)\nend\n",
+            "def self.roll\n  mydef rand(6)\nend\n",
+        ] {
+            assert!(reason(Lang::Ruby, &[], code).is_some(), "{code}");
+        }
         assert!(
             observed(Lang::Ruby, &[], "def self.say\n  Kernel.puts(1)\nend\n").prints,
             "Kernel.puts prints"
@@ -2525,6 +2833,13 @@ mod tests {
             "def self.roll(x)\n  x.rand(6)\nend\n",
             "def self.roll\n  Foo.rand(6)\nend\n",
             "def self.roll\n  MyKernel.rand(6)\nend\n",
+            "def self.roll\n  Foo.rand 6\nend\n",
+            "def self.roll(x)\n  x.rand\nend\n",
+            "def self.tag(brand)\n  brand\nend\n",
+            "def self.seed(rand_seed)\n  rand_seed + 1\nend\n",
+            "def self.opts(n)\n  { rand: n }\nend\n",
+            "def self.call(n)\n  go(rand: n)\nend\n",
+            "def self.name\n  :rand\nend\n",
         ] {
             assert_eq!(reason(Lang::Ruby, &[], code), None, "{code}");
         }
@@ -2751,6 +3066,18 @@ function f(): string {
 
     /// The same risk written the way each language spells it: listed, not silent.
     #[test]
+    fn a_randomizer_is_random_without_parentheses_but_a_longer_name_is_not() {
+        for code in [
+            "function f() { return (new \\Random\\Randomizer)->getInt(1, 6); }",
+            "function f() { return (new Randomizer())->getInt(1, 6); }",
+        ] {
+            assert!(reason(Lang::Php, &[], code).is_some(), "{code}");
+        }
+        let code = "function f() { return (new RandomizerFactory())->name(); }";
+        assert_eq!(reason(Lang::Php, &[], code), None, "{code}");
+    }
+
+    #[test]
     fn scans_list_environment_clock_and_hash_order_in_every_spelling() {
         use crate::risks::Risk;
         // A call the syntax scan and the text list both know is counted once (#1401).
@@ -2770,6 +3097,42 @@ function f(): string {
             );
         }
         let cases: &[(Lang, &str, &str, Risk)] = &[
+            (
+                Lang::Csharp,
+                "Dice.cs",
+                "namespace A;\npublic static class D {\n    public static int Roll() => Random.Shared.Next(1, 7);\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "Dice.cs",
+                "namespace A;\npublic static class D {\n    public static int Roll() => new System.Random().Next(1, 7);\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "Dice.cs",
+                "namespace A;\npublic static class D {\n    public static int Roll() => RandomNumberGenerator.GetInt32(1, 7);\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "Dice.cs",
+                "namespace A;\npublic static class D {\n    public static int Roll() { Random rng = new(); return rng.Next(1, 7); }\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "Dice.cs",
+                "namespace A;\npublic static class D {\n    public static int Roll() { Random? rng = new(); return rng!.Next(1, 7); }\n}\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "Dice.cs",
+                "namespace A;\npublic static class D {\n    public static int Roll() { using RandomNumberGenerator rng = Make(); return rng.GetHashCode(); }\n}\n",
+                Risk::ClockAndRandom,
+            ),
             (
                 Lang::Csharp,
                 "Stamp.cs",
@@ -3120,6 +3483,30 @@ function f(): string {
                 Risk::ClockAndRandom,
             ),
             (
+                Lang::Php,
+                "now.php",
+                "<?php\nfunction f() { return strftime('%B'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "now.php",
+                "<?php\nfunction f() { return gmstrftime('%B'); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "now.php",
+                "<?php\nfunction f() { return bin2hex(openssl_random_pseudo_bytes(8)); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Php,
+                "now.php",
+                "<?php\nfunction f() { return (new \\Random\\Randomizer())->getInt(1, 6); }\n",
+                Risk::ClockAndRandom,
+            ),
+            (
                 Lang::Csharp,
                 "X.cs",
                 "class X { static string F(string n) { return Path.Combine(Directory.GetCurrentDirectory(), n); } }",
@@ -3253,6 +3640,12 @@ function f(): string {
                 Lang::Csharp,
                 "X.cs",
                 "class X { static long F() { return TimeProvider.Systematic.GetUtcNow().ToUnixTimeSeconds(); } }",
+                Risk::ClockAndRandom,
+            ),
+            (
+                Lang::Csharp,
+                "X.cs",
+                "class X { const int RandomSeed = 42; static int F() { return RandomSeed * 2; } static bool Randomized() { return false; } }",
                 Risk::ClockAndRandom,
             ),
         ] {

@@ -301,7 +301,7 @@ mod symlinks {
             assert!(
                 ledger.unresolved.iter().any(|u| u.family == family
                     && u.site == "src/other.js:1"
-                    && u.reason == "1 symlinked file(s) are not read (src/other.js)"),
+                    && u.reason == "1 symlinked file is not read (src/other.js)"),
                 "{family:?}: {:#?}",
                 ledger.unresolved
             );

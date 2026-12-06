@@ -8,6 +8,206 @@
   the shadow file after the original files. Before, one sentence told every language it cannot switch
   in place to set `RUST_ANYTHING_MODE`, which neither the Java nor the Kotlin shadow reads and which
   is not how a Ruby shadow is installed (#1714).
+- `spec check` reads a SPEC.md question written `* [ ]` or `+ [ ]` as open, as it reads `- [ ]`:
+  Markdown writes an unchecked task item with any of the three. Before, an app with a question
+  written `* [ ]` was reported done and `spec check` exited 0 (#1764 by @jakalijey).
+- `bridge` and `analyze` on Ruby read `rand` without parentheses as randomness: `rand 1..6`,
+  `rand < 0.5`, `rand * 10` and a bare `rand`, as `rand(1..6)` was. A longer name (`brand`,
+  `rand_seed`), another receiver (`x.rand`, `Foo.rand 6`), a `rand:` keyword, a `:rand` symbol and
+  `def rand` are still not it. Before, a function that called `rand 1..6` was bridged and its
+  recording held one roll (#1748 by @jakalijey).
+- `bridge` and `analyze` on C# keep a function that reads `TimeZoneInfo.Local`,
+  `CultureInfo.CurrentCulture` or `CultureInfo.CurrentUICulture` in C#, also written in full
+  (`System.Globalization.CultureInfo.CurrentCulture`), as Java's `TimeZone.getDefault(` and
+  `Locale.getDefault(` are. Before, such a function was bridged and its recording held this
+  machine's UTC offset, currency format or UI language (#1747 by @jakalijey).
+- `bridge` and `analyze` on C# no longer read a name that starts with `Random` (`RandomSeed`,
+  `Randomized`, `RandomPick`) as a random number read. The list now has `Random(`, `Random.` and
+  `RandomNumberGenerator.`, so `new Random()`, `new System.Random()`, `Random.Shared` and
+  `RandomNumberGenerator.GetInt32` are still found. Before, a method that took nothing and read
+  `RandomSeed` stayed in C# for "reads the clock or randomness" (#1759 by @jakalijey).
+- `bridge` on Java and Kotlin keeps a function that calls `e.printStackTrace()` with no argument
+  in the original: it prints to standard error, as `System.err.println(e)` does. Before, a `catch`
+  that printed this way was bridged, and a port that printed nothing passed `diff`.
+  `e.printStackTrace(new PrintWriter(sw))` still prints nothing (#1755 by @jakalijey).
+- `record`, `gate`, `diff` and the other crate commands, run in a folder with crates under
+  `rust/` (the repository root, where `bridge` ran), name those crates and the command to rerun:
+  "no rust-anything.json in .../tally; the crate here is rust/tally-rs: pass the crate folder, as
+  in `rust-anything gate rust/tally-rs`". Before, they said "run `rust-anything bridge` first",
+  which would make a second crate. The error keeps the `not_bridged` code; over MCP its `next` is
+  left empty rather than `bridge` (#1590).
+- Without cargo on PATH, `spec check`, `app front-door`, `app wire`, `app lift` and `app drift`
+  say "`cargo` not found on PATH" with how to install it, like the other commands, and `spec
+  check`'s next step is to install cargo or run `rust-anything doctor` rather than "fix the
+  build". Before, the build said only "running cargo: No such file or directory (os error 2)".
+  The front door's build also gets the same time limit as other builds (#1585).
+- The website's Gate page lists the `batch` check (a custom `<Fn>Index` must match the recorded
+  cases through `run` and `rank`) and the `lifted` check (after `app lift`, gate skips `build`,
+  `api` and `behavior`). The Batches page says gate runs the index against the recording (#1588).
+- `bridge` names the language's bridge for Go, Ruby, Java and Kotlin in its `Created ...` line and
+  in the generated crate README (`cgo`, `magnus`, `JNI`) instead of only "a JSON dispatcher"
+  (#1311).
+- `record` generates BigInt arguments for TypeScript `bigint` parameters, including zero,
+  negative values and integers beyond 53 and 64 bits. Before, every call to a function such as
+  `double(x: bigint) { return x * 2n }` threw because its generated arguments were ordinary JSON
+  values (#1734).
+- `bridge` on TS/JS sees `console.dir` and `console.dirxml` as printing to standard output, so
+  the port gets the `stdout` parameter, and `console.count`, `console.group`,
+  `console.groupCollapsed`, `console.timeEnd`, `console.timeLog`, `console.trace` and
+  `console.assert` as printing a port cannot repeat (a counter, an indentation, a timing, standard
+  error), so the function stays in TypeScript. Before, a function that called one was bridged as if
+  it printed nothing, with neither the parameter nor a reason (#1566, #1827 by @luciertanner).
+- `app wire` and `app lift` in a folder where `app front-door` has not run say "no front door in
+  hello/rust/app: run `rust-anything app front-door hello` first", and `--json` gives `code: failed`.
+  Before, the line ended in "No such file or directory (os error 2)", `--json` gave `not_found`,
+  and the hint left out the folder, so it scaffolded the wrong one (#1721, #1826 by @luciertanner).
+- MCP `record` with `count: 0` and neither `inputs` nor `test_command` is refused as
+  `invalid_arguments` before anything runs, with a message that names `count`, `inputs` and
+  `test_command`. Before, it came back as `failed` and told the client to pass `--count`,
+  `--inputs` or `--from-tests`, which an MCP client does not have (#1615, #1825 by @luciertanner).
+- `app replay` writes each failing case's arguments in `replay-report.md` as one code span that a
+  backtick in an argument cannot close, as `app drift` does in `drift-report.md`, and both reports
+  say "Arguments: none" for a case with no arguments. Before, `replay-report.md` ended the span at
+  the backtick, and both reports printed an empty "``" (#1609, #1824 by @luciertanner).
+- `bridge` on PHP keeps a function that calls `strftime()`, `gmstrftime()`,
+  `openssl_random_pseudo_bytes()` or `new \Random\Randomizer()` in PHP when it takes nothing,
+  as it does for `date()` and `random_bytes()`. Before, such a function was bridged and its one
+  recorded case was one moment (#1572, #1823 by @luciertanner).
+- `spec check` names a failing stdout or stderr by where it first differs ("at stdout, line 2
+  (lines missing), ..."), on the failing line and in `Next:`. Before, it showed the first line of
+  the diff, which could be a line the app printed right, so the reader could not tell what was
+  wrong (#1718, #1821 by @luciertanner).
+- `obligations waive` and `obligations attest` write the ADR in the singular for one item and in the
+  plural for two or more: "no longer stops on it ... make it block again", "this family", and "the
+  families as they are listed today ... the ledger of any of them". Before, a waive of one
+  obligation said "them" and an attest of one family said "these families", while an attest of two
+  or more said "the family" (#1724, #1820 by @luciertanner).
+- `shadow` on a Java or Kotlin crate tells you to compile the shadow classes with the originals and
+  `<crate>/java/rustanything`, the folder `bridge` wrote. Before, it said `java/rust-anything`,
+  which does not exist (#1715, #1819 by @luciertanner).
+- `spec check` speaks of one case when one is removed or not approved: "the approved case `bye` was
+  removed. Put it back, or ask the user to approve the spec without it" and "`bye` is not approved:
+  ..., or delete it if they reject it". Before, it said "approved cases were removed: bye. Put them
+  back" and "delete the ones they reject" for a single case (#1722, #1818 by @luciertanner).
+- The MCP `enable` tool names its own argument when a failing check stops it: "`force` switches
+  it on anyway". Before, it was told about `--force`, a flag the tool does not have. The CLI
+  keeps `--force` (#1617, #1817 by @luciertanner).
+- `obligations` counts the files it does not read with the right verb: "1 .pyx file is not read" and
+  "2 .pyx files are not read", the same for symlinked, UI, other-language and `testing/` files, and
+  "holds 1 file" for a folder skipped by name. Before, it said "1 .pyx file(s) are not read" and
+  "1 files are not read". The attestation of a family is tied to this text, so a family attested
+  over a site whose text changed (a count of one, or an old "file(s)") needs `obligations attest`
+  again (#1654, #1816 by @luciertanner).
+- `bridge` on Java and Kotlin keeps a method that reads `Year.now()`, `YearMonth.now()`,
+  `MonthDay.now()`, `OffsetTime.now()`, `Clock.systemDefaultZone()` or `Clock.system(zone)` in
+  Java or Kotlin, with the reason "reads the clock", as it does for `LocalDate.now()`. Before, a
+  method with a parameter that read one of them was bridged, and a port that hard-coded the year
+  passed `diff` until New Year (#1580, #1815 by @luciertanner).
+- `record` names the full command when it refuses inputs it could not record, as in `rust-anything
+  record rust/calc-rs --allow-dropped 14`, and says "The previous cases.jsonl was kept." only when
+  there was one; on a first recording it says no `cases.jsonl` was written. With `--allow-dropped`
+  the refusal text is no longer printed, since the "Left out ..." list says what was dropped.
+  Before, it always said "run `record --allow-dropped N`" and "The previous cases.jsonl was kept",
+  even on a first recording and right before "Recorded 11 cases" (#1717, #1814 by @luciertanner).
+- `bridge` on PHP gives a function that calls `vprintf(` a `stdout` parameter, and keeps in PHP one that
+  writes with `fwrite(STDOUT, ...)`, `fputs(STDERR, ...)` or `fprintf(STDOUT, ...)`, since the recording
+  does not see those streams. A write to a file handle such as `fwrite($fh, ...)` is not a print.
+  Before, none of them was seen as printing, so the port had no `stdout` and `diff` failed
+  (#1570, #1813 by @luciertanner).
+- `gate` says "1 known difference" for a single accepted case on the `behavior` row, the
+  `accepted diffs` row and the `--accept-known-diffs` note, as the `comparison loosened` line does.
+  Before, those three lines said "1 more accepted as known differences", "1 of 215 cases accepted
+  as known differences" and "1 known differences accepted" (#1710, #1812 by @luciertanner).
+- `go` says "1 of 225 cases is accepted as a known difference" and "1 accepted as a known
+  difference" for one case, and its stop message gives the crate folder in the commands to run:
+  `rust-anything gate rust/score-rs --accept-known-diffs 1` and
+  `rust-anything enable rust/score-rs`. Before, both lines kept the plural, and the commands had
+  no folder, so copied from the repository root they failed with "run `rust-anything bridge`
+  first" (#1711, #1811 by @luciertanner).
+- `go` names the caller in its advice when the port matches but is slower as its caller calls it:
+  "run the same `rust-anything go` with `--function BenchmarkScore`". Before, it said
+  `rust-anything go --function <name>`, with a placeholder for a name it already had and no
+  workload, which is a usage error as written (#1723, #1810 by @luciertanner).
+- `profile` ends its advice for a hot exported function with `rust-anything bench <repo>/rust/<crate>`,
+  the folder `bridge` creates for that unit (also the `advice` of `profile --json`). Before, it
+  said a bare `rust-anything bench`, which looks for a crate in the current folder and fails with
+  `no rust-anything.json` (#1610, #1809 by @luciertanner).
+- `diff` says "1 more accepted as a known difference" for one accepted case and keeps "2 more
+  accepted as known differences" for two. Before, it said "1 more accepted as known differences"
+  (#1709, #1808 by @luciertanner).
+- `enable` notes "1 of 215 cases accepted as a known difference" when one case is accepted
+  through `known-diffs.jsonl`, and keeps "known differences" for two or more. Before, it said
+  "known differences" for one case on the terminal, in `enable --json`'s `notes` and in
+  `rust/audit.jsonl` (#1712).
+- `record`'s message for generated inputs missing from the recording reads "so no port is ever
+  checked against them:" with one space. Before, ten spaces sat in the middle of the sentence, in
+  the error and in the `--allow-dropped` warning (#1716).
+- PowerShell: `$HOME`, `$PWD` and `$PSHOME` match whole variable names, so longer names such
+  as `$homeScore`, `$pwdLength` and `$pshomeBackup` no longer count as reading the environment.
+  Pure functions using these parameters can be bridged, and `analyze` no longer reports a
+  false state risk for them (#1745).
+- `shadow` names the folder it could not create and the file it could not write, as
+  `analyze -o` does: `--out notes.txt/shout_shadow.py` under a file now says
+  `creating notes.txt: File exists (os error 17)`. Before, it printed the OS error alone, which
+  read as if the shadow module were already there (#1749).
+- `bridge` on C keeps an export that prints through a non-`static` helper of the same file in C
+  (``prints through helper `<name>` ``), as it already did for `static` helpers (#1727).
+- `record`, `diff`, `fuzz`, `bench`, `report` and `gate` now refuse `--node-arg` on non-TS/JS
+  crates before running, and `record`, `fuzz`, `bench` and `report` refuse `--resolve-from` the
+  same way, matching `--module` (#1661).
+- `analyze` on a mixed folder counts only the files of another language that that language's own
+  discovery finds, so it no longer points to `--lang` for Go files under a `_` folder, C# files
+  under `obj/` or Kotlin files under `build/`. Before, it counted every file with the extension,
+  and `--lang` then found no source (#1771).
+- The Port and Diff pages, the FAQ and the skill say that in a Swift crate a panic is a trap and
+  matches a recorded trap, and only a trap. Before, they said a Rust panic never matches a
+  recorded error, which is not what Swift crates do (#1655).
+- `bridge` on PHP keeps a function whose default names a constant of its file (`$max = LIMIT`)
+  or an imported one in PHP, and names the constant in the reason. Before, it was bridged and the
+  wrapper threw "Undefined constant" when the argument was left out (#1657).
+- `record` on Swift counts inputs that do not fit a `UInt8`, `Int8`, `Int16` or `UInt32`
+  parameter as not applicable, as Go, Java and C# do. Before, it counted them as dropped and
+  `record` failed (#1662).
+- `record` on Swift reads a left-out item inside an `[Int?]` as `nil`. Before, the item did not
+  decode and `record` failed with dropped inputs (#1726).
+- `record` on C# reads a left-out item inside a `List<int?>` as `null`. Before, every generated
+  list with one was skipped as "do not fit", so a null item was never recorded (#1733).
+- `record` on Ruby passes `nil` to a required parameter typed `[Integer, nil]` where the input
+  leaves it out, and leaves out only optional ones. Before, it left the argument out and recorded
+  an `ArgumentError` (#1731).
+- `record` on PHP passes `null` to a required nullable parameter (`?int $x`) where the input
+  leaves it out, and leaves out only optional ones. Before, it left the argument out and recorded
+  an `ArgumentCountError` (#1729).
+- `enable` on a crate with no `cases.jsonl` refuses with "no cases.jsonl: nothing was recorded",
+  and `enable --force` logs that as the check it went past. Before, a crate that was never
+  recorded said only "the recorded cases were not diffed first" (#1720).
+- `bridge` on Kotlin keeps a function with a `vararg` parameter in Kotlin, as the types guide says.
+  Before, it read the modifier from the wrong node and bridged `vararg tags: String` as a single
+  value (#1652).
+- `bridge` on TS/JS keeps a function or arrow function with a rest parameter (`...xs`) in
+  TypeScript/JavaScript with the reason "takes a rest parameter", as it does for a class method.
+  Before, it was bridged, `record` passed whole arrays as single items, and the built port threw on
+  `total(1, 2, 3)` (#1653).
+- `bridge` on TS/JS maps a template literal type such as `` `user-${number}` `` to `String`, as it
+  does for a quoted string literal. Before, the port took a `serde_json::Value` and `record` passed
+  it objects and arrays, never a string (#1739).
+- `record` on TS/JS passes a `Set` to a parameter typed `Set`/`ReadonlySet` and a `Map` to one
+  typed `Map`/`ReadonlyMap`, without duplicate items or keys. Before, a `Set<string>` got arrays
+  and a `Map<string, number>` got plain objects (#1735).
+- `record` on TS/JS passes a `Date` to a parameter typed `Date`: the epoch, 1969-07-20, a leap
+  day, a time with milliseconds and an invalid date. Before, it passed random JSON, so the
+  recorded cases were "d.getUTCFullYear is not a function" (#1736).
+- `record` on TS/JS passes the literals of a parameter typed as a union of string literals
+  (`'kb' | 'mb'`) most of the time, and an ordinary string the rest, so the error path is still
+  recorded. Before, it drew random strings and almost never passed `'kb'` or `'mb'` (#1737).
+- `diff` on a crate with batch indexes writes its generated batch test as one function per group
+  of cases instead of one function for all of them. Before, a large recording (8,832 cases) gave a
+  17 MB test with two giant functions, and rustc stalled on it for more than 11 minutes.
+- `bridge` on Swift keeps a function that takes no arguments in Swift when it reads the clock
+  through `Date(timeIntervalSinceNow:)`, `Date.timeIntervalSinceReferenceDate`,
+  `ContinuousClock.now` (also written `ContinuousClock().now`), `SuspendingClock.now` (also
+  written `SuspendingClock().now`) or `time(nil)`. Before, only `Date()` and a few other calls
+  counted, so these were bridged with one recorded moment (#1578, #1828 by @luciertanner).
 - `bridge` on Ruby gives `bool` to a parameter or return typed the YARD way as `[true, false]` or
   `[TrueClass, FalseClass]`, as it does for `[Boolean]`, and `record` calls it with `true` and
   `false` only. Before, the parts mapped to `boolean | boolean`, the port took a
@@ -824,6 +1024,10 @@
   @iyazici00).
 - Python replay observes changes to dictionary insertion order in arguments. Re-record Python
   cases that only changed key order. `--ignore-key-order` still permits a different order.
+- A Python bridge raises a port's `Err("KeyError: 'D'")` as `KeyError('D')`, so its message is
+  `'D'`, as the original's is. Before, the bridge passed the quoted text on and Python quoted it
+  again, so after `record --messages` every recorded `KeyError` failed `diff` with `"'D'"`
+  (#1859).
 
 ## 5.1.1 (2026-12-02)
 

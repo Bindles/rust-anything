@@ -54,6 +54,15 @@ Rust Anything è gratuito e open source. Se ti aiuta nel lavoro, la tua sponsori
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**Cosa conta come finito.** Il comportamento, non i tuoi test. `record` esegue l'originale su input generati e forniti e salva ciò che ogni chiamata restituisce, lancia e stampa. Un port è finito quando `gate` passa: ogni caso registrato corrisponde, e fmt, clippy, `cargo test`, il controllo `unsafe`, il controllo degli stub e quello sulle risposte registrate incollate nel port passano tutti. Girano anche i tuoi test.
+**Cosa conta come finito.** Il comportamento, non i tuoi test. `record` esegue l'originale su input generati e forniti e salva ciò che ogni chiamata restituisce, lancia e stampa. Un port è finito quando `gate` passa: ogni caso registrato corrisponde (compresi i tipi di errore), e fmt, clippy, `cargo test`, il controllo `unsafe`, il controllo degli stub e quello sulle risposte registrate incollate nel port passano tutti. I messaggi di errore sono ignorati per impostazione predefinita. `record --messages` li confronta in ogni `diff` e `gate` successivo. Go e Swift confrontano i messaggi con o senza `--messages`, tranne che per i trap di Swift. Girano anche i tuoi test.
 
 **I tuoi test diventano casi.** `record --from-tests -- npx jest` (o `pytest`) esegue la suite dell'originale e registra ogni chiamata che fa all'unità. `--pin-clock` fissa l'orologio e i numeri casuali su entrambi i lati, così anche il codice che dipende dalla data può corrispondere.
 

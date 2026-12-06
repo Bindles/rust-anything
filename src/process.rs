@@ -49,6 +49,21 @@ pub fn seconds(v: f64) -> Option<Duration> {
     Duration::try_from_secs_f64(v).ok()
 }
 
+/// The limit in a message that names it: `1800` for half an hour, `1.5` for 1.5s, `0.3` for
+/// 300ms. `as_secs` alone names a limit the variable does not accept (`0` for 0.3s, which
+/// `RUST_ANYTHING_COMMAND_TIMEOUT` ignores) or one it was not (`1` for 1.5s).
+pub(crate) fn seconds_text(limit: Duration) -> String {
+    let (secs, nanos) = (limit.as_secs(), limit.subsec_nanos());
+    if nanos == 0 {
+        return secs.to_string();
+    }
+    let mut fraction = format!("{nanos:09}");
+    while fraction.ends_with('0') {
+        fraction.pop();
+    }
+    format!("{secs}.{fraction}")
+}
+
 pub const TESTS: Duration = Duration::from_secs(30 * 60);
 pub const BUILD: Duration = Duration::from_secs(30 * 60);
 pub const QUICK: Duration = Duration::from_secs(60);
@@ -381,7 +396,7 @@ fn wait(child: &mut Child, cmd: &Command, limit: Duration) -> Result<ExitStatus>
             bail!(
                 "`{}` was still running after {}s and was stopped (set RUST_ANYTHING_COMMAND_TIMEOUT to allow longer; a test runner in watch mode never ends, so run it once, e.g. `vitest run`)",
                 shown(cmd),
-                limit.as_secs()
+                seconds_text(limit)
             );
         }
         std::thread::sleep(pause);
@@ -878,6 +893,33 @@ mod tests {
         assert_eq!(seconds(-1.0), None);
         assert_eq!(seconds(0.0), None);
         assert_eq!(seconds(2.5), Some(Duration::from_secs_f64(2.5)));
+    }
+
+    #[test]
+    fn a_stopped_program_names_the_limit_that_was_applied() {
+        // The variable takes any number above zero, so a limit can be 0.3s: `as_secs` said "0",
+        // a limit the variable ignores, and said "1" for 1.5s. No clock here, so no flakes.
+        assert_eq!(seconds_text(Duration::from_millis(300)), "0.3");
+        assert_eq!(seconds_text(Duration::from_millis(1500)), "1.5");
+        assert_eq!(seconds_text(Duration::from_millis(1201)), "1.201");
+        assert_eq!(seconds_text(Duration::from_millis(250)), "0.25");
+        assert_eq!(seconds_text(Duration::from_nanos(5)), "0.000000005");
+        // A whole number of seconds reads as it did before.
+        assert_eq!(seconds_text(Duration::from_secs(60)), "60");
+        assert_eq!(seconds_text(TESTS), "1800");
+        // And the message a stopped program gets carries that, not `after 0s`.
+        #[cfg(unix)]
+        {
+            let err = output(
+                Command::new("sh").args(["-c", "sleep 5"]),
+                Duration::from_millis(300),
+            )
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+            assert!(err.contains("still running"), "{err}");
+            assert!(!err.contains("after 0s"), "{err}");
+        }
     }
 
     #[cfg(unix)]

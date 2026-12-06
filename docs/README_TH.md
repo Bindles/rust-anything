@@ -56,6 +56,15 @@ Rust Anything ฟรีและเป็นโอเพนซอร์ส ถ�
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -124,7 +133,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**อะไรนับว่าเสร็จ** พฤติกรรม ไม่ใช่เทสต์ของคุณ `record` รันโค้ดต้นฉบับกับอินพุตที่สร้างขึ้นและอินพุตที่กำหนดให้ แล้วบันทึกสิ่งที่แต่ละการเรียกคืนค่า โยนออกมา และพิมพ์ออกมา การพอร์ตถือว่าเสร็จเมื่อ `gate` ผ่าน: ทุกเคสที่บันทึกไว้ตรงกัน และ fmt, clippy, `cargo test`, การตรวจ `unsafe`, การตรวจ stub และการตรวจว่ามีคำตอบที่บันทึกไว้ถูกแปะลงในโค้ดที่พอร์ตหรือไม่ ผ่านทั้งหมด เทสต์ของคุณเองก็รันด้วย
+**อะไรนับว่าเสร็จ** พฤติกรรม ไม่ใช่เทสต์ของคุณ `record` รันโค้ดต้นฉบับกับอินพุตที่สร้างขึ้นและอินพุตที่กำหนดให้ แล้วบันทึกสิ่งที่แต่ละการเรียกคืนค่า โยนออกมา และพิมพ์ออกมา การพอร์ตถือว่าเสร็จเมื่อ `gate` ผ่าน: ทุกเคสที่บันทึกไว้ตรงกัน (รวมถึงชนิดของ error) และ fmt, clippy, `cargo test`, การตรวจ `unsafe`, การตรวจ stub และการตรวจว่ามีคำตอบที่บันทึกไว้ถูกแปะลงในโค้ดที่พอร์ตหรือไม่ ผ่านทั้งหมด ข้อความ error จะถูกข้ามไปโดยค่าเริ่มต้น `record --messages` จะเปรียบเทียบข้อความเหล่านี้ใน `diff` และ `gate` ทุกครั้งหลังจากนั้น Go และ Swift เปรียบเทียบข้อความเสมอไม่ว่าจะใส่ `--messages` หรือไม่ ยกเว้น trap ของ Swift เทสต์ของคุณเองก็รันด้วย
 
 **เทสต์ของคุณกลายเป็นเคส** `record --from-tests -- npx jest` (หรือ `pytest`) รันชุดเทสต์ของต้นฉบับเอง และบันทึกทุกการเรียกที่ชุดเทสต์ทำกับยูนิต `--pin-clock` ตรึงนาฬิกาและตัวเลขสุ่มทั้งสองฝั่ง โค้ดที่ขึ้นกับวันที่จึงตรงกันได้
 

@@ -59,6 +59,7 @@ fn driver(
     min_ms: u64,
     rust: bool,
 ) -> Result<()> {
+    check_ruby_version()?;
     let mut cmd = driver_command(crate_dir, m, mode, cases, out, min_ms, rust)?;
     crate::harness::pass_error_text(&mut cmd, m);
     run(&mut cmd, &format!("ruby driver ({mode})"))
@@ -110,6 +111,7 @@ pub fn record(
     cases: &[Value],
     sandbox: Option<&Path>,
 ) -> Result<PathBuf> {
+    check_ruby_version()?;
     let out = crate_dir.join(CASES);
     let pending = crate_dir.join(WORK_DIR).join("recording.jsonl");
     crate::harness::record_cases(
@@ -220,14 +222,37 @@ fn version_probe() -> Command {
     cmd
 }
 
-/// `err` with the cause and doctor's fix when `banner` (`ruby --version`) is below the minimum.
-/// When `RUBY` chose that Ruby, installing another is not enough: `RUBY` has to change too.
-fn old_ruby_note(err: anyhow::Error, banner: Option<&str>, ruby_var: bool) -> anyhow::Error {
+/// Fails before running the Ruby driver when `ruby` on PATH is below `doctor::minimum("ruby")`.
+/// If `ruby` cannot be probed, lets the driver itself report the launch error.
+fn check_ruby_version() -> Result<()> {
+    let mut cmd = Command::new("ruby");
+    cmd.arg("--version").env_remove("RUBYOPT");
+    let Ok(_scratch) = crate::harness::scratch_cwd(&mut cmd) else {
+        return Ok(());
+    };
+    let banner = crate::process::output(&mut cmd, crate::process::QUICK)
+        .ok()
+        .filter(|out| out.success())
+        .map(|out| out.stdout_text());
+    check_ruby_banner(banner.as_deref())
+}
+
+fn check_ruby_banner(banner: Option<&str>) -> Result<()> {
+    if let Some(msg) = old_ruby_message(banner, false) {
+        bail!("{msg}");
+    }
+    Ok(())
+}
+
+/// The cause and doctor's fix when `banner` (`ruby --version`) is below the minimum.
+/// When `ruby_var` is true (`RUBY` chose that Ruby for rb-sys), installing another is not enough:
+/// `RUBY` has to change too.
+fn old_ruby_message(banner: Option<&str>, ruby_var: bool) -> Option<String> {
     let (Some(banner), Some(min)) = (banner.map(str::trim), crate::doctor::minimum("ruby")) else {
-        return err;
+        return None;
     };
     if !crate::doctor::parse_version(banner).is_some_and(|v| v < min) {
-        return err;
+        return None;
     }
     let system = if cfg!(target_os = "macos") {
         " (macOS's system Ruby is 2.6)"
@@ -242,11 +267,19 @@ fn old_ruby_note(err: anyhow::Error, banner: Option<&str>, ruby_var: bool) -> an
     } else {
         ""
     };
-    anyhow::anyhow!(
-        "{err}\n\n{banner}: rust-anything needs Ruby {}.{}+{system}{fix}{ruby_var}",
-        min.0,
-        min.1
-    )
+    Some(format!(
+        "{banner}: rust-anything needs Ruby {}.{}+{system}{fix}{ruby_var}",
+        min.0, min.1
+    ))
+}
+
+/// `err` with the cause and doctor's fix when `banner` (`ruby --version`) is below the minimum.
+/// When `RUBY` chose that Ruby, installing another is not enough: `RUBY` has to change too.
+fn old_ruby_note(err: anyhow::Error, banner: Option<&str>, ruby_var: bool) -> anyhow::Error {
+    let Some(msg) = old_ruby_message(banner, ruby_var) else {
+        return err;
+    };
+    anyhow::anyhow!("{err}\n\n{msg}")
 }
 
 #[cfg(test)]
@@ -271,6 +304,23 @@ mod tests {
         );
         let fix = crate::doctor::install_command("ruby").unwrap();
         assert!(explained.ends_with(&format!("\nfix: {fix}")), "{explained}");
+    }
+
+    #[test]
+    fn record_check_rejects_a_ruby_below_the_minimum() {
+        let banner = "ruby 2.6.10p210 (2022-04-12 revision 67958) [universal.arm64e-darwin26]";
+        let err = check_ruby_banner(Some(banner)).unwrap_err().to_string();
+        assert!(
+            err.starts_with(&format!("{banner}: rust-anything needs Ruby 3.0+")),
+            "{err}"
+        );
+        let fix = crate::doctor::install_command("ruby").unwrap();
+        assert!(err.ends_with(&format!("\nfix: {fix}")), "{err}");
+        assert!(!err.contains("`RUBY` is set"), "{err}");
+
+        let newer = "ruby 4.0.0 (2025-12-25 revision 0123456789) +PRISM [arm64-darwin25]";
+        assert!(check_ruby_banner(Some(newer)).is_ok());
+        assert!(check_ruby_banner(None).is_ok());
     }
 
     #[test]

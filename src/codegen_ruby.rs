@@ -454,11 +454,16 @@ def effects_of(args, kwargs, before, buffer)
   [fx, { "args_after" => after[0], "kwargs_after" => after[1] }]
 end
 
+def required_count(method)
+  method.parameters.take_while { |kind, _| kind == :req }.size
+end
+
 def call(c)
   recv, name = TARGETS.fetch(c["fn"])
   # A copy: a String the call changes in place must not change the case that is written next.
   args = Marshal.load(Marshal.dump(c["args"] || []))
-  args.pop while args.any? && args.last.is_a?(Hash) && args.last.key?("$undefined")
+  keep = required_count(Object.const_get(recv).method(name))
+  args.pop while args.size > keep && args.last.is_a?(Hash) && args.last.key?("$undefined")
   args = RustAnythingCodec.dec(args)
   kwargs = RustAnythingCodec.dec(Marshal.load(Marshal.dump(c["kwargs"] || {}))).transform_keys(&:to_sym)
   before = [RustAnythingCodec.enc(args).inspect, RustAnythingCodec.enc(kwargs).inspect]
@@ -564,9 +569,10 @@ when "bench"
     # Arguments are decoded once, the method looked up once: only the calls are timed.
     recv, meth = TARGETS.fetch(name)
     target = Object.const_get(recv).method(meth)
+    keep = required_count(target)
     prepared = cases.map do |c|
       args = (c["args"] || []).dup
-      args.pop while args.any? && args.last.is_a?(Hash) && args.last.key?("$undefined")
+      args.pop while args.size > keep && args.last.is_a?(Hash) && args.last.key?("$undefined")
       [RustAnythingCodec.dec(args), RustAnythingCodec.dec(c["kwargs"] || {}).transform_keys(&:to_sym)]
     end
     once = lambda do

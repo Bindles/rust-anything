@@ -12,6 +12,8 @@
     "rewrites": {
       "/": "/en",
       "/about": "/en/about",
+      "/brand": "/en/brand",
+      "/verify": "/en/verify",
       "/docs/*": "/en/docs/:splat"
     },
     "headers": {
@@ -26,7 +28,7 @@
       { "property": "og:site_name", "content": "Rust Anything" },
       { "property": "og:type", "content": "website" },
       { "name": "twitter:card", "content": "summary_large_image" },
-      { "name": "theme-color", "content": "#a33a0f" }
+      { "name": "theme-color", "content": "#0d0d0d" }
     ],
     "link": [
       { "rel": "icon", "href": "/favicon.ico", "sizes": "any" },

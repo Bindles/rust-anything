@@ -41,6 +41,7 @@
     "issues": "Issues",
     "status": "项目状态",
     "sponsor": "赞助",
+    "footerBrand": "品牌",
     "madeBy": "作者"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "赞助商",
     "sponsorsDesc": "Rust Anything 免费且开源。如果它对你的工作有帮助，欢迎考虑赞助。你的支持让开发得以持续。",
     "companySponsor": "企业赞助商",
+    "partner": "合作伙伴",
     "domainSponsor": "域名赞助商",
     "peopleSponsors": "个人赞助者",
     "buyCoffee": "请我喝杯咖啡",

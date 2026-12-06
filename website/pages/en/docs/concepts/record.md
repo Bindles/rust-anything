@@ -41,7 +41,7 @@ C inputs outside a function's contract can crash the original. The C driver runs
 
 ## The recording remembers its original
 
-`record` saves a fingerprint of the unit's files (`recorded-from.json`). When the original changes later, `diff` warns and `gate` fails until you record again, instead of passing against what the original used to do. See [Diff](/docs/concepts/diff#stale-recordings).
+`record` saves a fingerprint of the unit's files (`recorded-from.json`). When the original changes later, `diff` reports a stale recording (and exits 1, even when every case matches) and `gate` fails until you record again, instead of passing against what the original used to do. See [Diff](/docs/concepts/diff#stale-recordings).
 
 ## TypeScript specifics
 

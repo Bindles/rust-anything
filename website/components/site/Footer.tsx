@@ -90,6 +90,9 @@ export default function Footer({ locale = 'en' }: { locale?: string }) {
             <a href={`${REPO_URL}#license`} className="hover:text-fg">
               {ui.footerLicense}
             </a>
+            <a href="/brand" className="hover:text-fg">
+              {ui.footerBrand}
+            </a>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <a href="/about" className="inline-flex items-center gap-2 hover:text-fg">

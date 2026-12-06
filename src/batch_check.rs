@@ -848,16 +848,10 @@ fn build_batch_test_body(
 
     let test_fn = format!("{}_batch_index", snake_case(&cb.batch.function));
     let mut out = String::new();
+    let mut parts = String::new();
+    let mut part_count = 0usize;
     let _ = writeln!(out, "#[test]\nfn {test_fn}() {{");
-    let _ = writeln!(out, "    let mut passed: usize = 0;");
-    let _ = writeln!(out, "    let mut failed: usize = 0;");
-    let rank_mut = if has_rank { "mut " } else { "" };
-    let _ = writeln!(out, "    let {rank_mut}rank_checks: usize = 0;");
-    let _ = writeln!(out, "    let {rank_mut}rank_passed: usize = 0;");
-    let _ = writeln!(out, "    let {rank_mut}rank_failed: usize = 0;");
-    let _ = writeln!(out, "    let mut mismatches: Vec<String> = Vec::new();");
-    let _ = writeln!(out, "    let mut used_known: Vec<usize> = Vec::new();");
-    let _ = writeln!(out, "    let mut skipped: usize = 0;");
+    let _ = writeln!(out, "    let mut tally = BatchTally::default();");
 
     let mut total_cases = 0usize;
     let total_groups = groups.len() + usize::from(!single_cases.is_empty());
@@ -871,6 +865,7 @@ fn build_batch_test_body(
     let idx_lit = format!("{:?}", index_name);
 
     for (g_idx, group) in groups.values().enumerate() {
+        let main = std::mem::take(&mut out);
         total_cases += group.cases.len();
         let fixed_lit = format!("{:?}", group.fixed_display);
         let call_args: Vec<String> = (0..group.fixed_exprs.len())
@@ -1048,9 +1043,12 @@ fn build_batch_test_body(
         let _ = writeln!(out, "    }}");
         let _ = writeln!(out, "    }}");
         let _ = writeln!(out, "    }}");
+        let block = std::mem::replace(&mut out, main);
+        push_part(&mut parts, &mut out, &test_fn, &mut part_count, &block);
     }
 
     for (e_idx, sc) in single_cases.iter().enumerate() {
+        let main = std::mem::take(&mut out);
         total_cases += 1;
         let item_lit = format!("{:?}", sc.item_display);
         let fixed_lit = format!("{:?}", sc.fixed_display);
@@ -1233,8 +1231,14 @@ fn build_batch_test_body(
         let _ = writeln!(out, "    }}");
         let _ = writeln!(out, "    }}");
         let _ = writeln!(out, "    }}");
+        let block = std::mem::replace(&mut out, main);
+        push_part(&mut parts, &mut out, &test_fn, &mut part_count, &block);
     }
 
+    let _ = writeln!(
+        out,
+        "    let BatchTally {{ mut passed, mut failed, mut rank_checks, mut rank_passed, mut rank_failed, mut mismatches, mut used_known, mut skipped }} = tally;"
+    );
     let _ = writeln!(out, "    let cases: usize = {total_cases} - skipped;");
     let _ = writeln!(out, "    if cases == 0 {{");
     let _ = writeln!(out, "        failed = 1;");
@@ -1282,7 +1286,25 @@ fn build_batch_test_body(
     );
     let _ = writeln!(out, "}}");
 
-    (test_fn, out)
+    parts.push_str(&out);
+    (test_fn, parts)
+}
+
+fn push_part(parts: &mut String, out: &mut String, test_fn: &str, count: &mut usize, block: &str) {
+    let name = format!("{test_fn}_part_{count}");
+    *count += 1;
+    let _ = writeln!(parts, "fn {name}(t: &mut BatchTally) {{");
+    let _ = writeln!(
+        parts,
+        "    let BatchTally {{ mut passed, mut failed, mut rank_checks, mut rank_passed, mut rank_failed, mut mismatches, mut used_known, mut skipped }} = std::mem::take(t);"
+    );
+    parts.push_str(block);
+    let _ = writeln!(
+        parts,
+        "    *t = BatchTally {{ passed, failed, rank_checks, rank_passed, rank_failed, mismatches, used_known, skipped }};"
+    );
+    let _ = writeln!(parts, "}}\n");
+    let _ = writeln!(out, "    {name}(&mut tally);");
 }
 
 fn tuple_expr(parts: &[String]) -> String {
@@ -1968,7 +1990,19 @@ pub fn gate_detail(batches: &[BatchDiff]) -> String {
     lines.join("\n")
 }
 
-const COMMON_HELPERS: &str = r#"fn json_string(s: &str) -> String {
+const COMMON_HELPERS: &str = r#"#[derive(Default)]
+struct BatchTally {
+    passed: usize,
+    failed: usize,
+    rank_checks: usize,
+    rank_passed: usize,
+    rank_failed: usize,
+    mismatches: Vec<String>,
+    used_known: Vec<usize>,
+    skipped: usize,
+}
+
+fn json_string(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {

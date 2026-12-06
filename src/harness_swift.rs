@@ -193,6 +193,8 @@ enum Ran {
     /// The result fields: `ok`, or `error` and `error_type`.
     Fields(Map<String, Value>),
     /// The arguments do not convert to the parameter types.
+    Inapplicable,
+    /// The driver never answered.
     Skipped,
     /// The case stopped the program.
     Trap(String),
@@ -312,7 +314,7 @@ fn run_cases(exe: &Path, cases: &[Value], what: &str, sandbox: Option<&Path>) ->
                 continue;
             };
             *slot = Some(if fields.contains_key("skip") {
-                Ran::Skipped
+                Ran::Inapplicable
             } else {
                 Ran::Fields(fields)
             });
@@ -385,6 +387,13 @@ pub fn record(
         let fields = match ran {
             Ran::Fields(fields) => fields,
             Ran::Trap(message) => trap_fields(&message),
+            Ran::Inapplicable => {
+                dropped.push(crate::harness::dropped_case(
+                    crate::harness::INAPPLICABLE,
+                    case,
+                ));
+                continue;
+            }
             Ran::Skipped => {
                 dropped.push(crate::harness::dropped_case(
                     crate::harness::NOT_ENCODED,
@@ -481,7 +490,9 @@ pub fn diff(crate_dir: &Path, m: &Manifest) -> Result<DiffOutcome> {
         let actual = match ran {
             Ran::Fields(fields) => fields,
             Ran::Trap(message) => trap_fields(&message),
-            Ran::Skipped => trap_fields("the recorded arguments do not convert any more"),
+            Ran::Inapplicable | Ran::Skipped => {
+                trap_fields("the recorded arguments do not convert any more")
+            }
             Ran::TimedOut => {
                 let mut fields = Map::new();
                 fields.insert("error".into(), Value::from("ran past the time limit"));

@@ -54,6 +54,15 @@ Rust Anything ist kostenlos und Open Source. Wenn es dir bei der Arbeit hilft, h
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**Was als fertig gilt.** Das Verhalten, nicht deine Tests. `record` führt das Original mit generierten und vorgegebenen Eingaben aus und speichert, was jeder Aufruf zurückgibt, wirft und ausgibt. Eine Portierung ist fertig, wenn `gate` besteht: Jeder aufgezeichnete Fall stimmt überein, und fmt, clippy, `cargo test`, die `unsafe`-Prüfung, die Stub-Prüfung und die Prüfung auf aufgezeichnete Antworten, die in die Portierung kopiert wurden, bestehen alle. Deine eigenen Tests laufen ebenfalls.
+**Was als fertig gilt.** Das Verhalten, nicht deine Tests. `record` führt das Original mit generierten und vorgegebenen Eingaben aus und speichert, was jeder Aufruf zurückgibt, wirft und ausgibt. Eine Portierung ist fertig, wenn `gate` besteht: Jeder aufgezeichnete Fall stimmt überein (einschließlich der Fehlertypen), und fmt, clippy, `cargo test`, die `unsafe`-Prüfung, die Stub-Prüfung und die Prüfung auf aufgezeichnete Antworten, die in die Portierung kopiert wurden, bestehen alle. Fehlermeldungen werden standardmäßig ignoriert. `record --messages` vergleicht sie bei jedem späteren `diff` und `gate`. Go und Swift vergleichen Meldungen mit oder ohne `--messages`, außer bei Swift-Traps. Deine eigenen Tests laufen ebenfalls.
 
 **Deine Tests werden zu Fällen.** `record --from-tests -- npx jest` (oder `pytest`) führt die eigene Testsuite des Originals aus und zeichnet jeden Aufruf auf, den sie an die Einheit macht. `--pin-clock` fixiert Uhr und Zufallszahlen auf beiden Seiten, damit datumsabhängiger Code übereinstimmen kann.
 

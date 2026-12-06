@@ -41,6 +41,7 @@
     "issues": "Issues",
     "status": "Estado",
     "sponsor": "Patrocinar",
+    "footerBrand": "Marca",
     "madeBy": "Criado por"
   },
   "nav": {
@@ -272,6 +273,7 @@
     "sponsorsTitle": "Patrocinadores",
     "sponsorsDesc": "O Rust Anything é gratuito e open source. Se o ajuda no seu trabalho, considere patrociná-lo. O seu apoio mantém o desenvolvimento em curso.",
     "companySponsor": "Patrocinador empresarial",
+    "partner": "Parceiro",
     "domainSponsor": "Patrocinador do domínio",
     "peopleSponsors": "Patrocinadores individuais",
     "buyCoffee": "Pague-me um café",

@@ -28,6 +28,22 @@ pub struct WholeApp {
     pub decisions: Vec<Decision>,
 }
 
+/// The whole-app section of the report when there is no whole app to port, in place of the
+/// empty one. The heading stays, so the report keeps its shape, and one sentence says what is
+/// missing instead of three empty ones: a table with no row, a "Pieces" heading with nothing
+/// under it, and a shape decision whose "entered through {}" slot is empty.
+pub const NOTHING_TO_PORT: &str = "\n## Whole app\n\nNothing to port: the plan found no entry \
+point, no dependency and no unit to order, so there is no whole app to plan yet.\n";
+
+impl WholeApp {
+    /// Nothing to report: no entry point, no dependency and no piece. A package with no main
+    /// and no server still names itself as the library's entry point, so this is the app the
+    /// plan could not read any code of at all.
+    pub fn nothing_to_report(&self) -> bool {
+        self.entry_points.is_empty() && self.dependencies.is_empty() && self.pieces.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct EntryPoint {
     /// `cli`, `server` or `library`.
@@ -824,6 +840,31 @@ mod tests {
             ]
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_app_with_no_code_has_nothing_to_report() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/python-reqs");
+        let report = crate::analyze::analyze(&root).unwrap();
+        let plan = whole_app(&root, &report);
+        assert!(plan.nothing_to_report(), "{plan:?}");
+        // One sentence stands in for the whole section: no table header, no heading with
+        // nothing under it.
+        assert!(
+            NOTHING_TO_PORT.contains("## Whole app"),
+            "{NOTHING_TO_PORT}"
+        );
+        assert!(!NOTHING_TO_PORT.contains("| ---"), "{NOTHING_TO_PORT}");
+
+        // Any part with something in it keeps the section: `ruby-gems` declares a dependency
+        // and no entry point, and `python` has all three.
+        for dir in ["ruby-gems", "python"] {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(dir);
+            let report = crate::analyze::analyze(&root).unwrap();
+            assert!(!whole_app(&root, &report).nothing_to_report(), "{dir}");
+        }
     }
 
     #[test]

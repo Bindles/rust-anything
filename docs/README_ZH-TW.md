@@ -54,6 +54,15 @@ Rust Anything 免費且開源。如果它對你的工作有幫助，你的贊助
 </p>
 
 <p align="center">
+  <a href="https://contextmode.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/partner-dark.svg">
+      <img src="assets/sponsors/partner-light.svg" width="800" alt="Partner: Context Mode">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://www.atakdomain.com/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/domain-dark.svg">
@@ -122,7 +131,7 @@ nix run github:erkamyaman/rust-anything                                # Nix
   </picture>
 </p>
 
-**怎樣才算完成。** 看行為，而不是你的測試。`record` 用產生的和給定的輸入執行原始程式，儲存每次呼叫的回傳值、拋出的例外和印出的輸出。`gate` 通過時移植才算完成：每個錄製的案例都相符，而且 fmt、clippy、`cargo test`、`unsafe` 檢查、stub 檢查，以及檢查錄製的答案是否被直接貼進移植程式碼，全部通過。你自己的測試也會執行。
+**怎樣才算完成。** 看行為，而不是你的測試。`record` 用產生的和給定的輸入執行原始程式，儲存每次呼叫的回傳值、拋出的例外和印出的輸出。`gate` 通過時移植才算完成：每個錄製的案例都相符（包括錯誤類型），而且 fmt、clippy、`cargo test`、`unsafe` 檢查、stub 檢查，以及檢查錄製的答案是否被直接貼進移植程式碼，全部通過。錯誤訊息預設會被忽略。`record --messages` 會讓之後每次 `diff` 和 `gate` 都比較它們。Go 和 Swift 不論有沒有 `--messages` 都會比較訊息，Swift 的 trap 除外。你自己的測試也會執行。
 
 **你的測試變成案例。** `record --from-tests -- npx jest`（或 `pytest`）執行原始程式自帶的測試套件，並錄製它對該單元的每一次呼叫。`--pin-clock` 在兩邊固定時鐘和亂數，讓依賴日期的程式碼也能相符。
 

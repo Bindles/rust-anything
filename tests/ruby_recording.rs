@@ -107,3 +107,66 @@ fn ruby_diff_reports_missing_wrapper_target_even_if_the_error_type_matches() {
     assert_eq!(report["mismatches"][0]["fn"], "removed");
     assert_eq!(report["mismatches"][0]["actual"]["error_type"], "KeyError");
 }
+
+#[test]
+fn ruby_records_nil_for_a_required_nilable_parameter() {
+    if !common::have_ruby_3() {
+        return;
+    }
+
+    let root = common::Scratch::new(
+        std::env::temp_dir().join(format!("rust-anything-ruby-nilable-{}", std::process::id())),
+    );
+    let lib = root.join("lib");
+    std::fs::create_dir_all(&lib).unwrap();
+    std::fs::write(
+        lib.join("pick.rb"),
+        "module Pick\n  # @param x [Integer, nil]\n  # @param add [Integer]\n  # @return [Integer]\n  \
+         def self.or_zero(x, add = 0)\n    (x || 0) + add\n  end\nend\n",
+    )
+    .unwrap();
+    let port = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "lib/pick.rb",
+        kind: None,
+        out: Some(port.clone()),
+        name: None,
+        force: false,
+        keep: Vec::new(),
+        lang: Some(rust_anything::lang::Lang::Ruby),
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let inputs = root.join("inputs.jsonl");
+    std::fs::write(
+        &inputs,
+        "{\"fn\": \"or_zero\", \"args\": [{\"$undefined\": true}]}\n\
+         {\"fn\": \"or_zero\", \"args\": [{\"$undefined\": true}, {\"$undefined\": true}]}\n\
+         {\"fn\": \"or_zero\", \"args\": [{\"$undefined\": true}, 2]}\n",
+    )
+    .unwrap();
+    let recorded = harness::record(&harness::RecordOptions {
+        crate_dir: &port,
+        count: 0,
+        inputs: Some(&inputs),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    let cases = std::fs::read_to_string(&recorded.path)
+        .unwrap()
+        .replace(r#","post":true"#, "");
+    assert_eq!((recorded.cases, recorded.errors), (3, 0), "{cases}");
+    for line in [
+        r#"{"fn":"or_zero","args":[{"$undefined":true}],"ok":0}"#,
+        r#"{"fn":"or_zero","args":[{"$undefined":true},{"$undefined":true}],"ok":0}"#,
+        r#"{"fn":"or_zero","args":[{"$undefined":true},2],"ok":2}"#,
+    ] {
+        assert!(cases.contains(line), "{line}\n{cases}");
+    }
+}

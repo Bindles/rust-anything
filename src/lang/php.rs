@@ -997,6 +997,58 @@ fn imported_constants(root: Node, source: &str) -> Vec<String> {
     out
 }
 
+fn declared_constants(root: Node, source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in named_children(root) {
+        let items = if item.kind() == "namespace_definition" {
+            item.child_by_field_name("body")
+                .map(named_children)
+                .unwrap_or_default()
+        } else {
+            vec![item]
+        };
+        for c in items
+            .into_iter()
+            .filter(|c| c.kind() == "const_declaration")
+        {
+            out.extend(
+                named_children(c)
+                    .into_iter()
+                    .filter(|e| e.kind() == "const_element")
+                    .filter_map(|e| e.named_child(0))
+                    .map(|n| text(n, source).to_string()),
+            );
+        }
+    }
+    out
+}
+
+fn constant_default(f: &ExportedFn, declared: &[String], imported: &[String]) -> Option<String> {
+    f.params.iter().find_map(|p| {
+        let code = super::effects::blank(super::Lang::Php, p.default.as_deref()?);
+        declared
+            .iter()
+            .find(|name| mentions_identifier(&code, name))
+            .map(|name| {
+                format!(
+                    "has a default that names a constant of its file (`{name}`), which the \
+                     wrapper does not copy"
+                )
+            })
+            .or_else(|| {
+                imported
+                    .iter()
+                    .find(|name| mentions_identifier(&code, name))
+                    .map(|name| {
+                        format!(
+                            "has a default that names an imported constant (`{name}`), which \
+                             the wrapper does not copy"
+                        )
+                    })
+            })
+    })
+}
+
 /// Whether a default expression mentions `name` as a whole identifier (not inside a string).
 fn mentions_identifier(code: &str, name: &str) -> bool {
     code.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '\\'))
@@ -1159,6 +1211,7 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
     };
     let file_reason = file_class_reason(tree.root_node());
     let imported_consts = imported_constants(tree.root_node(), source);
+    let declared_consts = declared_constants(tree.root_node(), source);
     let mut out = Vec::new();
     let mut namespace = String::new();
     let visit = |items: Vec<Node>, namespace: &mut String, out: &mut Vec<ExportedFn>| {
@@ -1171,7 +1224,16 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
                         .unwrap_or_default();
                 }
                 "function_definition" => {
-                    out.extend(function_fn(path, namespace, "\\", item, source));
+                    out.extend(
+                        function_fn(path, namespace, "\\", item, source).map(|mut f| {
+                            if let Some(reason) =
+                                constant_default(&f, &declared_consts, &imported_consts)
+                            {
+                                f.blocker.get_or_insert(reason);
+                            }
+                            f
+                        }),
+                    );
                 }
                 "class_declaration" => {
                     if named_children(item)
@@ -1858,6 +1920,40 @@ class Extensible {
             "<?php\nnamespace App;\nuse const PHP_INT_MAX as LIMIT;\nfinal class Defaults { public static function f(string $s = 'LIMIT'): string { return $s; } }",
         ] {
             let fns = exports("src/Defaults.php", src);
+            assert!(fns[0].blocker.is_none(), "{src}: {fns:?}");
+        }
+    }
+
+    #[test]
+    fn a_function_default_that_names_a_constant_of_its_file_keeps_the_function() {
+        for (src, reason) in [
+            (
+                "<?php\nnamespace App\\Text;\nconst LIMIT = 5;\nfunction cap(int $x, int $max = LIMIT): int { return min($x, $max); }",
+                "constant of its file (`LIMIT`)",
+            ),
+            (
+                "<?php\nnamespace App\\Text {\nconst A = 1, LIMIT = 5;\nfunction cap(int $x, int $max = LIMIT + 1): int { return min($x, $max); }\n}",
+                "constant of its file (`LIMIT`)",
+            ),
+            (
+                "<?php\nnamespace App\\Text;\nuse const PHP_INT_MAX as BIG;\nfunction cap(int $x, int $max = BIG): int { return min($x, $max); }",
+                "imported constant (`BIG`)",
+            ),
+        ] {
+            let fns = exports("src/limits.php", src);
+            assert!(
+                fns[0]
+                    .blocker
+                    .as_deref()
+                    .is_some_and(|b| b.contains(reason)),
+                "{src}: {fns:?}"
+            );
+        }
+        for src in [
+            "<?php\nnamespace App\\Text;\nconst LIMIT = 5;\nfunction cap(int $x, int $max = PHP_INT_MAX): int { return min($x, $max); }",
+            "<?php\nnamespace App\\Text;\nconst LIMIT = 5;\nfunction cap(int $x, string $max = 'LIMIT'): string { return $max; }",
+        ] {
+            let fns = exports("src/limits.php", src);
             assert!(fns[0].blocker.is_none(), "{src}: {fns:?}");
         }
     }
