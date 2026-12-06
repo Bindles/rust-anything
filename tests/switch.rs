@@ -793,13 +793,73 @@ fn enable_on_a_go_crate_says_use_the_shadow_module_before_any_build() {
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         assert!(!out.status.success(), "{stderr}");
         assert!(stderr.contains("for Go use the shadow module"), "{stderr}");
+        // The issue asks that Go keeps today's sentence, so pin its tail too.
         assert!(
-            stderr.contains("RUST_ANYTHING_MODE=old|shadow|new"),
+            stderr.contains("original, and RUST_ANYTHING_MODE=old|shadow|new"),
             "{stderr}"
         );
         assert!(!stderr.contains("recorded cases match"), "{stderr}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn enable_on_a_java_kotlin_or_ruby_crate_names_the_switch_its_shadow_reads() {
+    let refusal = |dir: &Path| {
+        let out = common::cli().arg("enable").arg(dir).output().unwrap();
+        assert!(!out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+
+    let java_root = scratch("java-enable", "java");
+    let java = bridged(
+        &java_root,
+        "src/main/java/com/example/text/",
+        "text-rs",
+        &[],
+    );
+    let stderr = refusal(&java);
+    assert!(stderr.contains("run `rust-anything shadow`"), "{stderr}");
+    assert!(
+        stderr.contains("`<Class>Shadow` classes in place of the originals"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`-Drust-anything.mode=old|shadow|new`"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("RUST_ANYTHING_MODE"), "{stderr}");
+
+    let kotlin_root = scratch("kotlin-enable", "kotlin");
+    let kotlin = bridged(
+        &kotlin_root,
+        "src/main/kotlin/com/example/text/",
+        "text-rs",
+        &[],
+    );
+    let stderr = refusal(&kotlin);
+    assert!(
+        stderr.contains("for Kotlin run `rust-anything shadow`"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("RUST_ANYTHING_MODE"), "{stderr}");
+
+    let ruby_root = scratch("ruby-enable", "ruby");
+    let ruby = bridged(&ruby_root, "lib/textkit/", "textkit-rs", &[]);
+    let stderr = refusal(&ruby);
+    assert!(stderr.contains("run `rust-anything shadow`"), "{stderr}");
+    assert!(
+        stderr.contains("require the shadow file after the original files"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`RUST_ANYTHING_MODE=old|shadow|new`"),
+        "{stderr}"
+    );
+
+    for dir in [java_root, kotlin_root, ruby_root] {
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
 
 #[test]

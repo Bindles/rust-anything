@@ -625,15 +625,31 @@ pub fn is_supported(manifest: &Manifest) -> bool {
 /// Ok when `enable` can switch this crate in place; the shadow-module error otherwise.
 /// Callers that build or diff before switching on check this first.
 pub fn supported(manifest: &Manifest) -> Result<()> {
-    match manifest.language {
-        _ if is_supported(manifest) => Ok(()),
-        lang => bail!(
-            "`enable` switches TS/JS, Python and PowerShell ports in place; for {} use the shadow module \
-             (`rust-anything shadow`), imported where the app imported the original, and \
-             RUST_ANYTHING_MODE=old|shadow|new",
-            lang.name()
-        ),
+    if is_supported(manifest) {
+        return Ok(());
     }
+    let lang = manifest.language;
+    // The Java and Kotlin shadow reads the JVM property, never `RUST_ANYTHING_MODE`, and a Ruby
+    // shadow is required after the original files rather than imported in their place. Everything
+    // else keeps Go's sentence; C, PHP, C# and Swift are answered earlier, by `supported_in`.
+    let how = match lang {
+        Lang::Java | Lang::Kotlin => {
+            "run `rust-anything shadow` and call the generated `<Class>Shadow` classes in place \
+             of the originals, and switch with `-Drust-anything.mode=old|shadow|new`"
+        }
+        Lang::Ruby => {
+            "run `rust-anything shadow` and require the shadow file after the original files, and \
+             switch with `RUST_ANYTHING_MODE=old|shadow|new`"
+        }
+        _ => {
+            "use the shadow module (`rust-anything shadow`), imported where the app imported the \
+             original, and RUST_ANYTHING_MODE=old|shadow|new"
+        }
+    };
+    bail!(
+        "`enable` switches TS/JS, Python and PowerShell ports in place; for {} {how}",
+        lang.name()
+    )
 }
 
 /// Checks whether `enable` supports the crate and points to its wrapper when a manual switch is needed.

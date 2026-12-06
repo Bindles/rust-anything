@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `enable` on a Java or Kotlin crate says to run `rust-anything shadow` and call the generated
+  `<Class>Shadow` classes in place of the originals, switching with
+  `-Drust-anything.mode=old|shadow|new`, and on a Ruby crate says to run the command and require
+  the shadow file after the original files. Before, one sentence told every language it cannot switch
+  in place to set `RUST_ANYTHING_MODE`, which neither the Java nor the Kotlin shadow reads and which
+  is not how a Ruby shadow is installed (#1714).
 - `bridge` on Ruby gives `bool` to a parameter or return typed the YARD way as `[true, false]` or
   `[TrueClass, FalseClass]`, as it does for `[Boolean]`, and `record` calls it with `true` and
   `false` only. Before, the parts mapped to `boolean | boolean`, the port took a
