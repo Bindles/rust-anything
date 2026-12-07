@@ -1621,10 +1621,13 @@ end)";
     #[test]
     fn bang_and_predicate_exports_keep_their_ruby_names_through_the_bridge() {
         let src = "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
-                   def self.empty?(x) = x.empty?\nend\n";
+                   def self.empty(x) = x\n  def self.empty?(x) = x.empty?\nend\n";
         let exports = crate::lang::ruby::exports("lib/store.rb", src);
         let rust: Vec<Option<&str>> = exports.iter().map(|f| f.rust_name.as_deref()).collect();
-        assert_eq!(rust, [None, Some("save_bang"), Some("empty")]);
+        assert_eq!(
+            rust,
+            [None, Some("save_bang"), None, Some("empty_predicate")]
+        );
         let m = Manifest {
             schema: String::new(),
             root: std::path::PathBuf::new(),
@@ -1648,19 +1651,127 @@ end)";
         crate::bridge::match_export_names(&m, &mut api);
         let wrapper = wrapper(&m, &api).unwrap();
         assert!(wrapper.contains("def save!(x)"), "{wrapper}");
+        assert!(wrapper.contains("def empty(x)"), "{wrapper}");
         assert!(wrapper.contains("def empty?(x)"), "{wrapper}");
         assert!(wrapper.contains("save!(x)"), "{wrapper}");
         assert!(wrapper.contains("empty?(x)"), "{wrapper}");
         let lib = lib_rs(&m, &api).unwrap();
         assert!(lib.contains("fn rb_save_bang("), "{lib}");
-        assert!(lib.contains("fn rb_empty("), "{lib}");
+        assert!(lib.contains("fn rb_empty_predicate("), "{lib}");
         assert!(
             lib.contains("define_module_function(\"save!\", function!(rb_save_bang, 1))"),
             "{lib}"
         );
         assert!(
-            lib.contains("define_module_function(\"empty?\", function!(rb_empty, 1))"),
+            lib.contains("define_module_function(\"empty?\", function!(rb_empty_predicate, 1))"),
             "{lib}"
+        );
+    }
+
+    #[test]
+    fn a_hidden_private_class_method_never_reaches_the_wrapper_or_targets() {
+        let src = "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
+                   def self.save_extra(x) = x\n  private_class_method :save!\nend\n";
+        let exports = crate::lang::ruby::exports("lib/store.rb", src);
+        let m = Manifest {
+            schema: String::new(),
+            root: std::path::PathBuf::new(),
+            root_written: None,
+            unit: "lib/store.rb".into(),
+            language: crate::lang::Lang::Ruby,
+            kind: crate::bridge::Kind::Ffi,
+            crate_name: "store-rs".into(),
+            exports,
+            classes: Vec::new(),
+            js_only: Vec::new(),
+            batches: Vec::new(),
+            allocator: Default::default(),
+            float_tolerance: None,
+            ignore_key_order: false,
+            messages: false,
+            end_state: None,
+        };
+        let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&m));
+        crate::bridge::match_export_names(&m, &mut api);
+        let wrapper = wrapper(&m, &api).unwrap();
+        assert!(wrapper.contains("def save(x)"), "{wrapper}");
+        assert!(!wrapper.contains("save!"), "{wrapper}");
+        let targets = targets(&m);
+        assert!(targets.get("save").is_some(), "{targets}");
+        assert!(targets.get("save_extra").is_some(), "{targets}");
+        assert!(targets.get("save!").is_none(), "{targets}");
+    }
+
+    #[test]
+    fn a_generated_wrapper_calls_bang_and_predicate_names_and_hides_the_private_one() {
+        if !have_ruby() {
+            return;
+        }
+        let src = "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
+                   def self.save_extra(x) = x\n  def self.empty(x) = x.empty?\n  \
+                   def self.empty?(x) = x.empty?\n  private_class_method :save!\nend\n";
+        let exports = crate::lang::ruby::exports("lib/store.rb", src);
+        let m = Manifest {
+            schema: String::new(),
+            root: std::path::PathBuf::new(),
+            root_written: None,
+            unit: "lib/store.rb".into(),
+            language: crate::lang::Lang::Ruby,
+            kind: crate::bridge::Kind::Ffi,
+            crate_name: "store-rs".into(),
+            exports,
+            classes: Vec::new(),
+            js_only: Vec::new(),
+            batches: Vec::new(),
+            allocator: Default::default(),
+            float_tolerance: None,
+            ignore_key_order: false,
+            messages: false,
+            end_state: None,
+        };
+        let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&m));
+        crate::bridge::match_export_names(&m, &mut api);
+        let dir = crate::app::temp_dir("ruby-names-runtime").unwrap();
+        std::fs::write(dir.join("store_rs.rb"), wrapper(&m, &api).unwrap()).unwrap();
+        let lib = m.lib_name();
+        std::fs::write(
+            dir.join(format!("{lib}_native.rb")),
+            format!(
+                "module RustAnythingNative{}\n  module_function\n\n  \
+                 def save(x)\n    \"save:#{{x}}\"\n  end\n\n  \
+                 def save_extra(x)\n    \"extra:#{{x}}\"\n  end\n\n  \
+                 def empty(x)\n    \"empty:#{{x}}\"\n  end\n\n  \
+                 def empty?(x)\n    \"predicate:#{{x}}\"\n  end\nend\n",
+                camel(&lib)
+            ),
+        )
+        .unwrap();
+        let script = "require \"json\"\nrequire ARGV[0]\n\
+                      out = {\"save\" => Store.save(\"a\"), \"extra\" => Store.save_extra(\"b\"), \
+                             \"empty\" => Store.empty(\"\"), \"empty?\" => Store.empty?(\"\"), \
+                             \"bang\" => Store.respond_to?(:save!)}\n\
+                      puts JSON.generate(out)\n";
+        let out = std::process::Command::new("ruby")
+            .args(["-W0", "-e", script])
+            .arg(dir.join("store_rs.rb"))
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(String::from_utf8_lossy(&out.stdout).trim())
+                .unwrap(),
+            serde_json::json!({
+                "save": "save:a",
+                "extra": "extra:b",
+                "empty": "empty:",
+                "empty?": "predicate:",
+                "bang": false,
+            })
         );
     }
 

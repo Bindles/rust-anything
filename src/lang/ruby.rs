@@ -1176,7 +1176,7 @@ fn namespace(
                 module_function = false;
             }
             "call" if text(item, source).starts_with("private_class_method") => {
-                hidden.push(text(item, source).to_string());
+                hidden.extend(symbols(text(item, source)));
             }
             "call"
                 if matches!(
@@ -1243,7 +1243,7 @@ fn namespace(
             _ => {}
         }
     }
-    found.retain(|f| !hidden.iter().any(|h| h.contains(&format!(":{}", f.name))));
+    found.retain(|f| !hidden.contains(&f.name));
     found.retain(|f| !(extended.contains(&f.name) && private_names.contains(&f.name)));
     found.sort_by_key(|f| f.line);
     out.extend(found);
@@ -1545,6 +1545,24 @@ group :test {
         let fns = exports("lib/store.rb", src);
         let rust: Vec<Option<&str>> = fns.iter().map(|f| f.rust_name.as_deref()).collect();
         assert_eq!(rust, [None, Some("empty_predicate")]);
+    }
+
+    #[test]
+    fn private_class_method_hides_only_the_exact_symbol() {
+        let src = "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
+                   def self.save_extra(x) = x\n  private_class_method :save!\nend\n";
+        let fns = exports("lib/store.rb", src);
+        let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["save", "save_extra"]);
+    }
+
+    #[test]
+    fn private_class_method_takes_every_named_symbol() {
+        let src = "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
+                   def self.save_extra(x) = x\n  private_class_method :save, :save_extra\nend\n";
+        let fns = exports("lib/store.rb", src);
+        let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["save!"]);
     }
 
     #[test]
