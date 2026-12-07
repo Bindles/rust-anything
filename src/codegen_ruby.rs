@@ -1702,6 +1702,87 @@ end)";
         assert!(targets.get("save!").is_none(), "{targets}");
     }
 
+    /// The exports of one small module whose body is `defs` plus `call`, and of its manifest.
+    fn store_manifest(defs: &str, call: &str) -> Manifest {
+        let src = format!("module Store\n{defs}  {call}\nend\n");
+        Manifest {
+            schema: String::new(),
+            root: std::path::PathBuf::new(),
+            root_written: None,
+            unit: "lib/store.rb".into(),
+            language: crate::lang::Lang::Ruby,
+            kind: crate::bridge::Kind::Ffi,
+            crate_name: "store-rs".into(),
+            exports: crate::lang::ruby::exports("lib/store.rb", &src),
+            classes: Vec::new(),
+            js_only: Vec::new(),
+            batches: Vec::new(),
+            allocator: Default::default(),
+            float_tolerance: None,
+            ignore_key_order: false,
+            messages: false,
+            end_state: None,
+        }
+    }
+
+    #[test]
+    fn every_visibility_form_hides_the_same_method_from_the_wrapper_and_targets() {
+        let hidden = [
+            "private_class_method def self.save!(x) = x",
+            "private_class_method :\"save!\"",
+            "private_class_method :'save!'",
+            "private_class_method %i[save!]",
+            "private_class_method %I[save!]",
+            "private_class_method(*[:save!])",
+            "private_class_method(*%i[save!])",
+            "private_class_method *%i[save!]",
+            "NAMES = %i[save!]\n  private_class_method(*NAMES)",
+        ];
+        for form in hidden {
+            // The inline form declares `save!` where it hides it; the others declare it first.
+            let defs = if form.starts_with("private_class_method def") {
+                "  def self.save(x) = x\n".to_string()
+            } else {
+                "  def self.save(x) = x\n  def self.save!(x) = x\n".to_string()
+            };
+            let m = store_manifest(&defs, form);
+            let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&m));
+            crate::bridge::match_export_names(&m, &mut api);
+            let wrapper = wrapper(&m, &api).unwrap();
+            let targets = targets(&m);
+            assert!(!wrapper.contains("save!"), "{form}:\n{wrapper}");
+            assert!(wrapper.contains("def save(x)"), "{form}:\n{wrapper}");
+            assert!(targets.get("save!").is_none(), "{form}: {targets}");
+            assert!(targets.get("save").is_some(), "{form}: {targets}");
+        }
+    }
+
+    #[test]
+    fn public_class_method_publishes_a_hidden_method_to_the_wrapper_and_targets() {
+        // Hidden by name, then published again: both declared in the body.
+        let m = store_manifest(
+            "  def self.save(x) = x\n  def self.save!(x) = x\n",
+            "private_class_method :save!\n  public_class_method :save!",
+        );
+        let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&m));
+        crate::bridge::match_export_names(&m, &mut api);
+        let rb = wrapper(&m, &api).unwrap();
+        let published = targets(&m);
+        assert!(rb.contains("def save!(x)"), "{rb}");
+        assert!(published.get("save!").is_some(), "{published}");
+        // The inline form, whose def the visibility call carries.
+        let m = store_manifest(
+            "",
+            "private_class_method def self.save!(x) = x\n  public_class_method :save!",
+        );
+        let mut api = crate::codegen::parse_port(&crate::codegen::port_rs(&m));
+        crate::bridge::match_export_names(&m, &mut api);
+        let rb = wrapper(&m, &api).unwrap();
+        let published = targets(&m);
+        assert!(rb.contains("def save!(x)"), "{rb}");
+        assert!(published.get("save!").is_some(), "{published}");
+    }
+
     #[test]
     fn a_generated_wrapper_calls_bang_and_predicate_names_and_hides_the_private_one() {
         if !have_ruby() {

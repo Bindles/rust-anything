@@ -3377,6 +3377,179 @@ fn magnus_extension_changes_the_callers_arguments_and_prints_through_the_caller(
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// Bridges `unit`, swaps the `unimplemented!` body of each named port function for `bodies`, and
+/// builds the extension for real: `harness::build` leaves it at `ruby/<lib>_native.so`, beside the
+/// wrapper that requires it.
+fn built_extension(root: &Path, unit: &str, name: &str, bodies: &[(&str, &str)]) -> PathBuf {
+    let dir = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root,
+        unit,
+        kind: Some(Kind::Ffi),
+        out: Some(dir.clone()),
+        name: Some(name.to_string()),
+        force: false,
+        keep: Vec::new(),
+        lang: None,
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let port_path = dir.join("src/port.rs");
+    let mut port = std::fs::read_to_string(&port_path).unwrap();
+    for (fname, body) in bodies {
+        let start = port
+            .find(&format!("pub fn {fname}("))
+            .unwrap_or_else(|| panic!("no `pub fn {fname}` in\n{port}"));
+        let open = start + port[start..].find('{').unwrap();
+        let close = open + port[open..].find("\n}").unwrap();
+        port = format!("{}{{\n    {body}{}", &port[..open], &port[close..]);
+    }
+    std::fs::write(&port_path, port).unwrap();
+    // The extension registers one function per signature: regenerate it from the port's own.
+    bridge::refresh(&dir).unwrap();
+    harness::build(&dir).unwrap();
+    dir
+}
+
+/// Loads the built wrapper (and so the extension it requires) and reads back the JSON line it
+/// prints last. A load that fails (a symbol the extension never registered, a library that would
+/// not load) leaves the script with a non-zero status.
+fn run_wrapper(dir: &Path, lib: &str, script: &str) -> serde_json::Value {
+    let out = Command::new("ruby")
+        .args(["-W0", "-e", script])
+        .arg(dir.join("ruby").join(format!("{lib}.rb")))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stdout}\n{stderr}");
+    serde_json::from_str(stdout.lines().last().unwrap_or_default().trim())
+        .unwrap_or_else(|e| panic!("{e}: {stdout}\n{stderr}"))
+}
+
+/// The fixture for both name tests: `save`, `save!`, `save_extra`, `empty` and `empty?` on one
+/// module. With `private`, `save!` is named by `private_class_method` inside the module, as a gem
+/// hides it.
+fn store_rb(private: bool) -> String {
+    let hidden = if private {
+        "\n  private_class_method :save!\n"
+    } else {
+        ""
+    };
+    format!(
+        "module Store\n  # @param x [String]\n  # @return [String]\n  \
+         def self.save(x)\n    \"save:#{{x}}\"\n  end\n\n  \
+         # @param x [String]\n  # @return [String]\n  \
+         def self.save!(x)\n    \"bang:#{{x}}\"\n  end\n\n  \
+         # @param x [String]\n  # @return [String]\n  \
+         def self.save_extra(x)\n    \"extra:#{{x}}\"\n  end\n\n  \
+         # @param x [String]\n  # @return [Boolean]\n  \
+         def self.empty(x)\n    x.empty?\n  end\n\n  \
+         # @param x [String]\n  # @return [Boolean]\n  \
+         def self.empty?(x)\n    x.empty?\n  end\n{hidden}end\n"
+    )
+}
+
+/// The ports of `store_rb(false)`: each answer starts with its own name, so a wrapper that called
+/// the wrong registration (or fell back to Ruby) gives the wrong text rather than the right one.
+fn store_ports() -> [(&'static str, &'static str); 5] {
+    [
+        ("save", "Ok(format!(\"save:{x}\"))"),
+        ("save_bang", "Ok(format!(\"bang:{x}\"))"),
+        ("save_extra", "Ok(format!(\"extra:{x}\"))"),
+        ("empty", "Ok(x.is_empty())"),
+        ("empty_predicate", "Ok(x.is_empty())"),
+    ]
+}
+
+#[test]
+fn magnus_extension_dispatches_a_bang_and_a_predicate_module_function() {
+    if cfg!(windows) {
+        eprintln!(
+            "skipped: RubyInstaller's Ruby is built with MinGW, and an MSVC Rust extension cannot load into it"
+        );
+        return;
+    }
+    if !common::have_ruby_3() {
+        return;
+    }
+    let source = store_rb(false);
+    let root = project("magnus-names", &[("store.rb", source.as_str())]);
+    let dir = built_extension(&root, "store.rb", "store-magnus-rs", &store_ports());
+    let out = run_wrapper(
+        &dir,
+        "store_magnus_rs",
+        "require \"json\"\nrequire ARGV[0]\n\
+         native = RustAnythingNativeStoreMagnusRs\n\
+         out = {\"save\" => Store.save(\"a\"), \"save!\" => Store.save!(\"b\"), \
+                \"save_extra\" => Store.save_extra(\"c\"), \"empty\" => Store.empty(\"\"), \
+                \"empty?\" => Store.empty?(\"x\"), \
+                \"native save!\" => native.respond_to?(:save!), \
+                \"native empty?\" => native.respond_to?(:empty?)}\n\
+         puts JSON.generate(out)\n",
+    );
+    std::fs::remove_dir_all(root).unwrap();
+    assert_eq!(
+        out,
+        serde_json::json!({
+            "save": "save:a",
+            "save!": "bang:b",
+            "save_extra": "extra:c",
+            "empty": true,
+            "empty?": false,
+            "native save!": true,
+            "native empty?": true,
+        })
+    );
+}
+
+#[test]
+fn magnus_extension_does_not_register_a_private_class_method() {
+    if cfg!(windows) {
+        eprintln!(
+            "skipped: RubyInstaller's Ruby is built with MinGW, and an MSVC Rust extension cannot load into it"
+        );
+        return;
+    }
+    if !common::have_ruby_3() {
+        return;
+    }
+    let source = store_rb(true);
+    let root = project("magnus-private", &[("store.rb", source.as_str())]);
+    let ports = [
+        ("save", "Ok(format!(\"save:{x}\"))"),
+        ("save_extra", "Ok(format!(\"extra:{x}\"))"),
+        ("empty", "Ok(x.is_empty())"),
+        ("empty_predicate", "Ok(x.is_empty())"),
+    ];
+    let dir = built_extension(&root, "store.rb", "store-private-rs", &ports);
+    let out = run_wrapper(
+        &dir,
+        "store_private_rs",
+        "require \"json\"\nrequire ARGV[0]\n\
+         native = RustAnythingNativeStorePrivateRs\n\
+         raised = begin\n  Store.save!(\"b\")\n  \"none\"\n\
+         rescue NoMethodError\n  \"NoMethodError\"\nend\n\
+         out = {\"save\" => Store.save(\"a\"), \"empty?\" => Store.empty?(\"\"), \
+                \"raised\" => raised, \"store save!\" => Store.respond_to?(:save!), \
+                \"native save!\" => native.respond_to?(:save!)}\n\
+         puts JSON.generate(out)\n",
+    );
+    std::fs::remove_dir_all(root).unwrap();
+    assert_eq!(
+        out,
+        serde_json::json!({
+            "save": "save:a",
+            "empty?": true,
+            "raised": "NoMethodError",
+            "store save!": false,
+            "native save!": false,
+        })
+    );
+}
+
 #[test]
 fn go_cgo_library_changes_the_callers_slice_and_prints_through_the_caller() {
     if !common::have("go") {

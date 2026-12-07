@@ -1157,6 +1157,8 @@ fn namespace(
     let mut module_function = false;
     let mut private = false;
     let mut hidden: Vec<String> = Vec::new();
+    // Constants of this module holding a symbol list, for `private_class_method(*NAMES)`.
+    let mut constants: HashMap<String, Vec<String>> = HashMap::new();
     let mut private_names: Vec<String> = Vec::new();
     let mut extended: Vec<String> = Vec::new();
     let mut found = Vec::new();
@@ -1176,7 +1178,36 @@ fn namespace(
                 module_function = false;
             }
             "call" if text(item, source).starts_with("private_class_method") => {
-                hidden.extend(symbols(text(item, source)));
+                hidden.extend(visibility_symbols(item, source, &constants));
+                // `private_class_method def self.save!` declares the method where it hides it, so a
+                // later `public_class_method :save!` can publish it again.
+                for m in inline_self_defs(item, source) {
+                    if let Some(name) = m.child_by_field_name("name") {
+                        hidden.push(text(name, source).to_string());
+                    }
+                    found.extend(method_fn(path, &receiver, m, source, lines));
+                }
+            }
+            "call" if text(item, source).starts_with("public_class_method") => {
+                let public = visibility_symbols(item, source, &constants);
+                hidden.retain(|n| !public.contains(n));
+                for m in inline_self_defs(item, source) {
+                    found.extend(method_fn(path, &receiver, m, source, lines));
+                }
+            }
+            "assignment" => {
+                // A constant holding the names a later `private_class_method(*NAMES)` splats.
+                if let (Some(left), Some(right)) = (
+                    item.child_by_field_name("left"),
+                    item.child_by_field_name("right"),
+                ) && left.kind() == "constant"
+                {
+                    let mut names = Vec::new();
+                    listed_names(right, source, &constants, &mut names);
+                    if !names.is_empty() {
+                        constants.insert(text(left, source).to_string(), names);
+                    }
+                }
             }
             "call"
                 if matches!(
@@ -1300,6 +1331,95 @@ fn symbols(call: &str) -> Vec<String> {
         i = end;
     }
     out
+}
+
+/// The method names a `private_class_method` or `public_class_method` call names, read from its
+/// arguments: `:a`, `:"a!"`, `:'a'`, `%i[a b]`, `[:a, :b]`, and a splat of one of those or of a
+/// constant of one (`*NAMES`).
+fn visibility_symbols(
+    call: Node,
+    source: &str,
+    constants: &HashMap<String, Vec<String>>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for arg in call
+        .child_by_field_name("arguments")
+        .map(named_children)
+        .unwrap_or_default()
+    {
+        listed_names(arg, source, constants, &mut out);
+    }
+    out
+}
+
+/// The names `node` amounts to, as a symbol or a list of them. A name it cannot read from the
+/// source (an interpolated `%I`, a splat of something that is not a constant of this module) is
+/// left out rather than guessed.
+fn listed_names(
+    node: Node,
+    source: &str,
+    constants: &HashMap<String, Vec<String>>,
+    out: &mut Vec<String>,
+) {
+    match node.kind() {
+        "simple_symbol" => {
+            if let Some(name) = text(node, source).strip_prefix(':') {
+                out.push(name.to_string());
+            }
+        }
+        // `:"save!"` and `:'save!'`: the text is the name, not a word.
+        "delimited_symbol" => {
+            let raw = text(node, source).trim_start_matches(':').trim();
+            let inner = raw
+                .strip_prefix('"')
+                .and_then(|r| r.strip_suffix('"'))
+                .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+                .unwrap_or(raw);
+            if !inner.is_empty() {
+                out.push(inner.to_string());
+            }
+        }
+        "bare_symbol" => {
+            let name = text(node, source);
+            if !name.contains("#{") && !name.is_empty() {
+                out.push(name.to_string());
+            }
+        }
+        // `%i[...]` and `%I[...]`.
+        "symbol_array" | "array" => {
+            for child in named_children(node) {
+                listed_names(child, source, constants, out);
+            }
+        }
+        "splat_argument" => {
+            for child in named_children(node) {
+                if child.kind() == "constant" {
+                    if let Some(names) = constants.get(text(child, source)) {
+                        out.extend(names.iter().cloned());
+                    }
+                } else {
+                    listed_names(child, source, constants, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The `def self.x` a visibility call takes as its argument (`private_class_method def self.save!`):
+/// declared where it is hidden, not a statement of the body.
+fn inline_self_defs<'a>(call: Node<'a>, source: &str) -> Vec<Node<'a>> {
+    call.child_by_field_name("arguments")
+        .map(named_children)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|arg| {
+            arg.kind() == "singleton_method"
+                && arg
+                    .child_by_field_name("object")
+                    .is_some_and(|o| text(o, source) == "self")
+        })
+        .collect()
 }
 
 /// `extend self` or `extend(self)`, not `extend OtherModule`.
@@ -1563,6 +1683,110 @@ group :test {
         let fns = exports("lib/store.rb", src);
         let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["save!"]);
+    }
+
+    /// The names `exports` lists for a module of `save`, `save!` and `save_extra` with `call` in
+    /// its body.
+    fn exported_with(call: &str) -> Vec<String> {
+        let src = format!(
+            "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
+             def self.save_extra(x) = x\n  {call}\nend\n"
+        );
+        exports("lib/store.rb", &src)
+            .iter()
+            .map(|f| f.name.clone())
+            .collect()
+    }
+
+    #[test]
+    fn private_class_method_takes_an_inline_def() {
+        // The def is an argument of the call, not a statement of the body: it is still declared
+        // here, so it can be hidden (and published again below).
+        let src = "module Store\n  def self.save(x) = x\n  \
+                   private_class_method def self.save!(x) = x\nend\n";
+        let fns = exports("lib/store.rb", src);
+        let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["save"]);
+    }
+
+    #[test]
+    fn public_class_method_publishes_an_inline_def_again() {
+        let src = "module Store\n  private_class_method def self.save!(x) = x\n  \
+                   public_class_method :save!\nend\n";
+        let fns = exports("lib/store.rb", src);
+        let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["save!"]);
+        assert_eq!(fns[0].rust_name.as_deref(), Some("save"));
+    }
+
+    #[test]
+    fn private_class_method_reads_quoted_symbols() {
+        assert_eq!(
+            exported_with("private_class_method :\"save!\""),
+            ["save", "save_extra"]
+        );
+        assert_eq!(
+            exported_with("private_class_method :'save!'"),
+            ["save", "save_extra"]
+        );
+    }
+
+    #[test]
+    fn private_class_method_reads_a_symbol_array() {
+        assert_eq!(
+            exported_with("private_class_method %i[save!]"),
+            ["save", "save_extra"]
+        );
+        assert_eq!(
+            exported_with("private_class_method %I[save!]"),
+            ["save", "save_extra"]
+        );
+        assert_eq!(
+            exported_with("private_class_method %i[save! save_extra]"),
+            ["save"]
+        );
+        // An interpolated name is not read, and hides nothing.
+        assert_eq!(
+            exported_with("NAME = \"x\"\n  private_class_method %I[save#{NAME}]"),
+            ["save", "save!", "save_extra"]
+        );
+    }
+
+    #[test]
+    fn private_class_method_reads_a_splatted_list() {
+        for call in [
+            "private_class_method(*[:save!])",
+            "private_class_method(*%i[save!])",
+            "private_class_method *%i[save!]",
+        ] {
+            assert_eq!(exported_with(call), ["save", "save_extra"], "{call}");
+        }
+        // A constant of the module holding the list.
+        assert_eq!(
+            exported_with("NAMES = %i[save! save_extra]\n  private_class_method(*NAMES)"),
+            ["save"]
+        );
+        // A splat the source does not show is not guessed at.
+        assert_eq!(
+            exported_with("private_class_method(*names_of(:save!))"),
+            ["save", "save!", "save_extra"]
+        );
+    }
+
+    #[test]
+    fn public_class_method_publishes_exactly_the_named_method() {
+        assert_eq!(
+            exported_with("private_class_method :save!, :save_extra\n  public_class_method :save!"),
+            ["save", "save!"]
+        );
+        // The last call wins, in either direction.
+        assert_eq!(
+            exported_with(
+                "private_class_method :save!\n  public_class_method :save!\n  \
+                 private_class_method :save!"
+            ),
+            ["save", "save_extra"]
+        );
     }
 
     #[test]
