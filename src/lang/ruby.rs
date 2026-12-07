@@ -1334,8 +1334,8 @@ fn symbols(call: &str) -> Vec<String> {
 }
 
 /// The method names a `private_class_method` or `public_class_method` call names, read from its
-/// arguments: `:a`, `:"a!"`, `:'a'`, `%i[a b]`, `[:a, :b]`, and a splat of one of those or of a
-/// constant of one (`*NAMES`).
+/// arguments: `:a`, `:"a!"`, `:'a'`, `"a!"`, `%i[a b]`, `%w[a b]`, `[:a, :b]`, and a splat of one
+/// of those or of a constant of one (`*NAMES`).
 fn visibility_symbols(
     call: Node,
     source: &str,
@@ -1367,26 +1367,21 @@ fn listed_names(
                 out.push(name.to_string());
             }
         }
-        // `:"save!"` and `:'save!'`: the text is the name, not a word.
-        "delimited_symbol" => {
-            let raw = text(node, source).trim_start_matches(':').trim();
-            let inner = raw
-                .strip_prefix('"')
-                .and_then(|r| r.strip_suffix('"'))
-                .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
-                .unwrap_or(raw);
-            if !inner.is_empty() {
-                out.push(inner.to_string());
-            }
-        }
-        "bare_symbol" => {
-            let name = text(node, source);
-            if !name.contains("#{") && !name.is_empty() {
+        // `:"save!"`, `:'save!'`, `"save!"` and a `%w[]` word: the name is not a word.
+        "delimited_symbol" | "string" | "bare_string" => {
+            let raw = text(node, source);
+            let raw = raw.strip_prefix(':').unwrap_or(raw);
+            if let Some(name) = literal_name(raw.trim()) {
                 out.push(name.to_string());
             }
         }
-        // `%i[...]` and `%I[...]`.
-        "symbol_array" | "array" => {
+        "bare_symbol" => {
+            if let Some(name) = literal_name(text(node, source)) {
+                out.push(name.to_string());
+            }
+        }
+        // `%i[...]`, `%I[...]`, `%w[...]` and `%W[...]`.
+        "symbol_array" | "string_array" | "array" => {
             for child in named_children(node) {
                 listed_names(child, source, constants, out);
             }
@@ -1404,6 +1399,21 @@ fn listed_names(
         }
         _ => {}
     }
+}
+
+/// The name a quoted symbol or string, or a `%w[]`/`%W[]` word, holds, without its quotes. `None`
+/// for one that interpolates or is empty: its name is not known here.
+fn literal_name(literal: &str) -> Option<&str> {
+    let inner = literal
+        .strip_prefix('"')
+        .and_then(|r| r.strip_suffix('"'))
+        .or_else(|| {
+            literal
+                .strip_prefix('\'')
+                .and_then(|r| r.strip_suffix('\''))
+        })
+        .unwrap_or(literal);
+    (!inner.is_empty() && !inner.contains("#{")).then_some(inner)
 }
 
 /// The `def self.x` a visibility call takes as its argument (`private_class_method def self.save!`):
@@ -1729,6 +1739,11 @@ group :test {
             exported_with("private_class_method :'save!'"),
             ["save", "save_extra"]
         );
+        // Ruby takes a string too.
+        assert_eq!(
+            exported_with("private_class_method \"save!\""),
+            ["save", "save_extra"]
+        );
     }
 
     #[test]
@@ -1758,6 +1773,7 @@ group :test {
             "private_class_method(*[:save!])",
             "private_class_method(*%i[save!])",
             "private_class_method *%i[save!]",
+            "private_class_method(*%w[save!])",
         ] {
             assert_eq!(exported_with(call), ["save", "save_extra"], "{call}");
         }

@@ -1731,11 +1731,13 @@ end)";
             "private_class_method def self.save!(x) = x",
             "private_class_method :\"save!\"",
             "private_class_method :'save!'",
+            "private_class_method \"save!\"",
             "private_class_method %i[save!]",
             "private_class_method %I[save!]",
             "private_class_method(*[:save!])",
             "private_class_method(*%i[save!])",
             "private_class_method *%i[save!]",
+            "private_class_method(*%w[save!])",
             "NAMES = %i[save!]\n  private_class_method(*NAMES)",
         ];
         for form in hidden {
