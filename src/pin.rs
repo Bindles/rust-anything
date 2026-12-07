@@ -339,6 +339,7 @@ mod tests {
     }
 
     /// A crate folder with a manifest that pinning supports and no setting yet.
+    #[cfg(unix)]
     fn crate_dir(tag: &str) -> PathBuf {
         let dir = crate::app::temp_dir(tag).unwrap();
         std::fs::write(

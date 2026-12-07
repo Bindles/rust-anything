@@ -914,8 +914,8 @@ impl<'a> Separations<'a> {
             }
         }
         while let Some((a, b)) = queue.pop_front() {
-            for c in 0..calls {
-                for &x in &before[a][c] {
+            for (c, left) in before[a].iter().enumerate().take(calls) {
+                for &x in left {
                     for &y in &before[b][c] {
                         let (lo, hi) = (x.min(y), x.max(y));
                         if lo != hi && first[lo * size + hi] == UNSET {
