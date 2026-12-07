@@ -1,7 +1,7 @@
 //! Ruby: gems, requires, risks, the gem-to-crate table, and module functions (`def self.x`,
 //! `module_function`, `extend self`) with YARD types mapped into the TS-like type dialect.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::Result;
@@ -921,8 +921,9 @@ fn method_fn(
         })
         .unwrap_or_else(|| "unknown".into());
     let mut blocker = None;
+    // `?` and `!` are valid Ruby method suffixes: `exports()` gives them a Rust name that
+    // drops or suffixes the punctuation. `=` still names a setter, not a module function.
     if name.ends_with('=')
-        || name.ends_with('!')
         || !name
             .chars()
             .next()
@@ -1088,7 +1089,45 @@ pub fn exports(path: &str, source: &str) -> Vec<ExportedFn> {
         }
     }
     out.sort_by_key(|f| f.line);
+    assign_rust_names(&mut out);
     out
+}
+
+/// `save!` and `empty?` keep their Ruby names in `name`; their Rust functions cannot contain the
+/// punctuation. Strip the suffix, and add `_bang` or `_predicate` only when the plain name is
+/// also exported (or when another generated name would otherwise collide).
+fn assign_rust_names(fns: &mut [ExportedFn]) {
+    let base = |name: &str| crate::bridge::snake_case(name.trim_end_matches(['?', '!']));
+    let bases: Vec<String> = fns.iter().map(|f| base(&f.name)).collect();
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for b in &bases {
+        *counts.entry(b.clone()).or_default() += 1;
+    }
+    let mut used: HashSet<String> = fns
+        .iter()
+        .filter(|f| !f.name.ends_with('?') && !f.name.ends_with('!'))
+        .map(|f| crate::bridge::snake_case(&f.name))
+        .collect();
+    for (f, base) in fns.iter_mut().zip(bases) {
+        let suffix = if f.name.ends_with('?') {
+            "_predicate"
+        } else if f.name.ends_with('!') {
+            "_bang"
+        } else {
+            continue;
+        };
+        let mut candidate = if counts.get(&base).copied().unwrap_or(0) == 1 {
+            base.clone()
+        } else {
+            format!("{base}{suffix}")
+        };
+        let mut n = 2;
+        while !used.insert(candidate.clone()) {
+            candidate = format!("{base}{suffix}_{n}");
+            n += 1;
+        }
+        f.rust_name = Some(candidate);
+    }
 }
 
 /// The module functions of one `module` or `class`, and of the namespaces nested in it.
@@ -1477,6 +1516,35 @@ group :test {
             ["a", "b?", "c!", "d=", "e"]
         );
         assert_eq!(symbols("private :x=>1, Foo::Bar, key: :y"), ["x", "y"]);
+    }
+
+    #[test]
+    fn predicate_and_bang_module_functions_get_a_valid_rust_name() {
+        let src = "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
+                   def self.empty?(x) = x.empty?\nend\n";
+        let fns = exports("lib/store.rb", src);
+        let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["save", "save!", "empty?"]);
+        assert!(fns.iter().all(|f| f.blocker.is_none()), "{fns:?}");
+        let rust: Vec<Option<&str>> = fns.iter().map(|f| f.rust_name.as_deref()).collect();
+        assert_eq!(rust, [None, Some("save_bang"), Some("empty")]);
+    }
+
+    #[test]
+    fn a_bang_method_alone_takes_the_plain_rust_name() {
+        let src = "module Store\n  def self.save!(x) = x\nend\n";
+        let fns = exports("lib/store.rb", src);
+        assert_eq!(fns[0].name, "save!");
+        assert_eq!(fns[0].rust_name.as_deref(), Some("save"));
+        assert!(fns[0].blocker.is_none());
+    }
+
+    #[test]
+    fn a_predicate_method_colliding_with_its_plain_name_gets_a_suffix() {
+        let src = "module Store\n  def self.empty(x) = x\n  def self.empty?(x) = x.empty?\nend\n";
+        let fns = exports("lib/store.rb", src);
+        let rust: Vec<Option<&str>> = fns.iter().map(|f| f.rust_name.as_deref()).collect();
+        assert_eq!(rust, [None, Some("empty_predicate")]);
     }
 
     #[test]

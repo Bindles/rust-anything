@@ -32,6 +32,10 @@ pub struct Param {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportedFn {
     pub name: String,
+    /// The Rust function name when it is not `snake_case(name)`: Ruby's `save!` and `empty?`
+    /// keep their Ruby name in `name` and get a valid Rust name here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust_name: Option<String>,
     /// Source file, relative to the repository root.
     pub file: String,
     pub line: u32,

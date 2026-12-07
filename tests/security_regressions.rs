@@ -46,6 +46,7 @@ fn powershell_wrapper_avoids_args_variable_collision_and_sanitizes_unit() {
         root_written: None,
         exports: vec![ExportedFn {
             name: "Get-ItemVal".into(),
+            rust_name: None,
             file: "mod.psm1".into(),
             line: 1,
             params: vec![Param {
@@ -231,6 +232,7 @@ fn generated_go_java_python_templates_include_safety_guards() {
         root_written: None,
         exports: vec![ExportedFn {
             name: "hash".into(),
+            rust_name: None,
             file: "m.c".into(),
             line: 1,
             params: vec![
@@ -309,6 +311,7 @@ fn generated_go_java_python_templates_include_safety_guards() {
         language: Lang::Python,
         exports: vec![ExportedFn {
             name: "parse".into(),
+            rust_name: None,
             file: "m.py".into(),
             line: 1,
             params: vec![Param {

@@ -1365,12 +1365,18 @@ pub fn snake_case(name: &str) -> String {
     rust_ident(&out)
 }
 
+/// The Rust function name of an export: the language plugin's explicit name (Ruby's `save!`
+/// and `empty?`), or `snake_case(name)` for every other export.
+pub fn export_rust_name(f: &ExportedFn) -> String {
+    f.rust_name.clone().unwrap_or_else(|| snake_case(&f.name))
+}
+
 /// Two exports with different names that become the same Rust function (`fooBar` and `foo_bar`,
 /// `$id` and `_id`, `self` and `Self`): `port.rs` and the bindings would define it twice. The
 /// first pair in source order, or `None`. A repeated source name is refused before this.
 fn rust_name_clash(exports: &[ExportedFn]) -> Option<(&ExportedFn, &ExportedFn)> {
     let mut named: Vec<(String, &ExportedFn)> =
-        exports.iter().map(|f| (snake_case(&f.name), f)).collect();
+        exports.iter().map(|f| (export_rust_name(f), f)).collect();
     named.sort_by(|a, b| a.0.cmp(&b.0));
     named
         .windows(2)
@@ -2117,7 +2123,7 @@ pub fn match_export_names(m: &Manifest, api: &mut codegen::PortApi) {
         if let Some(e) = m
             .exports
             .iter()
-            .find(|e| snake_case(&e.name).trim_start_matches("r#") == rust)
+            .find(|e| export_rust_name(e).trim_start_matches("r#") == rust)
         {
             f.js_name = e.name.clone();
         } else if snake
@@ -2621,7 +2627,7 @@ pub fn bridge_as(opts: &Options, batch_flag: &str) -> Result<Outcome> {
             b.name,
             b.file,
             b.line,
-            snake_case(&a.name),
+            export_rust_name(a),
             lang.name(),
             b.name
         );

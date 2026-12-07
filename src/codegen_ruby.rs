@@ -1619,6 +1619,89 @@ end)";
     }
 
     #[test]
+    fn bang_and_predicate_exports_keep_their_ruby_names_through_the_bridge() {
+        let src = "module Store\n  def self.save(x) = x\n  def self.save!(x) = x\n  \
+                   def self.empty?(x) = x.empty?\nend\n";
+        let exports = crate::lang::ruby::exports("lib/store.rb", src);
+        let rust: Vec<Option<&str>> = exports.iter().map(|f| f.rust_name.as_deref()).collect();
+        assert_eq!(rust, [None, Some("save_bang"), Some("empty")]);
+        let m = Manifest {
+            schema: String::new(),
+            root: std::path::PathBuf::new(),
+            root_written: None,
+            unit: "lib/store.rb".into(),
+            language: crate::lang::Lang::Ruby,
+            kind: crate::bridge::Kind::Ffi,
+            crate_name: "store-rs".into(),
+            exports,
+            classes: Vec::new(),
+            js_only: Vec::new(),
+            batches: Vec::new(),
+            allocator: Default::default(),
+            float_tolerance: None,
+            ignore_key_order: false,
+            messages: false,
+            end_state: None,
+        };
+        let port = crate::codegen::port_rs(&m);
+        let mut api = crate::codegen::parse_port(&port);
+        crate::bridge::match_export_names(&m, &mut api);
+        let wrapper = wrapper(&m, &api).unwrap();
+        assert!(wrapper.contains("def save!(x)"), "{wrapper}");
+        assert!(wrapper.contains("def empty?(x)"), "{wrapper}");
+        assert!(wrapper.contains("save!(x)"), "{wrapper}");
+        assert!(wrapper.contains("empty?(x)"), "{wrapper}");
+        let lib = lib_rs(&m, &api).unwrap();
+        assert!(lib.contains("fn rb_save_bang("), "{lib}");
+        assert!(lib.contains("fn rb_empty("), "{lib}");
+        assert!(
+            lib.contains("define_module_function(\"save!\", function!(rb_save_bang, 1))"),
+            "{lib}"
+        );
+        assert!(
+            lib.contains("define_module_function(\"empty?\", function!(rb_empty, 1))"),
+            "{lib}"
+        );
+    }
+
+    #[test]
+    fn an_old_manifest_without_a_rust_name_still_matches_the_port() {
+        let m = Manifest {
+            schema: String::new(),
+            root: std::path::PathBuf::new(),
+            root_written: None,
+            unit: "lib/old.rb".into(),
+            language: crate::lang::Lang::Ruby,
+            kind: crate::bridge::Kind::Ffi,
+            crate_name: "old-rs".into(),
+            exports: vec![crate::ts::exports::ExportedFn {
+                name: "empty?".into(),
+                prototype: Some("Old.empty?(x)".into()),
+                params: vec![crate::ts::exports::Param {
+                    name: "x".into(),
+                    ts_type: "boolean".into(),
+                    ..Default::default()
+                }],
+                returns: "boolean".into(),
+                ..Default::default()
+            }],
+            classes: Vec::new(),
+            js_only: Vec::new(),
+            batches: Vec::new(),
+            allocator: Default::default(),
+            float_tolerance: None,
+            ignore_key_order: false,
+            messages: false,
+            end_state: None,
+        };
+        let mut api = crate::codegen::parse_port(
+            "pub fn empty_(x: bool) -> Result<bool, String> { Ok(x) }\n",
+        );
+        crate::bridge::match_export_names(&m, &mut api);
+        assert_eq!(api.functions[0].js_name, "empty?");
+    }
+
+    #[test]
     fn an_argument_binder_never_takes_the_ports_own_parameter_name() {
         // The binding used to read every argument into a local named after the port's parameter,
         // so a parameter called `after` was also the list of changed arguments (the answer held

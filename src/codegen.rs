@@ -12,7 +12,7 @@
 use crate::MIN_RUST;
 use std::fmt::Write as _;
 
-use crate::bridge::{Kind, Manifest, RType, param_type, snake_case};
+use crate::bridge::{Kind, Manifest, RType, export_rust_name, param_type, snake_case};
 use crate::ts::exports::{ExportedFn, LocalType};
 use crate::ts::shape::Shape;
 
@@ -207,7 +207,7 @@ pub fn port_rs(m: &Manifest) -> String {
         let _ = writeln!(
             out,
             "pub {asyncness}fn {}({params}) -> Result<{ret}, String> {{",
-            snake_case(&f.name)
+            export_rust_name(f)
         );
         match names.len() {
             0 => {}
@@ -267,7 +267,7 @@ pub fn port_rs(m: &Manifest) -> String {
             let _ = writeln!(
                 out,
                 "    pub fn {}({receiver}) -> Result<{ret}, String> {{",
-                snake_case(&f.name)
+                export_rust_name(f)
             );
             let _ = write!(out, "{unused}");
             let _ = writeln!(

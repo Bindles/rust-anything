@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::Value;
 
-use crate::bridge::{Manifest, snake_case};
+use crate::bridge::{Manifest, export_rust_name};
 use crate::gate::Check;
 use crate::lang::Lang;
 
@@ -495,7 +495,7 @@ pub fn checks(crate_dir: &Path, manifest: &Manifest) -> Vec<Check> {
         .exports
         .iter()
         .filter(|f| failed.contains(&f.name) || raised.iter().any(|r| r.export == f.name))
-        .map(|f| snake_case(&f.name))
+        .map(export_rust_name)
         .collect();
     let bad: Vec<String> = panics(&port)
         .into_iter()

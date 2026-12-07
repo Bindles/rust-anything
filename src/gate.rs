@@ -3030,7 +3030,7 @@ pub fn panics_check(crate_dir: &Path, manifest: &Manifest) -> Check {
         .exports
         .iter()
         .filter(|f| failed.contains(&f.name) || raised.iter().any(|r| r.export == f.name))
-        .map(|f| crate::bridge::snake_case(&f.name))
+        .map(crate::bridge::export_rust_name)
         .collect();
     let files: Vec<(String, String)> = port_files(crate_dir)
         .iter()
