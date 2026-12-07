@@ -3429,41 +3429,6 @@ fn run_wrapper(dir: &Path, lib: &str, script: &str) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("{e}: {stdout}\n{stderr}"))
 }
 
-/// The fixture for both name tests: `save`, `save!`, `save_extra`, `empty` and `empty?` on one
-/// module. With `private`, `save!` is named by `private_class_method` inside the module, as a gem
-/// hides it.
-fn store_rb(private: bool) -> String {
-    let hidden = if private {
-        "\n  private_class_method :save!\n"
-    } else {
-        ""
-    };
-    format!(
-        "module Store\n  # @param x [String]\n  # @return [String]\n  \
-         def self.save(x)\n    \"save:#{{x}}\"\n  end\n\n  \
-         # @param x [String]\n  # @return [String]\n  \
-         def self.save!(x)\n    \"bang:#{{x}}\"\n  end\n\n  \
-         # @param x [String]\n  # @return [String]\n  \
-         def self.save_extra(x)\n    \"extra:#{{x}}\"\n  end\n\n  \
-         # @param x [String]\n  # @return [Boolean]\n  \
-         def self.empty(x)\n    x.empty?\n  end\n\n  \
-         # @param x [String]\n  # @return [Boolean]\n  \
-         def self.empty?(x)\n    x.empty?\n  end\n{hidden}end\n"
-    )
-}
-
-/// The ports of `store_rb(false)`: each answer starts with its own name, so a wrapper that called
-/// the wrong registration (or fell back to Ruby) gives the wrong text rather than the right one.
-fn store_ports() -> [(&'static str, &'static str); 5] {
-    [
-        ("save", "Ok(format!(\"save:{x}\"))"),
-        ("save_bang", "Ok(format!(\"bang:{x}\"))"),
-        ("save_extra", "Ok(format!(\"extra:{x}\"))"),
-        ("empty", "Ok(x.is_empty())"),
-        ("empty_predicate", "Ok(x.is_empty())"),
-    ]
-}
-
 #[test]
 fn magnus_extension_dispatches_a_bang_and_a_predicate_module_function() {
     if cfg!(windows) {
@@ -3475,9 +3440,9 @@ fn magnus_extension_dispatches_a_bang_and_a_predicate_module_function() {
     if !common::have_ruby_3() {
         return;
     }
-    let source = store_rb(false);
+    let source = common::store_rb(false);
     let root = project("magnus-names", &[("store.rb", source.as_str())]);
-    let dir = built_extension(&root, "store.rb", "store-magnus-rs", &store_ports());
+    let dir = built_extension(&root, "store.rb", "store-magnus-rs", &common::store_ports());
     let out = run_wrapper(
         &dir,
         "store_magnus_rs",
@@ -3516,7 +3481,7 @@ fn magnus_extension_does_not_register_a_private_class_method() {
     if !common::have_ruby_3() {
         return;
     }
-    let source = store_rb(true);
+    let source = common::store_rb(true);
     let root = project("magnus-private", &[("store.rb", source.as_str())]);
     let ports = [
         ("save", "Ok(format!(\"save:{x}\"))"),

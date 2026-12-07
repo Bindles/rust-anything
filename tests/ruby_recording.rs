@@ -170,3 +170,143 @@ fn ruby_records_nil_for_a_required_nilable_parameter() {
         assert!(cases.contains(line), "{line}\n{cases}");
     }
 }
+
+/// Bridges `lib/store.rb` (written from `source`), records the original, ports `bodies` (Rust
+/// name, body) into the stubs, builds the magnus extension and diffs it. The recording is read
+/// back before the port replaces anything, so its `fn` names are the ones the original was
+/// recorded under.
+fn record_port_and_diff(
+    tag: &str,
+    source: &str,
+    bodies: &[(&str, &str)],
+) -> (
+    common::Scratch,
+    String,
+    harness::DiffOutcome,
+    harness::FunctionCounts,
+) {
+    let root = common::Scratch::new(
+        std::env::temp_dir().join(format!("rust-anything-ruby-{tag}-{}", std::process::id())),
+    );
+    std::fs::create_dir_all(root.join("lib")).unwrap();
+    std::fs::write(root.join("store.gemspec"), "").unwrap();
+    std::fs::write(root.join("lib/store.rb"), source).unwrap();
+    let port = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "lib/store.rb",
+        kind: None,
+        out: Some(port.clone()),
+        // Its own package name: two of these build at once (`docs/pitfalls.md`).
+        name: Some(format!("store-{tag}-rs")),
+        force: false,
+        keep: Vec::new(),
+        lang: Some(rust_anything::lang::Lang::Ruby),
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let recorded = harness::record(&harness::RecordOptions {
+        crate_dir: &port,
+        count: 30,
+        inputs: None,
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    assert!(recorded.cases > 0, "{recorded:?}");
+    let cases = std::fs::read_to_string(&recorded.path).unwrap();
+    assert_eq!(recorded.errors, 0, "{cases}");
+    let mut text = std::fs::read_to_string(port.join("src/port.rs")).unwrap();
+    for (name, body) in bodies {
+        let stub = format!("unimplemented!(\"port `{name}` from lib/store.rb\")");
+        assert!(text.contains(&stub), "{stub} not in\n{text}");
+        text = text.replace(&stub, body);
+    }
+    std::fs::write(port.join("src/port.rs"), &text).unwrap();
+    // The bindings register one function per signature in the port, so regenerate them first.
+    bridge::refresh(&port).unwrap();
+    harness::build(&port).unwrap();
+    let (outcome, counts) = harness::diff_full_with_counts(&harness::DiffOptions {
+        crate_dir: &port,
+        module: None,
+        ignore_key_order: false,
+        float_tolerance: None,
+        node_args: &[],
+    })
+    .unwrap();
+    (root, cases, outcome, counts)
+}
+
+/// Every name the recording holds was compared, and matched.
+fn assert_names_match(counts: &harness::FunctionCounts, names: &[&str]) {
+    for name in names {
+        let (passed, total) = counts
+            .get(*name)
+            .copied()
+            .unwrap_or_else(|| panic!("{name} not in {counts:?}"));
+        assert!(total > 0 && passed == total, "{name}: {passed}/{total}");
+    }
+}
+
+#[test]
+fn ruby_records_and_diffs_bang_and_predicate_names() {
+    if cfg!(windows) {
+        eprintln!(
+            "skipped: RubyInstaller's Ruby is built with MinGW, and an MSVC Rust extension cannot load into it"
+        );
+        return;
+    }
+    if !common::have_ruby_3() {
+        return;
+    }
+    let (root, cases, diff, counts) =
+        record_port_and_diff("names", &common::store_rb(false), &common::store_ports());
+    // The original was recorded under its own names, so the driver calls `Store.save!` and
+    // `Store.empty?` by them, and the wrapper's `public_send` reaches the extension's registration.
+    for name in ["save", "save!", "save_extra", "empty", "empty?"] {
+        assert!(
+            cases.contains(&format!(r#""fn":"{name}""#)),
+            "{name}\n{cases}"
+        );
+    }
+    assert_eq!(diff.failed, 0, "{:#?}", diff.mismatches);
+    assert_eq!(diff.passed, diff.total, "{diff:?}");
+    assert_names_match(&counts, &["save", "save!", "save_extra", "empty", "empty?"]);
+    let _ = std::fs::remove_dir_all(&root.0);
+}
+
+#[test]
+fn ruby_records_and_diffs_a_private_class_method_fixture() {
+    if cfg!(windows) {
+        eprintln!(
+            "skipped: RubyInstaller's Ruby is built with MinGW, and an MSVC Rust extension cannot load into it"
+        );
+        return;
+    }
+    if !common::have_ruby_3() {
+        return;
+    }
+    let bodies: Vec<(&str, &str)> = common::store_ports()
+        .into_iter()
+        .filter(|(name, _)| *name != "save_bang")
+        .collect();
+    let (root, cases, diff, counts) =
+        record_port_and_diff("private", &common::store_rb(true), &bodies);
+    // Nothing is recorded for the hidden method, and the extension has no registration for it.
+    assert!(!cases.contains(r#""fn":"save!""#), "{cases}");
+    for name in ["save", "save_extra", "empty", "empty?"] {
+        assert!(
+            cases.contains(&format!(r#""fn":"{name}""#)),
+            "{name}\n{cases}"
+        );
+    }
+    assert!(!counts.contains_key("save!"), "{counts:?}");
+    assert_eq!(diff.failed, 0, "{:#?}", diff.mismatches);
+    assert_eq!(diff.passed, diff.total, "{diff:?}");
+    assert_names_match(&counts, &["save", "save_extra", "empty", "empty?"]);
+    let _ = std::fs::remove_dir_all(&root.0);
+}

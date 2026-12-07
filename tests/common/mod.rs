@@ -60,6 +60,43 @@ pub fn have_ruby_3() -> bool {
     )
 }
 
+/// A Ruby module whose exports carry the punctuation Ruby allows (`save!`, `empty?`) beside the
+/// plain names they would be confused with. With `private`, `save!` is named by
+/// `private_class_method` inside the module, as a gem hides it.
+#[allow(dead_code)]
+pub fn store_rb(private: bool) -> String {
+    let hidden = if private {
+        "\n  private_class_method :save!\n"
+    } else {
+        ""
+    };
+    format!(
+        "module Store\n  # @param x [String]\n  # @return [String]\n  \
+         def self.save(x)\n    \"save:#{{x}}\"\n  end\n\n  \
+         # @param x [String]\n  # @return [String]\n  \
+         def self.save!(x)\n    \"bang:#{{x}}\"\n  end\n\n  \
+         # @param x [String]\n  # @return [String]\n  \
+         def self.save_extra(x)\n    \"extra:#{{x}}\"\n  end\n\n  \
+         # @param x [String]\n  # @return [Boolean]\n  \
+         def self.empty(x)\n    x.empty?\n  end\n\n  \
+         # @param x [String]\n  # @return [Boolean]\n  \
+         def self.empty?(x)\n    x.empty?\n  end\n{hidden}end\n"
+    )
+}
+
+/// The ports of `store_rb(false)`: each answer starts with its own name, so a wrapper that called
+/// the wrong registration (or fell back to Ruby) gives the wrong text rather than the right one.
+#[allow(dead_code)]
+pub fn store_ports() -> [(&'static str, &'static str); 5] {
+    [
+        ("save", "Ok(format!(\"save:{x}\"))"),
+        ("save_bang", "Ok(format!(\"bang:{x}\"))"),
+        ("save_extra", "Ok(format!(\"extra:{x}\"))"),
+        ("empty", "Ok(x.is_empty())"),
+        ("empty_predicate", "Ok(x.is_empty())"),
+    ]
+}
+
 /// `python3`, else `python` (Windows installs only the latter); required as `python3` or `python`.
 pub fn python() -> Option<&'static str> {
     if let Some(found) = ["python3", "python"]
