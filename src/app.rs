@@ -6089,7 +6089,9 @@ mod tests {
         for (file, text) in [
             ("named.out/logs/req-7.log", "x"),
             ("plain.out/result.txt", "x"),
-            ("plain.out/at 2026-11-16T10:00:00Z.txt", "x"),
+            // A timestamp carries `:`, which Windows does not allow in a name: a UUID is
+            // named by a normalizer just as well.
+            ("plain.out/123e4567-e89b-12d3-a456-426614174000.txt", "x"),
             ("stdout-only.stdout", "req-9\n"),
         ] {
             let path = dir.join(file);

@@ -304,7 +304,10 @@ fn unit_crate(root: &Path, name: &str, refused: &mut Vec<String>) -> Option<Unit
             return None;
         }
     };
-    if manifest.root.canonical().ok()?.as_path() != root {
+    // Compared canonical, not as spelled: Windows' `\\?\` prefix (which `canonicalize` adds)
+    // would otherwise make a unit of this repository look like another one's.
+    let here = root.canonical().ok()?;
+    if manifest.root.canonical().ok()?.as_path() != here.as_path() {
         return None;
     }
     let cases_path = format!("{folder}/{CASES}");

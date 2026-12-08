@@ -25,6 +25,15 @@ use super::evidence::{self, Evidence, Lens, Sources};
 use super::{Completeness, Family, Ledger};
 use crate::lang::Lang;
 
+/// Whether a name that could not be created is already there: Windows answers a folder at the
+/// name with "access is denied" where a file gives "already exists", and either way the name is
+/// taken, so the next one is used and nothing is written through it.
+fn already_taken(path: &Path, e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::AlreadyExists
+        || (e.kind() == std::io::ErrorKind::PermissionDenied
+            && std::fs::symlink_metadata(path).is_ok())
+}
+
 mod act;
 mod adr;
 mod decisions;

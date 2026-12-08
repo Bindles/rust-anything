@@ -7,6 +7,12 @@ use std::path::{Path, PathBuf};
 
 use rust_anything::app::{self, RecordOptions, ReplayOptions};
 
+/// What a Python original's `print` leaves on stdout here: `replay` compares exactly, and a
+/// Windows text-mode stream ends its lines with `\r\n`.
+fn printed(text: &str) -> String {
+    text.replace('\n', if cfg!(windows) { "\r\n" } else { "\n" })
+}
+
 fn repo(tag: &str) -> PathBuf {
     let repo =
         std::env::temp_dir().join(format!("rust-anything-stale-{tag}-{}", std::process::id()));
@@ -632,7 +638,7 @@ fn a_kept_case_reads_inside_two_in(tag: &str, base: &str) {
         two.replace("\"two.in\"", &format!("{base:?}")),
     )
     .unwrap();
-    std::fs::write(dir.join("mine.stdout"), "from two\n").unwrap();
+    std::fs::write(dir.join("mine.stdout"), printed("from two\n")).unwrap();
     std::fs::copy(dir.join("two.stderr"), dir.join("mine.stderr")).unwrap();
 
     std::fs::write(repo.join("in.jsonl"), "{\"name\":\"one\",\"args\":[]}\n").unwrap();
@@ -676,7 +682,7 @@ fn a_removed_case_s_folder_that_a_kept_base_passes_through_stays() {
         two.replace("\"two.in\"", "\"two.in/../shared\""),
     )
     .unwrap();
-    std::fs::write(dir.join("mine.stdout"), "from shared\n").unwrap();
+    std::fs::write(dir.join("mine.stdout"), printed("from shared\n")).unwrap();
     std::fs::copy(dir.join("two.stderr"), dir.join("mine.stderr")).unwrap();
 
     std::fs::write(repo.join("in.jsonl"), "{\"name\":\"one\",\"args\":[]}\n").unwrap();

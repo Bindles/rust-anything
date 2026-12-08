@@ -620,9 +620,13 @@ fn lift_names_the_root_command_front_door_wires() {
 #[test]
 fn wire_requires_whole_command_routing_and_says_so() {
     let repo = fixture("python");
+    // `python3` is not a program name on Windows, where `python` runs the same interpreter.
+    let Some(python) = common::python() else {
+        return;
+    };
     app::record(&RecordOptions {
         repo: &repo,
-        run: &words("python3 tcli.py"),
+        run: &[python.to_string(), "tcli.py".to_string()],
         inputs: None,
         normalize: &[],
         name: None,

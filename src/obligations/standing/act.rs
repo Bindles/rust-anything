@@ -489,7 +489,7 @@ fn create_temp(
             .open(&path)
         {
             Ok(file) => return Ok((path, file)),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) if super::already_taken(&path, &e) => {}
             Err(e) => return Err(e),
         }
     }

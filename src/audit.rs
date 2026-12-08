@@ -592,7 +592,10 @@ mod tests {
             ..Entry::default()
         };
         append(&dir, &entry).unwrap();
+        // Read as well as append: Windows refuses a lock on an append-only handle ("access is
+        // denied"), as `append` opens the log.
         let mut held = std::fs::OpenOptions::new()
+            .read(true)
             .append(true)
             .open(dir.join(FILE))
             .unwrap();

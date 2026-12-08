@@ -260,7 +260,9 @@ fn resolve_import(
     }
     let path = if spec.starts_with('.') {
         dir.join(spec)
-    } else if spec.starts_with('/') {
+    } else if spec.starts_with('/') || crate::walk::has_drive(spec) {
+        // `/src/a.ts` is absolute on every system, and so is `C:/src/a.ts`: a Windows import may
+        // spell it with its drive, as the resolve hook loads it.
         PathBuf::from(spec)
     } else {
         let packages = workspace.get_or_init(|| workspace_sources(root));

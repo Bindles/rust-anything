@@ -1372,11 +1372,16 @@ mod tests {
         let failed = anyhow::anyhow!(
             "node failed (exit status: 1):\nWarning: Failed to load the ES module: /repo/src/score.ts"
         );
+        let compiled = report_root_join(crate_dir, "dist/score.js");
         let hint = record_from_compiled(&r, "src/score.ts", crate_dir, &failed).unwrap();
+        // The two paths as this system spells them: a test that hardcoded `/` would fail where
+        // `Path` joins with `\`.
         assert!(
-            hint.ends_with(
-                "`rust-anything record /repo/rust/score-all-rs --module /repo/dist/score.js`"
-            ),
+            hint.ends_with(&format!(
+                "`rust-anything record {} --module {}`",
+                crate::app::cli_path(crate_dir),
+                crate::app::cli_path(&compiled)
+            )),
             "{hint}"
         );
         let other = anyhow::anyhow!("node failed: TypeError: x is not a function");

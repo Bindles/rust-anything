@@ -467,7 +467,7 @@ fn create_new_file(path: &Path, text: &str) -> Result<()> {
         .create_new(true)
         .open(path)
         .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
+            if super::already_taken(path, &e) {
                 anyhow::anyhow!(
                     "{} already exists: remove it or name another file",
                     path.display()

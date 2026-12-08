@@ -85,7 +85,12 @@ fn build_door(root: &Path) -> PathBuf {
     .unwrap();
     let replay = door.replay.expect("the front door was built and replayed");
     assert_eq!(replay.passed, replay.total, "{:?}", replay.failures);
-    let exe = door.dir.join("target/debug").join(&door.binary);
+    // `binary` is the name the front door reports; Windows names the file with `.exe`.
+    let exe = door.dir.join("target/debug").join(format!(
+        "{}{}",
+        door.binary,
+        std::env::consts::EXE_SUFFIX
+    ));
     assert!(exe.is_file(), "{}", exe.display());
     assert!(
         exe.starts_with(root.canonical().unwrap()),

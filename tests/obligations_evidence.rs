@@ -15,6 +15,7 @@ use rust_anything::obligations::evidence::{
     self, BINDINGS_FILE, EVIDENCE_FILE, EVIDENCE_SCHEMA, Entry, Evidence, Link,
 };
 use rust_anything::obligations::{self, Family, Ledger};
+use rust_anything::walk::Canonical;
 use serde_json::{Value, json};
 
 const CLI: &str = env!("CARGO_BIN_EXE_rust-anything");
@@ -2395,7 +2396,8 @@ fn the_evidence_file_is_written_with_a_final_newline_next_to_the_ledger() {
     let root = repo("ts-cli", "write");
     let (_, ev) = read(&root);
     let path = evidence::write_evidence(&root, &ev).unwrap();
-    assert_eq!(path, root.canonicalize().unwrap().join(EVIDENCE_FILE));
+    // `canonical`, not `canonicalize`: the path comes back without Windows' `\\?\` prefix.
+    assert_eq!(path, root.canonical().unwrap().join(EVIDENCE_FILE));
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.ends_with("}\n"), "{text}");
     assert!(text.contains("\n  \"schema\": "), "indented: {text}");

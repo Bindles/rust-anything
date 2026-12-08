@@ -492,8 +492,15 @@ fn work_dir() -> Result<crate::harness::Scratch> {
 /// A frame's file: repository-relative, or absolute for user code elsewhere (a workload
 /// script); `None` for the runtime and installed libraries.
 fn relative(root: &Path, file: &str) -> Option<String> {
+    // A canonical root on Windows carries the `\\?\` verbatim prefix while Node names a file
+    // `file:///C:/...`; the two name the same file, and the prefix must not keep a frame from
+    // matching the repository.
+    let root_text = root.to_string_lossy();
+    let root = Path::new(root_text.strip_prefix(r"\\?\").unwrap_or(&root_text));
     let decoded = crate::walk::file_url_path(file, root);
     let path = decoded.as_deref().unwrap_or(file);
+    // The frame can carry the same prefix as the root (`\\?\C:\...`).
+    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
     if !path.starts_with('/') && !crate::walk::has_drive(path) && !path.contains(":\\") {
         let rel = path.trim_start_matches("./");
         return (!rel.starts_with(['<', '~']) && !rel.contains(':') && root.join(rel).is_file())
@@ -3171,7 +3178,17 @@ mod tests {
             "function c() {}\n//# sourceMappingURL=gone.map\n",
         )
         .unwrap();
-        let url = |f: &str| format!("file://{}/{f}", root.display());
+        // What Node writes: `file:///C:/...` on Windows (the verbatim prefix a canonical path
+        // has is not part of a URL), `file:///tmp/...` elsewhere.
+        let url = |f: &str| {
+            let path = root.join(f).to_string_lossy().replace('\\', "/");
+            let path = path.strip_prefix("//?/").unwrap_or(&path).to_string();
+            if path.starts_with('/') {
+                format!("file://{path}")
+            } else {
+                format!("file:///{path}")
+            }
+        };
         let profile = json!({
             "startTime": 0, "endTime": 5_000, "samples": vec![0; 5],
             "nodes": [

@@ -321,12 +321,17 @@ fn bridge_writes_a_crate_and_never_overwrites_it() {
     });
     let again = again.unwrap_err().to_string();
     assert!(again.contains("never overwrites"), "{again}");
+    // The folder is quoted on a Windows shell (`'C:\\...'`) and bare elsewhere, so the advice
+    // and the name are checked apart instead of one spelling.
     assert!(
-        again.contains(&format!(
-            "Run `rust-anything refresh {}` to regenerate the bindings, pass --out or --name for a \
-             new crate, or remove the folder to start over",
-            dir.display()
-        )),
+        again.contains("Run `rust-anything refresh ") && again.contains(&dir.display().to_string()),
+        "{again}"
+    );
+    assert!(
+        again.contains(
+            "to regenerate the bindings, pass --out or --name for a new crate, or remove the \
+             folder to start over"
+        ),
         "{again}"
     );
     let blocked = bridge::bridge(&bridge::Options {
