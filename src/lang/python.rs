@@ -2913,6 +2913,22 @@ mod tests {
                 Risk::SharedState,
             ),
             (
+                "import os\ndef f():\n    return os.getlogin()\n",
+                Risk::SharedState,
+            ),
+            (
+                "import os\ndef f():\n    return os.getuid()\n",
+                Risk::SharedState,
+            ),
+            (
+                "import os\ndef f():\n    return os.getgid()\n",
+                Risk::SharedState,
+            ),
+            (
+                "import multiprocessing\ndef f():\n    return multiprocessing.cpu_count()\n",
+                Risk::SharedState,
+            ),
+            (
                 "import getpass\ndef f():\n    return getpass.getuser()\n",
                 Risk::SharedState,
             ),
@@ -2934,6 +2950,18 @@ mod tests {
             ),
             (
                 "import uuid\ndef f():\n    return uuid.uuid1()\n",
+                Risk::ClockAndRandom,
+            ),
+            (
+                "from getpass import getuser\ndef f():\n    return getuser()\n",
+                Risk::SharedState,
+            ),
+            (
+                "from os import getpid\ndef f():\n    return getpid()\n",
+                Risk::SharedState,
+            ),
+            (
+                "from uuid import uuid1\ndef f():\n    return uuid1()\n",
                 Risk::ClockAndRandom,
             ),
         ];

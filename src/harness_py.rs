@@ -747,8 +747,9 @@ def fields_of(instance, ignore=()):
 
 class Capture(io.StringIO):
     """Standard output of one call, and the empty writes in it: `sys.stdout.write("")` leaves no
-    text, so a stream that observes the call sees it and a port's `stdout` string does not.
-    `empty` tells a call that printed nothing from one that never wrote."""
+    text, so a stream that observes the call sees it and a port's `stdout` (a string, or the
+    escape of text JSON cannot hold) does not. `empty` tells a call that printed nothing from one
+    that never wrote."""
 
     empty = 0
 
@@ -1014,7 +1015,8 @@ def same(expected, actual, sort, messages=False):
 
 
 def same_effects(expected, actual, before, now, sort):
-    """Compare the resulting state, even when only one side recorded a change in key order."""
+    """Compare the resulting state, even when only one side recorded a change in key order.
+    `stdout` is text or, when a lone surrogate is in it, the `$utf16`/`$codepoints` escape."""
     for key in ("args_after", "kwargs_after"):
         if key in expected or key in actual:
             want = expected.get(key, before.get(key))
@@ -1361,6 +1363,12 @@ out["literal_stdout_stays_text"] = (
 empty = m.run_case(Toy(), {"fn": "emit", "args": ["empty"]})
 out["empty_stdout_is_empty"] = (
     empty["fx"]["stdout"] == "" and empty["fx"]["stdout_empty"] is True
+)
+out["surrogate_stdout_diff_matches"] = m.same_effects(
+    {"stdout": {"$utf16": [0xdfff]}}, raw["fx"], {}, raw["now"], False
+)
+out["surrogate_stdout_diff_differs"] = not m.same_effects(
+    {"stdout": {"$utf16": [0xdffe]}}, raw["fx"], {}, raw["now"], False
 )
 surr_dict = m.enc({surr: surr})
 pair = chr(0xDC00) + chr(0xD800) + chr(0xDC00)

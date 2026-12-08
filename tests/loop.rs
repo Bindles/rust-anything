@@ -2136,6 +2136,35 @@ fn python_a_lone_surrogate_on_stdout_is_recorded() {
     );
     assert!(cases.contains(r#""stdout": "\\udfff""#), "{cases}");
     assert!(cases.contains(r#""stdout_empty": true"#), "{cases}");
+
+    // A port that writes the same text matches, and one unit changed is called out.
+    let package = dir.join("python/toy_rs");
+    std::fs::create_dir_all(&package).unwrap();
+    let port = |unit: &str| {
+        format!(
+            "import sys\n\n\ndef emit(kind):\n\
+             \x20   text = {{\"raw\": chr(0x{unit}), \"literal\": r\"\\udfff\", \"empty\": \"\"}}[kind]\n\
+             \x20   sys.stdout.write(text)\n\
+             \x20   return kind\n"
+        )
+    };
+    std::fs::write(package.join("__init__.py"), port("dfff")).unwrap();
+    common::mark_built(&dir);
+    let diff = |dir: &Path| {
+        harness::diff(&DiffOptions {
+            crate_dir: dir,
+            module: None,
+            ignore_key_order: false,
+            float_tolerance: None,
+            node_args: &[],
+        })
+        .unwrap()
+    };
+    let matched = diff(&dir);
+    assert_eq!(matched.failed, 0, "{:#?}", matched.mismatches);
+    std::fs::write(package.join("__init__.py"), port("dffe")).unwrap();
+    let wrong = diff(&dir);
+    assert_eq!(wrong.failed, 1, "{:#?}", wrong.mismatches);
     std::fs::remove_dir_all(root).unwrap();
 }
 
