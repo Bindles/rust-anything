@@ -289,6 +289,17 @@ import time
 
 BIG = 2 ** 53
 
+# The values `dec` reads as markers. A dict shaped like one is escaped under `$dict`, so a MongoDB
+# update document `{"$set": {...}}` records and replays as the dict it is.
+MARKERS = {"$undefined", "$num", "$float", "$int", "$tuple", "$set", "$bytes", "$path", "$dict", "$utf16", "$codepoints"}
+
+
+def marker_shaped(v):
+    if len(v) == 1:
+        (key,) = v
+        return key in MARKERS
+    return set(v) == {"$object", "attrs"} and isinstance(v["attrs"], dict)
+
 
 def enc(v, stack=()):
     if v is None or isinstance(v, bool):
@@ -331,7 +342,7 @@ def enc(v, stack=()):
         return {"$bytes": list(bytes(v))}
     if isinstance(v, dict):
         keys = [enc(k, stack) for k in v]
-        if all(isinstance(k, str) for k in keys):
+        if all(isinstance(k, str) for k in keys) and not marker_shaped(v):
             return {k: enc(x, stack) for k, x in zip(keys, v.values())}
         return {"$dict": [[k, enc(x, stack)] for k, x in zip(keys, v.values())]}
     by_value = standard_value(v, stack)
@@ -1131,6 +1142,12 @@ out["surrogate_pair_of_code_points_marker"] = m.enc(pair) == {"$codepoints": [0x
 out["surrogate_pair_of_code_points_decodes"] = m.dec(m.enc(pair)) == pair and m.dec(m.enc(astral)) == astral
 out["surrogate_codepoints_out_of_range_stays_dict"] = m.dec({"$codepoints": [0x110000]}) == {"$codepoints": [0x110000]}
 out["surrogate_dict_key"] = surr_dict == {"$dict": [[encoded, encoded]]} and m.dec(surr_dict) == {surr: surr}
+out["marker_shaped_dict_is_escaped"] = m.enc({"$set": {"name": "x"}}) == {"$dict": [["$set", {"name": "x"}]]}
+out["marker_shaped_dict_round_trips"] = m.dec(m.enc({"$tuple": [1, 2]})) == {"$tuple": [1, 2]}
+out["marker_shaped_object_round_trips"] = m.dec(m.enc({"$object": "Store", "attrs": {"n": 1}})) == {"$object": "Store", "attrs": {"n": 1}}
+out["nested_marker_shaped_dict_is_escaped"] = m.enc({"a": {"$set": [1]}}) == {"a": {"$dict": [["$set", [1]]]}}
+out["plain_dict_stays_plain"] = m.enc({"a": 1}) == {"a": 1}
+out["a_set_still_encodes_as_itself"] = m.enc({1, 2}) == {"$set": [1, 2]}
 print(json.dumps(out))
 "#;
         let output = Command::new(python())

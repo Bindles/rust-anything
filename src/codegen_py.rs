@@ -1138,6 +1138,17 @@ import sys as _sys
 # non-string keys: those travel as markers (see `js.rs`) and come back as Python values.
 _BIG = 2 ** 53
 
+# The values `_dec` reads as markers. A dict shaped like one is escaped under `$dict`, so a
+# MongoDB update document `{"$set": {...}}` crosses as the dict it is.
+_MARKERS = {"$undefined", "$num", "$float", "$int", "$tuple", "$set", "$bytes", "$path", "$dict", "$utf16", "$codepoints"}
+
+
+def _marker_shaped(v):
+    if len(v) == 1:
+        (key,) = v
+        return key in _MARKERS
+    return set(v) == {"$object", "attrs"} and isinstance(v["attrs"], dict)
+
 
 def _enc(v):
     if v is None or isinstance(v, (bool, str)):
@@ -1161,7 +1172,7 @@ def _enc(v):
     if isinstance(v, (bytes, bytearray, memoryview)):
         return {"$bytes": list(bytes(v))}
     if isinstance(v, dict):
-        if all(isinstance(k, str) for k in v):
+        if all(isinstance(k, str) for k in v) and not _marker_shaped(v):
             return {k: _enc(x) for k, x in v.items()}
         return {"$dict": [[_enc(k), _enc(x)] for k, x in v.items()]}
     return {"$repr": repr(v)}
@@ -1474,15 +1485,22 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
             };
             entries.push((key, value));
         }
-        return Ok(if entries.iter().all(|(k, _)| k.is_ok()) {
-            Value::Object(entries.into_iter().filter_map(|(k, v)| Some((k.ok()?, v))).collect::<Map<_, _>>())
-        } else {
-            let pairs: Vec<Value> = entries
+        if entries.iter().all(|(k, _)| k.is_ok()) {
+            let map: Map<String, Value> = entries
                 .into_iter()
-                .map(|(k, v)| Value::Array(vec![k.map_or_else(|k| k, Value::String), v]))
+                .filter_map(|(k, v)| Some((k.ok()?, v)))
                 .collect();
-            marked("$dict", Value::Array(pairs))
-        });
+            return Ok(if escapes_marker(&map) {
+                marked("$dict", pairs(map))
+            } else {
+                Value::Object(map)
+            });
+        }
+        let pairs: Vec<Value> = entries
+            .into_iter()
+            .map(|(k, v)| Value::Array(vec![k.map_or_else(|k| k, Value::String), v]))
+            .collect();
+        return Ok(marked("$dict", Value::Array(pairs)));
     }
     if obj.is_instance_of::<PySet>() || obj.is_instance_of::<PyFrozenSet>() {
         return Ok(marked("$set", Value::Array(items(obj)?)));
@@ -1515,6 +1533,38 @@ pub fn from_py(obj: &Bound<'_, PyAny>) -> Result<Value, String> {
         ])));
     }
     Err(type_error(obj))
+}
+
+/// A dict the Python decoders would read as a marker rather than as a dict: one entry named
+/// like a marker, or the `$object`/`attrs` pair a class instance records as.
+fn escapes_marker(o: &Map<String, Value>) -> bool {
+    const MARKERS: [&str; 11] = [
+        "$undefined",
+        "$num",
+        "$float",
+        "$int",
+        "$tuple",
+        "$set",
+        "$bytes",
+        "$path",
+        "$dict",
+        "$utf16",
+        "$codepoints",
+    ];
+    match o.len() {
+        1 => o.keys().any(|k| MARKERS.contains(&k.as_str())),
+        2 => o.get("$object").is_some() && o.get("attrs").is_some_and(Value::is_object),
+        _ => false,
+    }
+}
+
+/// A dict as `$dict` pairs, which the decoders turn back into the same dict.
+fn pairs(map: Map<String, Value>) -> Value {
+    Value::Array(
+        map.into_iter()
+            .map(|(k, v)| Value::Array(vec![Value::String(k), v]))
+            .collect(),
+    )
 }
 
 /// The file-system bytes of an `os.PathLike` object (`pathlib.Path` and friends), from
@@ -3073,6 +3123,47 @@ print('ok')
             ran.status.success(),
             "{}",
             String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+
+    /// The codec the generated package encodes calls with, run for real: a dict shaped like a
+    /// marker (a MongoDB `{"$set": {...}}` update) must cross as a dict, not as the marker.
+    #[test]
+    fn the_codec_keeps_a_marker_shaped_dict_a_dict() {
+        let dir =
+            std::env::temp_dir().join(format!("rust-anything-codec-py-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("codec.py");
+        std::fs::write(&file, CODEC_PY).unwrap();
+        let script = r#"
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("codec", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+out = {
+    "escaped": m._enc({"$set": {"name": "x"}}) == {"$dict": [["$set", {"name": "x"}]]},
+    "round_trip": m._dec(m._enc({"$tuple": [1, 2]})) == {"$tuple": [1, 2]},
+    "nested": m._enc({"a": {"$set": [1]}}) == {"a": {"$dict": [["$set", [1]]]}},
+    "set_is_a_set": m._enc({1, 2}) == {"$set": [1, 2]},
+}
+print(json.dumps(out))
+"#;
+        let output = std::process::Command::new(crate::harness_py::python())
+            .arg("-c")
+            .arg(script)
+            .arg(&file)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(output.status.success(), "{output:?}");
+        let checks: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&output.stdout).unwrap();
+        for (name, ok) in &checks {
+            assert!(ok.as_bool().unwrap_or(false), "{name}: {checks:?}");
+        }
+        assert!(
+            PYCONV_RS.contains("fn escapes_marker("),
+            "the generated pyconv must escape a marker-shaped dict"
         );
     }
 }
