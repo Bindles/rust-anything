@@ -2021,11 +2021,17 @@ pub(crate) fn settle(opts: &DiffOptions, exact: DiffOutcome) -> Result<DiffOutco
                 )
             });
         let before = outcome.passed;
-        outcome = crate::tolerance::apply(
-            outcome,
-            crate::tolerance::check(t)?,
-            ignores_key_order(opts) || !preserve_key_order,
-        );
+        let tolerance = crate::tolerance::check(t)?;
+        let key_order = ignores_key_order(opts) || !preserve_key_order;
+        // Only a Go replay matches panic text at its own boundary (see `apply_go`).
+        let go = manifest
+            .as_ref()
+            .is_some_and(|m| m.language == crate::lang::Lang::Go);
+        outcome = if go {
+            crate::tolerance::apply_go(outcome, tolerance, key_order)
+        } else {
+            crate::tolerance::apply(outcome, tolerance, key_order)
+        };
         let forgiven = outcome.passed - before;
         outcome.notes.push(format!(
             "float tolerance {t} is on ({}): {forgiven} case{} matched only within it",

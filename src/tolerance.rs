@@ -169,18 +169,38 @@ pub fn line_close(expected: &str, actual: &str, tolerance: f64) -> bool {
     })
 }
 
-/// A diff outcome with the mismatches that are within the tolerance counted as passed.
+/// A diff outcome with the mismatches that are within the tolerance counted as passed. Strings
+/// are compared exactly, so two different panic messages stay a mismatch.
 pub fn apply(
+    outcome: crate::harness::DiffOutcome,
+    tolerance: f64,
+    ignore_key_order: bool,
+) -> crate::harness::DiffOutcome {
+    apply_with(outcome, tolerance, ignore_key_order, false)
+}
+
+/// `apply` for a Go replay: the Go driver matches a panic at the Go boundary without comparing its
+/// text, so the messages may differ there, while the effects after the panic still have to be
+/// within the tolerance and a Rust panic never counts as matched.
+pub fn apply_go(
+    outcome: crate::harness::DiffOutcome,
+    tolerance: f64,
+    ignore_key_order: bool,
+) -> crate::harness::DiffOutcome {
+    apply_with(outcome, tolerance, ignore_key_order, true)
+}
+
+fn apply_with(
     mut outcome: crate::harness::DiffOutcome,
     tolerance: f64,
     ignore_key_order: bool,
+    panic_text_matches: bool,
 ) -> crate::harness::DiffOutcome {
     let before = outcome.mismatches.len();
     outcome.mismatches.retain(|m| {
         let expected = &m["expected"];
         let actual = &m["actual"];
-        if let Some(panic) = actual.get("panic").and_then(Value::as_str) {
-            // Go's driver matches panics at the Go boundary without comparing the message.
+        if panic_text_matches && let Some(panic) = actual.get("panic").and_then(Value::as_str) {
             if panic.contains("Rust panic:") {
                 return true;
             }
@@ -310,6 +330,21 @@ mod tests {
     }
 
     #[test]
+    fn different_panic_messages_are_a_mismatch_outside_go_replay() {
+        let outcome = crate::harness::DiffOutcome {
+            total: 1,
+            failed: 1,
+            mismatches: vec![json!({
+                "expected": {"panic": "first", "value": 1.25},
+                "actual": {"panic": "second", "value": 1.2500000001},
+            })],
+            ..Default::default()
+        };
+        let out = apply(outcome, 1e-9, true);
+        assert_eq!((out.passed, out.failed), (0, 1));
+    }
+
+    #[test]
     fn go_panic_effects_can_match_within_tolerance_but_rust_panics_cannot() {
         let outcome = crate::harness::DiffOutcome {
             total: 4,
@@ -326,7 +361,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let out = apply(outcome, 1e-9, true);
+        let out = apply_go(outcome, 1e-9, true);
         assert_eq!((out.passed, out.failed), (1, 3));
         assert_eq!(out.mismatches[0]["actual"]["args_after"], json!([[1.26]]));
         assert_eq!(out.mismatches[0]["actual"]["panic"], "port");
