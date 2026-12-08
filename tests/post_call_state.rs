@@ -405,6 +405,35 @@ fn python_a_port_that_mutates_and_prints_like_the_original_passes() {
 }
 
 #[test]
+fn python_an_empty_write_is_recorded_and_named_in_diff() {
+    if common::python().is_none() {
+        return;
+    }
+    // The original writes only an empty string: no text reaches the recording, so the call itself
+    // has to be kept, and `diff` has to say that a port's `stdout` cannot show it.
+    let source = PY_SOURCE.replace(
+        "def shout(s: str) -> str:\n    print(s)\n    return s.upper()",
+        "def shout(s: str) -> str:\n    print('', end='')\n    return s.upper()",
+    );
+    assert_ne!(source, PY_SOURCE, "the shout body moved");
+    let p = project("py-empty-write", "m.py", &source, None, Lang::Python);
+    let cases = record(&p, PY_INPUTS);
+    let shouted = case_of(&cases, "shout", 0);
+    assert_eq!(shouted["stdout"], "", "{shouted}");
+    let faithful = PY_FAITHFUL.replace("    sys.stdout.write(s + '\\n')\n", "");
+    assert_ne!(faithful, PY_FAITHFUL, "the stand-in body moved");
+    py_stand_in(&p, &faithful);
+    let outcome = diff(&p);
+    assert_eq!(outcome.failed, 0, "{:#?}", outcome.mismatches);
+    let note = outcome
+        .notes
+        .iter()
+        .find(|n| n.contains("sys.stdout.write"))
+        .unwrap_or_else(|| panic!("no note about the empty write: {:?}", outcome.notes));
+    assert!(note.contains("1 case"), "{note}");
+}
+
+#[test]
 fn python_diff_distinguishes_bool_from_equal_int_in_a_mutated_argument() {
     if common::python().is_none() {
         return;

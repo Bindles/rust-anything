@@ -515,11 +515,14 @@ fn pyo3_lone_surrogates_round_trip_through_utf16_marker() {
              assert m.decode_surrogateescape(b'hi-\\xe9-\\xff') == odd\n\
              assert m.tagged({odd: [mixed, (odd,)]}) == {odd: [mixed, (odd,)]}\n\
              assert m.tagged({'$utf16': 'literal'}) == {'$utf16': 'literal'}\n\
-             assert m.tagged({'$utf16': [97]}) == 'a'\n\
+             # A dict is the dict, even when one key is named like a marker; a set, a tuple or a\n\
+             # lone surrogate is passed as the value itself.\n\
+             assert m.tagged({'$utf16': [97]}) == {'$utf16': [97]}\n\
              for bad in ([70000], [-1], [True], [70000, 'x']):\n\
              \x20   got = m.tagged({'$utf16': bad})\n\
              \x20   assert got == {'$utf16': bad}, (bad, got)\n\
-             assert m.tagged({'$tuple': [1, 'a']}) == (1, 'a')\n\
+             assert m.tagged({'$tuple': [1, 'a']}) == {'$tuple': [1, 'a']}\n\
+             assert m.tagged((1, 'a')) == (1, 'a')\n\
              for same in ({'k': (1, [2, (3, 'x')]), 'n': None}, {1: 'a', 'b': (2,)}, {'one': ({'s'},)},\n\
              \x20            [{'x'}, b'ab', 2 ** 70, -1.5, True], [(i, str(i)) for i in range(3000)]):\n\
              \x20   got = m.tagged(same)\n\
@@ -963,6 +966,82 @@ fn pyo3_dataclass_argument_crosses_as_its_fields() {
         "stdout: {}\nstderr: {}",
         String::from_utf8_lossy(&check.stdout),
         String::from_utf8_lossy(&check.stderr)
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn pyo3_a_dict_shaped_like_a_marker_stays_a_dict() {
+    let Some(python) = common::python() else {
+        return;
+    };
+    let root = project(
+        "pyo3-marker-dict",
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"docs\"\nversion = \"0.1.0\"\n",
+            ),
+            (
+                "docs.py",
+                "def update(name: str) -> dict:\n    return {\"$set\": {\"name\": name}}\n\n\n\
+                 def pair(a: int, b: int) -> dict:\n    return {\"$tuple\": [a, b]}\n\n\n\
+                 def echo(doc: dict) -> dict:\n    return doc\n",
+            ),
+        ],
+    );
+    let header = "#![forbid(unsafe_code)]\n\n";
+    // The recording escapes a dict that would read back as a marker; a port means the dict it
+    // returns, so it writes the escape too, as the TS side does with `$object`.
+    let escaped = format!(
+        "{header}/// Port of `update`.\npub fn update(name: String) -> Result<serde_json::Value, String> {{\n    \
+         Ok(serde_json::json!({{\"$dict\": [[\"$set\", {{\"name\": name}}]]}}))\n}}\n\n\
+         /// Port of `pair`.\npub fn pair(a: i64, b: i64) -> Result<serde_json::Value, String> {{\n    \
+         Ok(serde_json::json!({{\"$dict\": [[\"$tuple\", [a, b]]]}}))\n}}\n\n\
+         /// Port of `echo`.\npub fn echo(doc: serde_json::Value) -> Result<serde_json::Value, String> {{\n    \
+         Ok(doc)\n}}\n"
+    );
+    let ok = build_and_diff(&root, "docs.py", "docs-rs", Kind::Pyo3, &escaped);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+
+    // A caller gets the dict back, and a dict argument reaches the port as itself.
+    let paths = std::env::join_paths([root.join("port/python"), root.to_path_buf()]).unwrap();
+    let check = Command::new(python)
+        .env("PYTHONPATH", paths)
+        .args([
+            "-c",
+            "import docs_rs as m\n\
+             out = m.update('x')\nassert out == {'$set': {'name': 'x'}}, out\n\
+             assert type(out) is dict, type(out)\n\
+             pair = m.pair(1, 2)\nassert pair == {'$tuple': [1, 2]}, pair\n\
+             doc = {'$set': {'a': 1}}\n\
+             back = m.echo(doc)\nassert back == doc, back\n\
+             assert type(back) is dict, type(back)\n",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&check.stdout),
+        String::from_utf8_lossy(&check.stderr)
+    );
+
+    // The bare marker is the set and the tuple, not the dict: a port returning it does not match.
+    let bare = format!(
+        "{header}/// Port of `update`.\npub fn update(name: String) -> Result<serde_json::Value, String> {{\n    \
+         Ok(serde_json::json!({{\"$set\": {{\"name\": name}}}}))\n}}\n\n\
+         /// Port of `pair`.\npub fn pair(a: i64, b: i64) -> Result<serde_json::Value, String> {{\n    \
+         Ok(serde_json::json!({{\"$tuple\": [a, b]}}))\n}}\n\n\
+         /// Port of `echo`.\npub fn echo(doc: serde_json::Value) -> Result<serde_json::Value, String> {{\n    \
+         Ok(doc)\n}}\n"
+    );
+    let bad = build_and_diff(&root, "docs.py", "docs-rs", Kind::Pyo3, &bare);
+    assert_eq!(
+        names_failing(&bad),
+        ["pair", "update"],
+        "{:#?}",
+        bad.mismatches
     );
     std::fs::remove_dir_all(root).unwrap();
 }

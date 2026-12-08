@@ -183,6 +183,15 @@
   `app lift` said "run `app record` first", with no folder, and `app wire` said to run
   `app front-door`, which then sent you back to `app record`. A folder that reads as a library
   still names `app front-door`, which builds a library's front door without a recording.
+- Python: a dict whose one key is named like a recording marker (`{"$set": {"name": "x"}}`, a
+  MongoDB update, or `{"$tuple": [1, 2]}`) is kept as the dict, where the recorder, the generated
+  package and the PyO3 conversion read it back as the set or tuple the marker stands for. It
+  crosses as `{"$dict": [[key, value]]}`, which a port reads and writes the same way, so the value
+  a caller passes, a case records and a port returns are the same dict (#1910).
+- Python `record` keeps a call that writes only an empty string (`sys.stdout.write("")`) as an
+  empty `stdout`, and `diff` notes that a port's `stdout` holds text, so the write leaves nothing
+  to compare and the wrapper does not perform it for a caller whose replaced stream would see it
+  (#1907).
 
 ## 5.2.0 (2026-12-06)
 
