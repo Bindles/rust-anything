@@ -137,6 +137,11 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "slog.Error(",
             "slog.Debug(",
             "slog.Log(",
+            "slog.InfoContext(",
+            "slog.WarnContext(",
+            "slog.ErrorContext(",
+            "slog.DebugContext(",
+            "slog.LogAttrs(",
         ],
         // `printStackTrace()` with no argument writes to standard error (#1755).
         Lang::Java => &["System.out.", "System.err.", ".printStackTrace()"],
@@ -2415,6 +2420,11 @@ mod tests {
         for code in [
             "func F() int { print(1); return 2 }",
             "func F() int { slog.Info(\"x\"); return 2 }",
+            "func F() int { slog.InfoContext(ctx, \"x\"); return 2 }",
+            "func F() int { slog.WarnContext(ctx, \"x\"); return 2 }",
+            "func F() int { slog.ErrorContext(ctx, \"x\"); return 2 }",
+            "func F() int { slog.DebugContext(ctx, \"x\"); return 2 }",
+            "func F() int { slog.LogAttrs(ctx, slog.LevelInfo, \"x\"); return 2 }",
         ] {
             assert!(reason(Lang::Go, &[], code).is_some(), "{code}");
         }

@@ -249,13 +249,13 @@ fn report(
     }
     if !outcome.changed.is_empty() {
         out += &format!(
-            "## Changed upstream\n\nThe original no longer gives what was recorded. If the change is intended, record again (`rust-anything app record {repo}`) and port it.\n"
+            "## Changed upstream\n\nThe original no longer gives what was recorded. If the change is intended, record again (`rust-anything app record {repo}`) and port it; if the recording used `--inputs`, pass the same file again (`--inputs <file>`): without it, the cases that came from it are removed.\n"
         );
         diffs(&mut out, &outcome.changed, original);
     }
     if !outcome.recording.is_empty() {
         out += &format!(
-            "\n## Recording changed\n\nThese cases' files in the recording were edited, marked skipped or removed, so the original was not compared with what `record` wrote, and whether it changed upstream is not known. Restore the files and run `rust-anything app drift {repo}` again, or record them again (`rust-anything app record {repo}`) after checking what the original gives.\n"
+            "\n## Recording changed\n\nThese cases' files in the recording were edited, marked skipped or removed, so the original was not compared with what `record` wrote, and whether it changed upstream is not known. Restore the files and run `rust-anything app drift {repo}` again, or record them again (`rust-anything app record {repo}`) after checking what the original gives; if the recording used `--inputs`, pass the same file again (`--inputs <file>`), or the cases that came from it are removed.\n"
         );
         diffs(&mut out, &outcome.recording, original);
     }
@@ -406,6 +406,14 @@ mod tests {
         assert!(text.contains("## Changed upstream\n"), "{text}");
         assert!(
             text.contains("record again (`rust-anything app record cli`) and port it"),
+            "{text}"
+        );
+        assert!(
+            text.contains("pass the same file again (`--inputs <file>`)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("the cases that came from it are removed"),
             "{text}"
         );
         assert!(

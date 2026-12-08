@@ -440,8 +440,9 @@ rust-anything app drift . --build ./target/release/tcli  # or any build
 
 It writes `rust/app-cases/drift-report.md` (with a diff per case, and the same stable paths as
 `replay-report.md`, so CI can commit it), leaves `replay-report.md` as it was, and exits 1 on any
-change. After a change upstream: `app record` again (it adds the new examples), then port what
-changed until `app replay` passes. Libraries are not covered: for units, `map --check` exits 1
+change. After a change upstream: `app record` again (it adds the new examples; if you recorded
+with `--inputs`, pass the same file again, or the cases that came from it are removed), then port
+what changed until `app replay` passes. Libraries are not covered: for units, `map --check` exits 1
 while any recording is stale (see [How it works](how-it-works.md#keep-up-with-the-original)).
 
 To check every week and on demand, in GitHub Actions:

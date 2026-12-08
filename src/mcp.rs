@@ -1941,7 +1941,7 @@ fn call(name: &str, args: &Value) -> Result<Value> {
                 "schema": crate::state::schema("explore"),
                 "classes": graphs,
                 "summaries": graphs.iter().map(crate::explore::Graph::summary).collect::<Vec<_>>(),
-                "lines": graphs.iter().map(|g| crate::explore::summary_line(&g.summary())).collect::<Vec<_>>(),
+                "lines": graphs.iter().map(|g| crate::explore::own_summary_line(&g.summary())).collect::<Vec<_>>(),
             })
         }
         "fuzz" => {

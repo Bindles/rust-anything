@@ -2072,6 +2072,74 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
 }
 
 #[test]
+fn python_a_lone_surrogate_on_stdout_is_recorded() {
+    let Some(_python) = common::python() else {
+        return;
+    };
+    let root =
+        std::env::temp_dir().join(format!("rust-anything-py-surrogate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("pyproject.toml"),
+        "[project]\nname = \"toy\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("toy.py"),
+        "import sys\n\n\n\
+         def emit(kind: str) -> str:\n\
+         \x20   text = {\"raw\": chr(0xdfff), \"literal\": r\"\\udfff\", \"empty\": \"\"}[kind]\n\
+         \x20   sys.stdout.write(text)\n\
+         \x20   return kind\n",
+    )
+    .unwrap();
+    let dir = root.join("port");
+    bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "toy.py",
+        kind: Some(Kind::Pyo3),
+        out: Some(dir.clone()),
+        name: Some("toy-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: None,
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    let inputs = root.join("inputs.jsonl");
+    std::fs::write(
+        &inputs,
+        "{\"fn\":\"emit\",\"args\":[\"raw\"]}\n\
+         {\"fn\":\"emit\",\"args\":[\"literal\"]}\n\
+         {\"fn\":\"emit\",\"args\":[\"empty\"]}\n",
+    )
+    .unwrap();
+    let recorded = harness::record(&RecordOptions {
+        crate_dir: &dir,
+        count: 0,
+        inputs: Some(&inputs),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    // The raw call is recorded, not dropped: its text crosses as the value escape would.
+    assert_eq!(recorded.cases, 3);
+    let cases = std::fs::read_to_string(dir.join(harness::CASES)).unwrap();
+    assert!(
+        cases.contains(r#""stdout": {"$utf16": [57343]}"#),
+        "{cases}"
+    );
+    assert!(cases.contains(r#""stdout": "\\udfff""#), "{cases}");
+    assert!(cases.contains(r#""stdout_empty": true"#), "{cases}");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn module_is_refused_for_a_python_crate() {
     let root = std::env::temp_dir().join(format!(
         "rust-anything-module-python-{}",

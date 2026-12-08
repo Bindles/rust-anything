@@ -816,9 +816,11 @@ def post_state(args, kwargs, before, buffer):
     printed = buffer.getvalue() if buffer is not None else ""
     # An empty write is kept aside (`stdout_empty`) and, when it printed nothing, as an empty
     # `stdout`: a port's `stdout: &mut String` cannot show that the call happened, and `diff`
-    # says so rather than passing it silently.
+    # says so rather than passing it silently. A lone surrogate has no UTF-8 form, so the text
+    # goes through the same escape as a value (the JSONL write is UTF-8), and `diff` compares the
+    # two texts by it.
     if printed or (buffer is not None and buffer.empty):
-        fx["stdout"] = printed
+        fx["stdout"] = enc_str(printed)
     if buffer is not None and buffer.empty:
         fx["stdout_empty"] = True
     return fx, now
@@ -1343,6 +1345,23 @@ out["surrogate_json_is_utf8"] = bool(json.dumps(encoded, ensure_ascii=False).enc
 out["surrogate_decodes"] = m.dec(encoded) == surr
 out["surrogate_empty_utf16"] = m.dec({"$utf16": []}) == ""
 out["surrogate_non_list_stays_dict"] = m.dec({"$utf16": "literal"}) == {"$utf16": "literal"}
+class Toy:
+    def emit(self, kind):
+        text = {"raw": chr(0xdfff), "literal": r"\udfff", "empty": ""}[kind]
+        sys.stdout.write(text)
+        return kind
+raw = m.run_case(Toy(), {"fn": "emit", "args": ["raw"]})
+out["surrogate_stdout_is_encoded"] = raw["fx"]["stdout"] == {"$utf16": [0xdfff]}
+out["surrogate_stdout_json_is_utf8"] = bool(
+    json.dumps(raw, ensure_ascii=False).encode("utf-8")
+)
+out["literal_stdout_stays_text"] = (
+    m.run_case(Toy(), {"fn": "emit", "args": ["literal"]})["fx"]["stdout"] == r"\udfff"
+)
+empty = m.run_case(Toy(), {"fn": "emit", "args": ["empty"]})
+out["empty_stdout_is_empty"] = (
+    empty["fx"]["stdout"] == "" and empty["fx"]["stdout_empty"] is True
+)
 surr_dict = m.enc({surr: surr})
 pair = chr(0xDC00) + chr(0xD800) + chr(0xDC00)
 astral = chr(0xDC00) + chr(0x10000)

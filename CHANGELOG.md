@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- `analyze` reads the same environment calls `bridge` keeps: Python's `os.getpid`,
+  `getpass.getuser`, `tempfile.gettempdir`, `os.getlogin`, `os.getuid`, `os.getgid`,
+  `os.cpu_count`, `multiprocessing.cpu_count`, `platform.node`, `os.path.abspath` and
+  `uuid.uuid1()`, and TS/JS's `os.cpus()`, `os.availableParallelism()`, `process.pid` and
+  `process.ppid`, are a risk instead of a unit that looks ready (#1921, #1922).
+- Go's `slog.InfoContext(`, `slog.WarnContext(`, `slog.ErrorContext(`, `slog.DebugContext(` and
+  `slog.LogAttrs(` count as printing, so `bridge` keeps those functions in Go as it does with
+  `slog.Info(` (#1923).
+- `explore`'s report names the flags `explore` takes (`--states`, `--depth`); the note a recording
+  prints keeps `record`'s `--explore-states`/`--explore-depth`, and a depth bound of one says
+  "1 call" (#1930).
+- `app drift`'s report says to pass the same `--inputs` file when the recording used one: without
+  it, recording again removes every case that came from it (#1932).
+- Python `record` keeps a call that writes a lone surrogate to stdout. The text crosses as
+  `$utf16`/`$codepoints`, as a value does, so the JSONL write stays UTF-8 and `diff` compares the
+  two texts (#1906).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`

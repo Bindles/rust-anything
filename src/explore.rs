@@ -1219,7 +1219,7 @@ impl Graph {
     pub fn report(&self) -> String {
         let mut out = String::new();
         let summary = self.summary();
-        let _ = writeln!(out, "{}", summary_line(&summary));
+        let _ = writeln!(out, "{}", own_summary_line(&summary));
         let _ = writeln!(
             out,
             "  calls tried from every state: {} ({}); constructors: {}",
@@ -1280,7 +1280,18 @@ impl Graph {
     }
 }
 
+/// The line `explore` prints, naming its own `--states` and `--depth`.
+pub fn own_summary_line(s: &Summary) -> String {
+    summary_line_flags(s, "--states", "--depth")
+}
+
+/// The line a recording's note prints, naming `record`'s `--explore-states` and
+/// `--explore-depth`.
 pub fn summary_line(s: &Summary) -> String {
+    summary_line_flags(s, "--explore-states", "--explore-depth")
+}
+
+fn summary_line_flags(s: &Summary, states_flag: &str, depth_flag: &str) -> String {
     let mut text = format!(
         "{}: {} state{}, {} transition{}, reached by up to {} call{}; {} scenario{} take{} ",
         s.class,
@@ -1318,12 +1329,14 @@ pub fn summary_line(s: &Summary) -> String {
             "; {}",
             match bound {
                 Bound::States => format!(
-                    "stopped at {} states (`--explore-states`): more states exist",
-                    s.bounds.states
+                    "stopped at {} state{} (`{states_flag}`): more states exist",
+                    s.bounds.states,
+                    plural(s.bounds.states)
                 ),
                 Bound::Depth => format!(
-                    "stopped at {} calls (`--explore-depth`): deeper states were not looked for",
-                    s.bounds.depth
+                    "stopped at {} call{} (`{depth_flag}`): deeper states were not looked for",
+                    s.bounds.depth,
+                    plural(s.bounds.depth)
                 ),
                 Bound::Runs => format!("stopped after {MAX_RUNS} runs of the original"),
             }
@@ -2393,7 +2406,19 @@ mod tests {
         );
         assert_eq!(graph.deepest, 1);
         assert_eq!(graph.stopped_by, vec![Bound::Depth]);
+        assert!(graph.report().contains("`--depth`"), "{}", graph.report());
+        assert!(
+            graph.report().contains("stopped at 1 call "),
+            "{}",
+            graph.report()
+        );
+        assert!(
+            !graph.report().contains("`--explore-depth`"),
+            "{}",
+            graph.report()
+        );
         assert!(summary_line(&graph.summary()).contains("`--explore-depth`"));
+        assert!(!summary_line(&graph.summary()).contains("`--depth`"));
     }
 
     #[test]
