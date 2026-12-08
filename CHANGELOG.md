@@ -187,7 +187,11 @@
   MongoDB update, or `{"$tuple": [1, 2]}`) is kept as the dict, where the recorder, the generated
   package and the PyO3 conversion read it back as the set or tuple the marker stands for. It
   crosses as `{"$dict": [[key, value]]}`, which a port reads and writes the same way, so the value
-  a caller passes, a case records and a port returns are the same dict. A dict that is exactly the
+  a caller passes, a case records and a port returns are the same dict. A marker is read only when
+  its value has the marker's shape, so `{"$set": {...}}` is the dict even bare and a port written
+  against an older recording still agrees with a new one; `{"$set": [...]}` stays a set. A dict
+  that could be the marker it looks like (`{"$tuple": [1, 2]}`) cannot be told apart in a recording
+  made before the escape, and `diff` says to record the cases again. A dict that is exactly the
   `{"$object": ..., "attrs": ...}` pair a class instance records as is left alone, since a port
   has no class to build and writes that pair (#1910).
 - Python `record` keeps a call that writes an empty string (`sys.stdout.write("")`) with

@@ -1918,10 +1918,56 @@ pub fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
     })
 }
 
+/// Whether `inner` is a value the marker of `key` reads. A dict shaped like a marker whose value
+/// is not is the dict: `{"$set": {"name": "x"}}` is a MongoDB update, not a set, and a port that
+/// returns it writes the dict an older recording holds in that spelling.
+fn fits(key: &str, inner: &Value) -> bool {
+    match key {
+        "$undefined" => true,
+        "$tuple" | "$set" => inner.is_array(),
+        "$bytes" => inner
+            .as_array()
+            .is_some_and(|items| items.iter().all(|b| b.as_u64().is_some_and(|b| b <= 255))),
+        "$dict" => inner.as_array().is_some_and(|pairs| {
+            pairs
+                .iter()
+                .all(|pair| pair.as_array().is_some_and(|pair| pair.len() == 2))
+        }),
+        "$int" => inner.as_str().is_some_and(|text| {
+            let text = text.trim();
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+        }),
+        "$float" => inner.as_str().is_some_and(|text| text.parse::<f64>().is_ok()),
+        "$num" => matches!(inner.as_str(), Some("NaN" | "Infinity" | "-Infinity" | "-0")),
+        "$path" => {
+            inner.is_string()
+                || inner
+                    .get("$bytes")
+                    .and_then(Value::as_array)
+                    .is_some_and(|bytes| bytes.iter().all(|b| b.as_u64().is_some_and(|b| b <= 255)))
+        }
+        "$utf16" => inner
+            .as_array()
+            .is_some_and(|units| units.iter().all(|u| u.as_u64().is_some_and(|u| u <= 0xFFFF))),
+        "$codepoints" => inner.as_array().is_some_and(|points| {
+            points
+                .iter()
+                .all(|c| c.as_u64().is_some_and(|c| c <= 0x10FFFF))
+        }),
+        _ => false,
+    }
+}
+
 /// A one-entry object: a marker's Python value, or a dict with that entry.
 fn entry(py: Python<'_>, key: &str, inner: &Value) -> PyResult<Py<PyAny>> {
     let list = |items: &[Value]| -> PyResult<Vec<Py<PyAny>>> { items.iter().map(|x| to_py(py, x)).collect() };
     let items = || inner.as_array().map(Vec::as_slice).unwrap_or_default();
+    if !fits(key, inner) {
+        let dict = PyDict::new(py);
+        dict.set_item(key, to_py(py, inner)?)?;
+        return Ok(dict.into_any().unbind());
+    }
     Ok(match key {
         "$tuple" => PyTuple::new(py, items().iter().map(Item))?.into_any().unbind(),
         "$set" => PySet::new(py, list(items())?)?.into_any().unbind(),

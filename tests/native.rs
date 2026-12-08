@@ -1057,7 +1057,9 @@ fn pyo3_a_dict_shaped_like_a_marker_stays_a_dict() {
         String::from_utf8_lossy(&check.stderr)
     );
 
-    // The bare marker is the set and the tuple, not the dict: a port returning it does not match.
+    // A bare marker is read as the marker only when its value fits it: `{"$tuple": [a, b]}` is
+    // the tuple, so `pair` does not match the recorded dict; `{"$set": {...}}` cannot be a set,
+    // so it is the dict, and `update` matches the recording that holds `$dict`.
     let bare = format!(
         "{header}/// Port of `update`.\npub fn update(name: String) -> Result<serde_json::Value, String> {{\n    \
          Ok(serde_json::json!({{\"$set\": {{\"name\": name}}}}))\n}}\n\n\
@@ -1067,11 +1069,24 @@ fn pyo3_a_dict_shaped_like_a_marker_stays_a_dict() {
          Ok(doc)\n}}\n"
     );
     let bad = build_and_diff(&root, "docs.py", "docs-rs", Kind::Pyo3, &bare);
-    assert_eq!(
-        names_failing(&bad),
-        ["pair", "update"],
-        "{:#?}",
-        bad.mismatches
+    assert_eq!(names_failing(&bad), ["pair"], "{:#?}", bad.mismatches);
+    // What cannot be the marker reaches the caller as the dict, not as a set of its keys.
+    let paths = std::env::join_paths([root.join("port/python"), root.to_path_buf()]).unwrap();
+    let check = Command::new(python)
+        .env("PYTHONPATH", paths)
+        .args([
+            "-c",
+            "import docs_rs as m\n\
+             out = m.update('x')\nassert out == {'$set': {'name': 'x'}}, out\n\
+             assert type(out) is dict, type(out)\n",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&check.stdout),
+        String::from_utf8_lossy(&check.stderr)
     );
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -80,7 +80,7 @@ Types are read from the hints. `typing.` and quotes around a forward reference a
 | `Optional[int]`, `int \| None` | `Option<i64>` | |
 | `list[int \| None]` | `Vec<Option<i64>>` | |
 | `dict[str, float]`, `Mapping[str, float]` | `serde_json::Value` | |
-| `dict[int, str]`, `dict` | `serde_json::Value` | a dict with one key named like a marker (`{"$set": {...}}`) is still the dict: a caller's reaches the port as `{"$dict": [[key, value]]}`, which a port that means such a dict reads and writes the same way; a `set`, a tuple or a lone surrogate is passed as the value itself, and a dict that is exactly the `{"$object": ..., "attrs": ...}` pair a class instance records as is read as that instance |
+| `dict[int, str]`, `dict` | `serde_json::Value` | a dict with one key named like a marker (`{"$set": {...}}`) is still the dict: a caller's reaches the port as `{"$dict": [[key, value]]}`, which a port that means such a dict reads and writes the same way; a marker is read only when its value has the marker's shape, so `{"$set": {...}}` is the dict and `{"$set": [...]}` is a set; a port that writes the bare `{"$set": {...}}` returns that dict; a `set`, a tuple or a lone surrogate is passed as the value itself, and a dict that is exactly the `{"$object": ..., "attrs": ...}` pair a class instance records as is read as that instance |
 | `tuple[int, int]`, `set[str]`, `frozenset[str]` | `serde_json::Value` | |
 | `int \| str`, `Union[int, str]` | `serde_json::Value` | |
 | `Literal['a', 'b']` | `String` | |

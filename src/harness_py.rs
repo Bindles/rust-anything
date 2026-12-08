@@ -300,6 +300,47 @@ def marker_shaped(v):
     return len(v) == 1 and next(iter(v)) in MARKERS
 
 
+def marker_value(key, inner):
+    """Whether `inner` is a value the marker of `key` reads. A dict shaped like a marker whose
+    value is not is the dict: `{"$set": {"name": "x"}}` is a MongoDB update, not a set, and an
+    older recording holds that dict in this spelling, where a new one holds `$dict`."""
+    if key == "$undefined":
+        return True
+    if key in ("$tuple", "$set"):
+        return isinstance(inner, list)
+    if key == "$bytes":
+        return isinstance(inner, list) and all(isinstance(b, int) and not isinstance(b, bool) and 0 <= b <= 255 for b in inner)
+    if key == "$dict":
+        return isinstance(inner, list) and all(isinstance(pair, list) and len(pair) == 2 for pair in inner)
+    if key == "$int":
+        if not isinstance(inner, str):
+            return False
+        text = inner.strip()
+        digits = text[1:] if text[:1] in ("+", "-") else text
+        return digits.isascii() and digits.isdigit()
+    if key == "$float":
+        if not isinstance(inner, str):
+            return False
+        try:
+            float(inner)
+        except ValueError:
+            return False
+        return True
+    if key == "$num":
+        return inner in ("NaN", "Infinity", "-Infinity", "-0")
+    if key == "$path":
+        return isinstance(inner, str) or (
+            isinstance(inner, dict)
+            and isinstance(inner.get("$bytes"), list)
+            and all(isinstance(b, int) and not isinstance(b, bool) and 0 <= b <= 255 for b in inner["$bytes"])
+        )
+    if key == "$utf16":
+        return isinstance(inner, list) and all(isinstance(u, int) and not isinstance(u, bool) and 0 <= u <= 0xFFFF for u in inner)
+    if key == "$codepoints":
+        return isinstance(inner, list) and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 0x10FFFF for c in inner)
+    return False
+
+
 def enc(v, stack=()):
     if v is None or isinstance(v, bool):
         return v
@@ -407,6 +448,8 @@ def dec(v):
         return v
     if len(v) == 1:
         (key, inner), = v.items()
+        if key in MARKERS and not marker_value(key, inner):
+            return {key: dec(inner)}
         if key == "$undefined":
             return None
         if key == "$num":
@@ -427,15 +470,42 @@ def dec(v):
             return pathlib.Path(inner)
         if key == "$dict":
             return {dec(k): dec(x) for k, x in inner}
-        if key == "$utf16" and isinstance(inner, list) and all(isinstance(u, int) and not isinstance(u, bool) and 0 <= u <= 0xFFFF for u in inner):
+        if key == "$utf16":
             return b"".join(u.to_bytes(2, "little") for u in inner).decode("utf-16-le", "surrogatepass")
-        if key == "$codepoints" and isinstance(inner, list) and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 0x10FFFF for c in inner):
+        if key == "$codepoints":
             return "".join(chr(c) for c in inner)
     if set(v) == {"$object", "attrs"} and isinstance(v["attrs"], dict):
         cls = dataclass_named(v["$object"])
         if cls is not None:
             return cls(**{k: dec(x) for k, x in v["attrs"].items()})
     return {k: dec(x) for k, x in v.items()}
+
+
+def spoken(v):
+    """The dict a bare marker-shaped dict means when the marker's own value has another shape:
+    an older recording holds `{"$set": {...}}` where a new one holds `{"$dict": ...}`, and both
+    are the dict the original returned. A value the marker reads is left as the marker."""
+    if isinstance(v, list):
+        return [spoken(x) for x in v]
+    if isinstance(v, dict):
+        if len(v) == 1:
+            (key, inner), = v.items()
+            if key in MARKERS and not marker_value(key, inner):
+                return {"$dict": [[key, spoken(inner)]]}
+        return {k: spoken(x) for k, x in v.items()}
+    return v
+
+
+def old_marker_pair(expected, actual):
+    """The recording holds the bare marker where the port wrote the escaped dict, and both say
+    the same thing: it was made before a dict shaped like a marker was escaped, so it cannot say
+    whether the original returned that dict or the marker."""
+    if not isinstance(expected, dict) or len(expected) != 1 or not isinstance(actual, dict):
+        return False
+    (key, inner), = expected.items()
+    if key not in MARKERS or not marker_value(key, inner):
+        return False
+    return actual == {"$dict": [[key, inner]]}
 
 
 def dataclass_named(name):
@@ -904,7 +974,7 @@ def same(expected, actual, sort, messages=False):
         if not messages and error_type(actual["error"]) == error_type(expected["error"]):
             return True
         return actual["error"].startswith("TypeError: argument '")
-    return canon(expected.get("ok"), sort) == canon(actual.get("ok"), sort)
+    return canon(spoken(expected.get("ok")), sort) == canon(spoken(actual.get("ok")), sort)
 
 
 def same_effects(expected, actual, before, now, sort):
@@ -912,7 +982,7 @@ def same_effects(expected, actual, before, now, sort):
     for key in ("args_after", "kwargs_after"):
         if key in expected or key in actual:
             want = expected.get(key, before.get(key))
-            if canon(want, sort) != canon(now.get(key), sort):
+            if canon(spoken(want), sort) != canon(spoken(now.get(key)), sort):
                 return False
     return expected.get("stdout", "") == actual.get("stdout", "")
 
@@ -930,6 +1000,7 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
     messages = error_text == "messages"
     summary = {"total": 0, "passed": 0, "failed": 0, "missing": [], "mismatches": [], "legacy_cases": 0}
     empty_writes = 0
+    ambiguous = 0
     for index, line in enumerate(open(cases_path, encoding="utf-8")):
         if not line.strip():
             continue
@@ -955,6 +1026,8 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
             now = got.pop("now", {})
             ok = same(expected, got, sort, messages)
             actual = got
+            if not ok and old_marker_pair(c.get("ok"), got.get("ok")):
+                ambiguous += 1
             if c.get("post"):
                 wanted = {k: c[k] for k in ("args_after", "kwargs_after", "stdout") if k in c}
                 expected.update(wanted)
@@ -979,11 +1052,20 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
         else:
             summary["failed"] += 1
             summary["mismatches"].append({"fn": name_, "args": shown_args(c), "expected": expected, "actual": actual})
+    notes = []
     if empty_writes:
         plural = "" if empty_writes == 1 else "s"
-        summary["notes"] = [
+        notes.append(
             f'{empty_writes} case{plural} wrote an empty string (`sys.stdout.write("")`): a port\'s `stdout` string holds text, not the calls that wrote it, so the empty write leaves nothing to compare, and the wrapper does not perform it for a caller whose replaced stream would see the write'
-        ]
+        )
+    if ambiguous:
+        plural = "" if ambiguous == 1 else "s"
+        verb = "holds" if ambiguous == 1 else "hold"
+        notes.append(
+            f'{ambiguous} older case{plural} {verb} a dict in the bare marker spelling: the recording cannot say whether the original returned that dict or the marker, while the port returned the dict, so record the cases again to compare them'
+        )
+    if notes:
+        summary["notes"] = notes
     json.dump(summary, open(out_path, "w", encoding="utf-8"), ensure_ascii=False)
 
 

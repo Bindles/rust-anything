@@ -1856,6 +1856,160 @@ fn python_modules_bridge_record_and_diff() {
 }
 
 #[test]
+fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
+    let Some(_python) = common::python() else {
+        return;
+    };
+    let root = std::env::temp_dir().join(format!(
+        "rust-anything-py-marker-dict-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("pyproject.toml"),
+        "[project]\nname = \"docs\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("docs.py"),
+        "def update(name: str) -> dict:\n    return {\"$set\": {\"name\": name}}\n\n\n\
+         def echo(doc: dict) -> dict:\n    return doc\n\n\n\
+         def twin(a: int, b: int) -> dict:\n    return {\"$tuple\": [a, b]}\n",
+    )
+    .unwrap();
+    let dir = root.join("port");
+    let bridged = bridge::bridge(&bridge::Options {
+        root: &root,
+        unit: "docs.py",
+        kind: Some(Kind::Pyo3),
+        out: Some(dir.clone()),
+        name: Some("docs-rs".into()),
+        force: false,
+        keep: Vec::new(),
+        lang: None,
+        batch: Vec::new(),
+        as_json: Vec::new(),
+        allocator: Default::default(),
+    })
+    .unwrap();
+    assert_eq!(bridged.exports.len(), 3, "{bridged:?}");
+    let inputs = root.join("inputs.jsonl");
+    std::fs::write(
+        &inputs,
+        "{\"fn\":\"update\",\"args\":[\"x\"]}\n\
+         {\"fn\":\"echo\",\"args\":[{\"$set\":{\"a\":1}}]}\n\
+         {\"fn\":\"twin\",\"args\":[1,2]}\n",
+    )
+    .unwrap();
+    let recorded = harness::record(&RecordOptions {
+        crate_dir: &dir,
+        count: 0,
+        inputs: Some(&inputs),
+        module: None,
+        resolve_from: None,
+        node_args: &[],
+        sandbox: false,
+    })
+    .unwrap();
+    assert_eq!(recorded.cases, 3);
+    let new = std::fs::read_to_string(dir.join(harness::CASES)).unwrap();
+    // The original returned the dict, so the case holds the dict, not the set the marker stands for.
+    assert!(
+        new.contains(r#""ok": {"$dict": [["$set", {"name": "x"}]]}"#),
+        "{new}"
+    );
+    assert!(
+        new.contains(r#""ok": {"$dict": [["$tuple", [1, 2]]]}"#),
+        "{new}"
+    );
+    // An input written in the old spelling is replayed as the dict it is.
+    assert!(new.contains(r#"{"$set": {"a": 1}}"#), "{new}");
+
+    let package = dir.join("python/docs_rs");
+    std::fs::create_dir_all(&package).unwrap();
+    // A port written against an older recording returns the bare marker-shaped dict.
+    let old_port = "def update(name):\n    return {'$set': {'name': name}}\n\n\n\
+                    def echo(doc):\n    return doc\n\n\n\
+                    def twin(a, b):\n    return {'$tuple': [a, b]}\n";
+    std::fs::write(package.join("__init__.py"), old_port).unwrap();
+    common::mark_built(&dir);
+    let diff = |dir: &Path| {
+        harness::diff(&DiffOptions {
+            crate_dir: dir,
+            module: None,
+            ignore_key_order: false,
+            float_tolerance: None,
+            node_args: &[],
+        })
+        .unwrap()
+    };
+    let matched = diff(&dir);
+    assert_eq!(matched.failed, 0, "{:#?}", matched.mismatches);
+
+    // A set is not the dict: a port that writes the marker the dict looks like is wrong.
+    std::fs::write(
+        package.join("__init__.py"),
+        "def update(name):\n    return {'$set': ['name']}\n\n\n\
+         def echo(doc):\n    return doc\n\n\n\
+         def twin(a, b):\n    return {'$tuple': [a, b]}\n",
+    )
+    .unwrap();
+    let wrong = diff(&dir);
+    let failing: Vec<&str> = wrong
+        .groups
+        .iter()
+        .filter_map(|g| g.function.as_deref())
+        .collect();
+    assert_eq!(failing, ["update"], "{:#?}", wrong.mismatches);
+
+    // An older recording holds the dicts in the old spelling. What cannot be the marker (`$set`
+    // with an object) is the dict and still agrees; a dict that could be the marker (`$tuple`
+    // with a list) cannot be told apart, and the verdict says so rather than passing or failing
+    // without a word.
+    std::fs::write(package.join("__init__.py"), old_port).unwrap();
+    let old = new
+        .replace(
+            r#"{"$dict": [["$set", {"name": "x"}]]}"#,
+            r#"{"$set": {"name": "x"}}"#,
+        )
+        .replace(
+            r#"{"$dict": [["$set", {"a": 1}]]}"#,
+            r#"{"$set": {"a": 1}}"#,
+        )
+        .replace(
+            r#"{"$dict": [["$tuple", [1, 2]]]}"#,
+            r#"{"$tuple": [1, 2]}"#,
+        );
+    assert_ne!(old, new, "the case moved");
+    std::fs::write(dir.join(harness::CASES), &old).unwrap();
+    let legacy = diff(&dir);
+    let failing: Vec<&str> = legacy
+        .groups
+        .iter()
+        .filter_map(|g| g.function.as_deref())
+        .collect();
+    assert_eq!(failing, ["twin"], "{:#?}", legacy.mismatches);
+    assert!(
+        legacy
+            .notes
+            .iter()
+            .any(|n| n.contains("record the cases again")),
+        "{:?}",
+        legacy.notes
+    );
+    assert!(
+        legacy
+            .notes
+            .iter()
+            .any(|n| n.contains("1 older case holds")),
+        "{:?}",
+        legacy.notes
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn module_is_refused_for_a_python_crate() {
     let root = std::env::temp_dir().join(format!(
         "rust-anything-module-python-{}",
