@@ -449,6 +449,41 @@ fn python_an_empty_write_is_recorded_and_named_in_diff() {
 }
 
 #[test]
+fn python_an_empty_write_beside_printed_text_is_recorded_too() {
+    if common::python().is_none() {
+        return;
+    }
+    // The call prints text after the empty write, so `stdout` holds the text alone: the write
+    // itself is kept aside, and `diff` names it even though a port's text matches.
+    let source = format!(
+        "import sys\n{}",
+        PY_SOURCE.replace(
+            "def shout(s: str) -> str:\n    print(s)\n    return s.upper()",
+            "def shout(s: str) -> str:\n    sys.stdout.write('')\n    print(s)\n    return s.upper()",
+        )
+    );
+    assert_ne!(
+        source,
+        format!("import sys\n{PY_SOURCE}"),
+        "the shout body moved"
+    );
+    let p = project("py-empty-write-mixed", "m.py", &source, None, Lang::Python);
+    let cases = record(&p, PY_INPUTS);
+    let shouted = case_of(&cases, "shout", 0);
+    assert_eq!(shouted["stdout"], "hi\n", "{shouted}");
+    assert_eq!(shouted["stdout_empty"], true, "{shouted}");
+    py_stand_in(&p, PY_FAITHFUL);
+    let outcome = diff(&p);
+    assert_eq!(outcome.failed, 0, "{:#?}", outcome.mismatches);
+    let note = outcome
+        .notes
+        .iter()
+        .find(|n| n.contains("sys.stdout.write"))
+        .unwrap_or_else(|| panic!("no note about the empty write: {:?}", outcome.notes));
+    assert!(note.contains("1 case"), "{note}");
+}
+
+#[test]
 fn python_diff_distinguishes_bool_from_equal_int_in_a_mutated_argument() {
     if common::python().is_none() {
         return;

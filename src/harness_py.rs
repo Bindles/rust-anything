@@ -642,14 +642,18 @@ def fields_of(instance, ignore=()):
 
 
 class Capture(io.StringIO):
-    """Standard output of one call, and whether it was written at all: `sys.stdout.write("")`
-    leaves no text, so a stream that observes the call sees it and a port's `stdout` string does
-    not. The writer count is what tells the two apart in the recording."""
+    """Standard output of one call, and how it was written: `sys.stdout.write("")` leaves no
+    text, so a stream that observes the call sees it and a port's `stdout` string does not.
+    `writes` tells a call that printed nothing from one that never wrote, and `empty` counts
+    the empty writes, whether or not the call printed something else after them."""
 
     writes = 0
+    empty = 0
 
     def write(self, text):
         self.writes += 1
+        if not text:
+            self.empty += 1
         return super().write(text)
 
 
@@ -709,10 +713,13 @@ def post_state(args, kwargs, before, buffer):
     # The encoding distinguishes True from 1 and retains dictionary insertion order.
     fx = {key: value for key, value in now.items() if canon(value, False) != canon(before[key], False)}
     printed = buffer.getvalue() if buffer is not None else ""
-    # An empty write is kept as an empty `stdout`: a port's `stdout: &mut String` cannot show
-    # that the call happened, and `diff` says so rather than passing it silently.
+    # An empty write is kept aside (`stdout_empty`) and, when it printed nothing, as an empty
+    # `stdout`: a port's `stdout: &mut String` cannot show that the call happened, and `diff`
+    # says so rather than passing it silently.
     if printed or (buffer is not None and buffer.writes):
         fx["stdout"] = printed
+    if buffer is not None and buffer.empty:
+        fx["stdout_empty"] = True
     return fx, now
 
 
@@ -963,7 +970,7 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
                         expected[key] = before.get(key)
                 if "stdout" in wanted and "stdout" not in actual:
                     actual["stdout"] = ""
-                if "stdout" in wanted and wanted["stdout"] == "":
+                if c.get("stdout_empty") or wanted.get("stdout") == "":
                     empty_writes += 1
                 ok = ok and same_effects(wanted, fx, before, now, sort)
             else:
@@ -976,7 +983,7 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
     if empty_writes:
         plural = "" if empty_writes == 1 else "s"
         summary["notes"] = [
-            f'{empty_writes} case{plural} called `sys.stdout.write("")` and printed nothing: a port\'s `stdout` string holds text, so the call leaves nothing to compare, and the wrapper does not perform it for a caller whose replaced stream would see the write'
+            f'{empty_writes} case{plural} called `sys.stdout.write("")`: a port\'s `stdout` string holds text, not the calls that wrote it, so the empty write leaves nothing to compare, and the wrapper does not perform it for a caller whose replaced stream would see the write'
         ]
     json.dump(summary, open(out_path, "w", encoding="utf-8"), ensure_ascii=False)
 

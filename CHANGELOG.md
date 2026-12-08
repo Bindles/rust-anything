@@ -187,11 +187,15 @@
   MongoDB update, or `{"$tuple": [1, 2]}`) is kept as the dict, where the recorder, the generated
   package and the PyO3 conversion read it back as the set or tuple the marker stands for. It
   crosses as `{"$dict": [[key, value]]}`, which a port reads and writes the same way, so the value
-  a caller passes, a case records and a port returns are the same dict (#1910).
-- Python `record` keeps a call that writes only an empty string (`sys.stdout.write("")`) as an
-  empty `stdout`, and `diff` notes that a port's `stdout` holds text, so the write leaves nothing
-  to compare and the wrapper does not perform it for a caller whose replaced stream would see it;
-  `gate` prints that note with its verdict instead of passing silently (#1907).
+  a caller passes, a case records and a port returns are the same dict. A dict that is exactly the
+  `{"$object": ..., "attrs": ...}` pair a class instance records as is left alone, since a port
+  has no class to build and writes that pair (#1910).
+- Python `record` keeps a call that writes an empty string (`sys.stdout.write("")`) with
+  `stdout_empty`, and with an empty `stdout` when it printed nothing: `diff` notes that a port's
+  `stdout` holds text, not the calls that wrote it, so the write leaves nothing to compare and the
+  wrapper does not perform it for a caller whose replaced stream would see it. `gate` prints that
+  note with its verdict, and the generated shadow counts the writes it could not compare in
+  `stats["uncompared_empty_writes"]` (#1907).
 
 ## 5.2.0 (2026-12-06)
 

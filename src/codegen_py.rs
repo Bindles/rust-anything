@@ -3167,4 +3167,31 @@ print(json.dumps(out))
             "the generated pyconv must escape a marker-shaped dict"
         );
     }
+
+    /// The three copies of the marker vocabulary, tied together: a marker the driver reads but a
+    /// dictionary-shaped check does not know would come back as the marker instead of the dict.
+    #[test]
+    fn the_marker_lists_of_the_driver_codec_and_pyconv_agree() {
+        fn markers(source: &str, start: &str) -> std::collections::BTreeSet<String> {
+            let body = &source[source.find(start).expect(start) + start.len()..];
+            let end = body.find(['}', ']']).expect("the list ends");
+            body[..end]
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+                .filter(|word| word.starts_with('$'))
+                .map(str::to_string)
+                .collect()
+        }
+        let driver = markers(crate::harness_py::DRIVER_PY, "MARKERS = {");
+        let codec = markers(CODEC_PY, "_MARKERS = {");
+        let conv = markers(PYCONV_RS, "const MARKERS: [&str; 11] = [");
+        assert_eq!(driver.len(), 11, "{driver:?}");
+        assert_eq!(
+            driver, codec,
+            "the package codec's list differs from the driver's"
+        );
+        assert_eq!(
+            driver, conv,
+            "the PyO3 conversion's list differs from the driver's"
+        );
+    }
 }
