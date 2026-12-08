@@ -3181,10 +3181,27 @@ print(json.dumps(out))
                 .map(str::to_string)
                 .collect()
         }
+        /// The `key == "$..."` branches of `DRIVER_PY`'s `dec`, which is what a dict is read as.
+        fn decoded(source: &str) -> std::collections::BTreeSet<String> {
+            let body = &source[source.find("def dec(").expect("dec")..];
+            let end = body.find("\ndef ").expect("the next function");
+            body[..end]
+                .split("key == \"")
+                .skip(1)
+                .filter_map(|rest| rest.split('"').next())
+                .filter(|name| name.starts_with('$'))
+                .map(str::to_string)
+                .collect()
+        }
         let driver = markers(crate::harness_py::DRIVER_PY, "MARKERS = {");
         let codec = markers(CODEC_PY, "_MARKERS = {");
         let conv = markers(PYCONV_RS, "const MARKERS: [&str; 11] = [");
         assert_eq!(driver.len(), 11, "{driver:?}");
+        assert_eq!(
+            driver,
+            decoded(crate::harness_py::DRIVER_PY),
+            "a marker `dec` reads is missing from the list, so a dict shaped like it is not escaped"
+        );
         assert_eq!(
             driver, codec,
             "the package codec's list differs from the driver's"
