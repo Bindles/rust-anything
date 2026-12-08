@@ -140,15 +140,24 @@ fn go_ports_run_once_per_call_and_the_shadow_leaves_stdout_alone() {
     )
     .unwrap();
     std::fs::write(app.join("main.go"), APP).unwrap();
-    let run = Command::new("go")
-        .args(["run", "."])
+    let mut run = Command::new("go");
+    run.args(["run", "."])
         .current_dir(&app)
         .env("GOWORK", "off")
         .env("GOFLAGS", "-mod=mod")
         .env("CGO_ENABLED", "1")
-        .env_remove("RUST_ANYTHING_MODE")
-        .output()
-        .unwrap();
+        .env_remove("RUST_ANYTHING_MODE");
+    if cfg!(windows) {
+        // Windows finds the port's DLL through `PATH` (`driver_command` in `harness_go` does the
+        // same for `diff`), and `go run` builds its binary in a folder of its own.
+        let mut path = out.join("target").join("release").into_os_string();
+        if let Some(rest) = std::env::var_os("PATH") {
+            path.push(";");
+            path.push(rest);
+        }
+        run.env("PATH", path);
+    }
+    let run = run.output().unwrap();
     let stdout = String::from_utf8_lossy(&run.stdout).into_owned();
     assert!(
         run.status.success(),

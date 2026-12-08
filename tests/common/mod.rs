@@ -50,18 +50,77 @@ pub fn have_with(program: &str, args: &[&str], need: &str) -> bool {
     runs(program, args) || missing(program, need)
 }
 
+/// Splits a command line into words the way a shell does: whitespace separates them, and a quoted
+/// path keeps its spaces.
+fn words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut started = false;
+    for c in line.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            c => {
+                word.push(c);
+                started = true;
+            }
+        }
+    }
+    if started {
+        words.push(word);
+    }
+    words
+}
+
+/// The command `go env CC` names for cgo: the setting is a command line rather than a bare
+/// program name, and on Windows it is often a full path with spaces. A name that is one existing
+/// file is taken whole (`C:/Program Files/LLVM/bin/clang.exe`); anything else is split into words,
+/// so `gcc -O2` keeps its flag and a quoted path keeps its spaces.
+fn cc_command() -> Vec<String> {
+    let named = Command::new("go")
+        .args(["env", "CC"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    if named.is_empty() {
+        return vec!["gcc".to_string()];
+    }
+    if std::path::Path::new(&named).is_file() {
+        return vec![named];
+    }
+    let mut words = words(&named);
+    if words.is_empty() {
+        words.push("gcc".to_string());
+    }
+    words
+}
+
 /// A C compiler for cgo, which the Go original and the Go port of these tests are built with: the
 /// port is a cgo library, so the compiler Go names (`go env CC`) is needed even where
 /// `CGO_ENABLED=0`, and a test that builds one skips with the reason rather than failing inside
 /// `go build`.
 pub fn cgo() -> bool {
-    let cc = Command::new("go")
-        .args(["env", "CC"])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
-    let cc = cc.split_whitespace().next().unwrap_or("gcc");
-    runs(cc, version_args(cc)) || missing(cc, "was not found, which `go build` needs for cgo")
+    let mut command = cc_command();
+    let flags = command.split_off(1);
+    let program = command.remove(0);
+    let probe = |args: &[&str]| {
+        let mut cmd = Command::new(&program);
+        cmd.args(&flags).args(args);
+        cmd.output()
+    };
+    // `cl` names no version of its own; a compiler that starts at all is one.
+    let found =
+        probe(version_args(&program)).is_ok_and(|o| o.status.success()) || probe(&[]).is_ok();
+    found || missing(&program, "was not found, which `go build` needs for cgo")
 }
 
 /// Ruby 3 or newer, which a test that builds a magnus/rb-sys extension needs: macOS's system
