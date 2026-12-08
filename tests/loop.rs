@@ -2262,6 +2262,9 @@ fn go_packages_bridge_record_and_diff() {
     if !common::have("go") {
         return;
     }
+    if !common::cgo() {
+        return;
+    }
     let recorded = harness::record(&RecordOptions {
         crate_dir: &dir,
         count: 30,
@@ -2336,6 +2339,9 @@ fn go_fixed_size_arrays_bridge_record_and_diff() {
         "{port}"
     );
     if !common::have("go") {
+        return;
+    }
+    if !common::cgo() {
         return;
     }
     // A NaN inside an array argument reaches the port as it reached the original.

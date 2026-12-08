@@ -155,10 +155,10 @@ on Windows 11 as well (2026-12-07, this machine, no Ruby there, so the tests tha
 extension skip), because what Windows answers differently is handled: a canonical root's `\\?\`
 prefix (`profile`'s file URLs, `obligations`' manifest roots), an import whose absolute path names
 its drive, a folder at a name where `create_new` says "access is denied" rather than "already
-exists", and a lock on an append-only handle. The suites that build Go ports still need a C
-compiler for cgo, and the TypeScript fixtures need a Node that transforms parameter properties
-(Node 26 refuses them in strip-only mode), so those fail where the machine lacks them, as they
-would on any system.
+exists", and a lock on an append-only handle. The suites that build Go ports skip with the
+reason when the C compiler cgo needs is not on `PATH`, and the TypeScript fixtures need a Node
+that transforms parameter properties (Node 26 refuses them in strip-only mode), so that one still
+fails where it is absent.
 Run as root (a container), the tests that need a read-only folder or file to refuse a write
 (`a_failed_write_puts_back_the_files_already_written`, `a_failed_put_back_names_where_each_recording_is`,
 `a_publish_that_fails_after_the_case_files_leaves_the_previous_recording_intact`) skip and say so. With `JAVA_TOOL_OPTIONS` or `_JAVA_OPTIONS` set, as in Claude Code's cloud

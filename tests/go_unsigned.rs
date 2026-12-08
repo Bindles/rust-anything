@@ -78,6 +78,10 @@ fn unsigned_64_bit_go_integers_keep_their_range_in_the_port() {
         let _ = std::fs::remove_dir_all(&root);
         return;
     }
+    if !common::cgo() {
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    }
     std::fs::write(out.join("src/port.rs"), PORT).unwrap();
     let recorded = harness::record(&harness::RecordOptions {
         crate_dir: &out,

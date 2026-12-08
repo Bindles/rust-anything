@@ -63,6 +63,16 @@ impl Outer {
     }
 }
 
+/// `path` without Windows' `\\?\` verbatim prefix, `None` when there is nothing to drop: a
+/// `\\?\UNC\server\share` path is the verbatim form of `\\server\share`, and dropping the prefix
+/// would name a folder called `UNC` instead.
+pub(crate) fn without_verbatim(path: &str) -> Option<&str> {
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with(r"UNC\") => Some(rest),
+        _ => None,
+    }
+}
+
 /// `canonicalize` without Windows' `\\?\` verbatim prefix, which `java -cp`, `-D` library
 /// paths and other tools reject. Elsewhere it is `canonicalize` itself.
 pub trait Canonical {
@@ -72,9 +82,9 @@ pub trait Canonical {
 impl Canonical for Path {
     fn canonical(&self) -> std::io::Result<PathBuf> {
         let path = self.canonicalize()?;
-        Ok(match path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-            Some(rest) if !rest.starts_with(r"UNC\") => PathBuf::from(rest),
-            _ => path,
+        Ok(match path.to_str().and_then(without_verbatim) {
+            Some(rest) => PathBuf::from(rest),
+            None => path,
         })
     }
 }
@@ -340,5 +350,13 @@ mod tests {
             "a walk of the crate itself still sees its files"
         );
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn a_verbatim_prefix_is_dropped_but_a_verbatim_unc_share_is_kept() {
+        assert_eq!(without_verbatim(r"\\?\C:\repo\a.ts"), Some(r"C:\repo\a.ts"));
+        // `\\?\UNC\server\share` is `\\server\share`, so the prefix is part of the name.
+        assert_eq!(without_verbatim(r"\\?\UNC\server\share\a.ts"), None);
+        assert_eq!(without_verbatim(r"C:\repo\a.ts"), None);
     }
 }

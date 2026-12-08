@@ -111,6 +111,10 @@ fn go_ports_run_once_per_call_and_the_shadow_leaves_stdout_alone() {
         let _ = std::fs::remove_dir_all(&root);
         return;
     }
+    if !common::cgo() {
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    }
     std::fs::write(out.join("src/port.rs"), PORT).unwrap();
     harness::build(&out).unwrap();
     rust_anything::shadow::shadow(&out, None).unwrap();

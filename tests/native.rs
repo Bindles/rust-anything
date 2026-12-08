@@ -1091,7 +1091,8 @@ fn pyo3_explicit_none_for_a_non_none_default_reaches_the_port_as_null() {
 /// A freshly bridged crate is all `unimplemented!` stubs: replaying it must pass no case, even
 /// where the original throws the same kind of error a panic turns into.
 fn stubs_fail(root: &Path, unit: &str, name: &str, kind: Option<Kind>, program: &str) {
-    if !common::have(program) {
+    // A Go crate is built through cgo, which needs a C compiler.
+    if !common::have(program) || (program == "go" && !common::cgo()) {
         return;
     }
     let dir = std::env::temp_dir().join(format!(
@@ -3520,6 +3521,9 @@ fn go_cgo_library_changes_the_callers_slice_and_prints_through_the_caller() {
     if !common::have("go") {
         return;
     }
+    if !common::cgo() {
+        return;
+    }
     let root = project(
         "go-effects",
         &[
@@ -3557,6 +3561,9 @@ fn go_cgo_library_changes_the_callers_slice_and_prints_through_the_caller() {
 #[test]
 fn go_diff_checks_slice_mutations_and_stdout_before_a_panic() {
     if !common::have("go") {
+        return;
+    }
+    if !common::cgo() {
         return;
     }
     let root = project(
@@ -3628,6 +3635,9 @@ pub fn check(xs: &mut Vec<i64>, stdout: &mut String) -> Result<i64, String> {{
 #[test]
 fn go_port_rebuilt_after_its_name_owner_leaves_runs_the_new_library() {
     if !common::have("go") {
+        return;
+    }
+    if !common::cgo() {
         return;
     }
     let root = project(

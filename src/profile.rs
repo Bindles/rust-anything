@@ -496,11 +496,12 @@ fn relative(root: &Path, file: &str) -> Option<String> {
     // `file:///C:/...`; the two name the same file, and the prefix must not keep a frame from
     // matching the repository.
     let root_text = root.to_string_lossy();
-    let root = Path::new(root_text.strip_prefix(r"\\?\").unwrap_or(&root_text));
+    // `walk::Canonical`'s rule, so a verbatim UNC root keeps its prefix.
+    let root = crate::walk::without_verbatim(&root_text).map_or(root, Path::new);
     let decoded = crate::walk::file_url_path(file, root);
     let path = decoded.as_deref().unwrap_or(file);
     // The frame can carry the same prefix as the root (`\\?\C:\...`).
-    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let path = crate::walk::without_verbatim(path).unwrap_or(path);
     if !path.starts_with('/') && !crate::walk::has_drive(path) && !path.contains(":\\") {
         let rel = path.trim_start_matches("./");
         return (!rel.starts_with(['<', '~']) && !rel.contains(':') && root.join(rel).is_file())

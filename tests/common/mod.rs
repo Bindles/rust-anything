@@ -50,6 +50,20 @@ pub fn have_with(program: &str, args: &[&str], need: &str) -> bool {
     runs(program, args) || missing(program, need)
 }
 
+/// A C compiler for cgo, which the Go original and the Go port of these tests are built with: the
+/// port is a cgo library, so the compiler Go names (`go env CC`) is needed even where
+/// `CGO_ENABLED=0`, and a test that builds one skips with the reason rather than failing inside
+/// `go build`.
+pub fn cgo() -> bool {
+    let cc = Command::new("go")
+        .args(["env", "CC"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    let cc = cc.split_whitespace().next().unwrap_or("gcc");
+    runs(cc, version_args(cc)) || missing(cc, "was not found, which `go build` needs for cgo")
+}
+
 /// Ruby 3 or newer, which a test that builds a magnus/rb-sys extension needs: macOS's system
 /// Ruby is 2.6, and rb-sys does not build on it.
 pub fn have_ruby_3() -> bool {
