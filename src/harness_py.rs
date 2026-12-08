@@ -294,10 +294,36 @@ BIG = 2 ** 53
 # The `{"$object": ..., "attrs": ...}` pair is left alone: it is how a class instance records, and
 # a port has no class to build, so a port that means an instance writes that same pair.
 MARKERS = {"$undefined", "$num", "$float", "$int", "$tuple", "$set", "$bytes", "$path", "$dict", "$utf16", "$codepoints"}
+# What `enc` can write: `dec` reads `$undefined` for a caller, but None records as None.
+RECORDED = MARKERS - {"$undefined"}
 
 
 def marker_shaped(v):
     return len(v) == 1 and next(iter(v)) in MARKERS
+
+
+def float_text(text):
+    """The spellings `float.__repr__` writes: a decimal with an optional sign, point and exponent,
+    and no space or underscore. The port reads the same grammar (`fits`), so both sides read the
+    same text as the same number; `float(" 1.5")` and `float("1_0.5")` are not the marker."""
+    body = text[1:] if text[:1] in ("+", "-") else text
+    if "e" in body:
+        mantissa, exponent = body.split("e", 1)
+    elif "E" in body:
+        mantissa, exponent = body.split("E", 1)
+    else:
+        mantissa, exponent = body, None
+    if exponent is not None:
+        digits = exponent[1:] if exponent[:1] in ("+", "-") else exponent
+        if not digits.isascii() or not digits.isdigit():
+            return False
+    if "." in mantissa:
+        whole, fraction = mantissa.split(".", 1)
+    else:
+        whole, fraction = mantissa, ""
+    if not (whole or fraction):
+        return False
+    return (not whole or (whole.isascii() and whole.isdigit())) and (not fraction or (fraction.isascii() and fraction.isdigit()))
 
 
 def marker_value(key, inner):
@@ -315,17 +341,10 @@ def marker_value(key, inner):
     if key == "$int":
         if not isinstance(inner, str):
             return False
-        text = inner.strip()
-        digits = text[1:] if text[:1] in ("+", "-") else text
+        digits = inner[1:] if inner[:1] in ("+", "-") else inner
         return digits.isascii() and digits.isdigit()
     if key == "$float":
-        if not isinstance(inner, str):
-            return False
-        try:
-            float(inner)
-        except ValueError:
-            return False
-        return True
+        return isinstance(inner, str) and float_text(inner)
     if key == "$num":
         return inner in ("NaN", "Infinity", "-Infinity", "-0")
     if key == "$path":
@@ -490,7 +509,9 @@ def spoken(v):
     if isinstance(v, dict):
         if len(v) == 1:
             (key, inner), = v.items()
-            if key in MARKERS and not marker_value(key, inner):
+            # `$undefined` is read for a caller but never recorded: a recording that holds it in
+            # this spelling holds the dict, not the marker.
+            if key in MARKERS and (key == "$undefined" or not marker_value(key, inner)):
                 return {"$dict": [[key, spoken(inner)]]}
         return {k: spoken(x) for k, x in v.items()}
     return v
@@ -503,9 +524,22 @@ def old_marker_pair(expected, actual):
     if not isinstance(expected, dict) or len(expected) != 1 or not isinstance(actual, dict):
         return False
     (key, inner), = expected.items()
-    if key not in MARKERS or not marker_value(key, inner):
+    if key not in RECORDED or not marker_value(key, inner):
         return False
     return actual == {"$dict": [[key, inner]]}
+
+
+def old_marker_in(expected, actual):
+    """Whether `expected` holds, anywhere, a dict in the bare marker spelling that the matching
+    part of `actual` holds escaped as the same dict, so a mismatch may be the recording's age
+    rather than the port's."""
+    if old_marker_pair(expected, actual):
+        return True
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        return any(old_marker_in(x, actual[k]) for k, x in expected.items() if k in actual)
+    if isinstance(expected, list) and isinstance(actual, list):
+        return any(old_marker_in(e, a) for e, a in zip(expected, actual))
+    return False
 
 
 def dataclass_named(name):
@@ -1015,9 +1049,11 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
         if PIN_CASE:
             PIN_CASE(index)
         got = run_case(mod, c, binding_name)
+        stale = False
         if c.get("class"):
             want, have = c["results"], got["results"]
             ok = len(want) == len(have) and all(same(w, h, sort, messages) for w, h in zip(want, have))
+            stale = any(old_marker_in(w.get("ok"), h.get("ok")) for w, h in zip(want, have))
             expected, actual = want, have
         else:
             expected = {"error": c["error"]} if "error" in c else {"ok": c.get("ok")}
@@ -1026,8 +1062,7 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
             now = got.pop("now", {})
             ok = same(expected, got, sort, messages)
             actual = got
-            if not ok and old_marker_pair(c.get("ok"), got.get("ok")):
-                ambiguous += 1
+            stale = old_marker_in(c.get("ok"), got.get("ok"))
             if c.get("post"):
                 wanted = {k: c[k] for k in ("args_after", "kwargs_after", "stdout") if k in c}
                 expected.update(wanted)
@@ -1045,12 +1080,17 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
                 if c.get("stdout_empty") or wanted.get("stdout") == "":
                     empty_writes += 1
                 ok = ok and same_effects(wanted, fx, before, now, sort)
+                stale = stale or any(
+                    old_marker_in(wanted.get(key), fx.get(key)) for key in ("args_after", "kwargs_after")
+                )
             else:
                 summary["legacy_cases"] += 1
         if ok:
             summary["passed"] += 1
         else:
             summary["failed"] += 1
+            if stale:
+                ambiguous += 1
             summary["mismatches"].append({"fn": name_, "args": shown_args(c), "expected": expected, "actual": actual})
     notes = []
     if empty_writes:
@@ -1062,7 +1102,7 @@ def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, 
         plural = "" if ambiguous == 1 else "s"
         verb = "holds" if ambiguous == 1 else "hold"
         notes.append(
-            f'{ambiguous} older case{plural} {verb} a dict in the bare marker spelling: the recording cannot say whether the original returned that dict or the marker, while the port returned the dict, so record the cases again to compare them'
+            f'{ambiguous} case{plural} {verb} a bare marker where the port wrote the escaped dict: a recording made before marker-shaped dicts were escaped stores the dict in that spelling and cannot say which it was, so record the cases again; a new recording stores the marker, and says the port wrote the dict where the original did not'
         )
     if notes:
         summary["notes"] = notes
@@ -1194,6 +1234,66 @@ mod tests {
             native_file(&crate_dir, &manifest("text-tools-rs")),
             crate_dir.join("python").join("text_tools_rs").join(file)
         );
+    }
+
+    /// The driver reads a marker only when its value has the marker's shape, and a bare marker in
+    /// an older recording is the dict when the recording cannot say: at the top, inside a list, a
+    /// class result or an effect.
+    #[test]
+    fn the_driver_reads_a_marker_only_when_its_value_fits() {
+        if !Command::new(python())
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+        {
+            return;
+        }
+        let dir =
+            std::env::temp_dir().join(format!("rust-anything-driver-shape-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let driver = dir.join("driver.py");
+        std::fs::write(&driver, DRIVER_PY).unwrap();
+        let script = r#"
+import sys, importlib.util, json
+spec = importlib.util.spec_from_file_location("driver", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+out = {}
+out["set_marker"] = m.dec({"$set": [1]}) == {1}
+out["set_with_object_is_dict"] = m.dec({"$set": {"name": "x"}}) == {"$set": {"name": "x"}}
+out["other_key_is_dict"] = m.dec({"$setup": {"a": 1}}) == {"$setup": {"a": 1}}
+out["float_repr_is_marker"] = m.dec({"$float": "1.5"}) == 1.5
+out["float_spaced_is_dict"] = m.dec({"$float": " 1.5"}) == {"$float": " 1.5"}
+out["float_underscore_is_dict"] = m.dec({"$float": "1_0.5"}) == {"$float": "1_0.5"}
+out["float_word_is_dict"] = m.dec({"$float": "inf"}) == {"$float": "inf"}
+out["int_digits_is_marker"] = m.dec({"$int": "-12"}) == -12
+out["int_word_is_dict"] = m.dec({"$int": "twelve"}) == {"$int": "twelve"}
+out["int_spaced_is_dict"] = m.dec({"$int": " 12"}) == {"$int": " 12"}
+out["int_control_space_is_dict"] = m.dec({"$int": "\u001c12"}) == {"$int": "\u001c12"}
+out["bytes_bad_is_dict"] = m.dec({"$bytes": ["x"]}) == {"$bytes": ["x"]}
+out["path_bad_bytes_is_dict"] = m.dec({"$path": {"$bytes": ["x"]}}) == {"$path": {"$bytes": ["x"]}}
+out["undefined_is_not_an_old_marker"] = not m.old_marker_in({"$undefined": 5}, {"$dict": [["$undefined", 5]]})
+out["old_set_agrees"] = m.same({"ok": {"$set": {"name": "x"}}}, {"ok": {"$dict": [["$set", {"name": "x"}]]}}, False)
+out["old_undefined_dict_agrees"] = m.same({"ok": {"$undefined": 5}}, {"ok": {"$dict": [["$undefined", 5]]}}, False)
+out["old_nested_set_agrees"] = m.same({"ok": [{"$set": {"a": 1}}]}, {"ok": [{"$dict": [["$set", {"a": 1}]]}]}, False)
+out["old_top_marker_is_ambiguous"] = m.old_marker_in({"$tuple": [1, 2]}, {"$dict": [["$tuple", [1, 2]]]})
+out["old_nested_marker_is_ambiguous"] = m.old_marker_in({"ok": [{"$tuple": [1, 2]}]}, {"ok": [{"$dict": [["$tuple", [1, 2]]]}]})
+out["same_marker_is_not_ambiguous"] = not m.old_marker_in({"$tuple": [1, 2]}, {"$tuple": [1, 2]})
+print(json.dumps(out))
+"#;
+        let output = Command::new(python())
+            .arg("-c")
+            .arg(script)
+            .arg(&driver)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(output.status.success(), "{output:?}");
+        let checks: serde_json::Map<String, Value> =
+            serde_json::from_slice(&output.stdout).unwrap();
+        for (name, ok) in &checks {
+            assert_eq!(ok, &Value::Bool(true), "{name}: {checks:?}");
+        }
     }
 
     /// The driver's `enc` and `same`, run by Python itself: values of the standard library are

@@ -1175,6 +1175,9 @@ def _enc(v):
     return {"$repr": repr(v)}
 
 
+# Only the JSON-text lane reaches this decoder, and `structured` does not generate that lane: the
+# package's live conversion is `PYCONV`'s `fits`/`entry`, which read a marker only when its value
+# has the marker's shape. Keep this one in step with that rule if the lane ever returns.
 def _dec(v):
     if isinstance(v, list):
         return [_dec(x) for x in v]
@@ -1918,6 +1921,35 @@ pub fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
     })
 }
 
+/// The spellings `float.__repr__` writes: a decimal with an optional sign, point and exponent,
+/// and no space or underscore. The driver reads the same grammar (`float_text`), so both sides
+/// read the same text as the same number.
+fn float_text(text: &str) -> bool {
+    let body = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let (mantissa, exponent) = match body.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent)),
+        None => (body, None),
+    };
+    if let Some(exponent) = exponent {
+        let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    }
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (mantissa, None),
+    };
+    match fraction {
+        Some(fraction) => {
+            (!whole.is_empty() || !fraction.is_empty())
+                && whole.bytes().all(|b| b.is_ascii_digit())
+                && fraction.bytes().all(|b| b.is_ascii_digit())
+        }
+        None => !whole.is_empty() && whole.bytes().all(|b| b.is_ascii_digit()),
+    }
+}
+
 /// Whether `inner` is a value the marker of `key` reads. A dict shaped like a marker whose value
 /// is not is the dict: `{"$set": {"name": "x"}}` is a MongoDB update, not a set, and a port that
 /// returns it writes the dict an older recording holds in that spelling.
@@ -1934,11 +1966,10 @@ fn fits(key: &str, inner: &Value) -> bool {
                 .all(|pair| pair.as_array().is_some_and(|pair| pair.len() == 2))
         }),
         "$int" => inner.as_str().is_some_and(|text| {
-            let text = text.trim();
             let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
             !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
         }),
-        "$float" => inner.as_str().is_some_and(|text| text.parse::<f64>().is_ok()),
+        "$float" => inner.as_str().is_some_and(float_text),
         "$num" => matches!(inner.as_str(), Some("NaN" | "Infinity" | "-Infinity" | "-0")),
         "$path" => {
             inner.is_string()
@@ -2002,38 +2033,26 @@ fn entry(py: Python<'_>, key: &str, inner: &Value) -> PyResult<Py<PyAny>> {
             }
             dict.into_any().unbind()
         }
-        "$utf16" => match inner.as_array() {
-            Some(units) if units.iter().all(|u| u.as_u64().is_some_and(|u| u <= 0xFFFF)) => {
-                let mut raw = Vec::with_capacity(units.len() * 2);
-                for unit in units {
-                    raw.extend_from_slice(&(unit.as_u64().expect("checked") as u16).to_le_bytes());
-                }
-                PyBytes::new(py, &raw)
-                    .call_method1("decode", ("utf-16-le", "surrogatepass"))?
-                    .unbind()
+        "$utf16" => {
+            let units = items();
+            let mut raw = Vec::with_capacity(units.len() * 2);
+            for unit in units {
+                raw.extend_from_slice(&(unit.as_u64().expect("checked") as u16).to_le_bytes());
             }
-            _ => {
-                let dict = PyDict::new(py);
-                dict.set_item(key, to_py(py, inner)?)?;
-                dict.into_any().unbind()
+            PyBytes::new(py, &raw)
+                .call_method1("decode", ("utf-16-le", "surrogatepass"))?
+                .unbind()
+        }
+        "$codepoints" => {
+            let points = items();
+            let mut raw = Vec::with_capacity(points.len() * 4);
+            for point in points {
+                raw.extend_from_slice(&(point.as_u64().expect("checked") as u32).to_le_bytes());
             }
-        },
-        "$codepoints" => match inner.as_array() {
-            Some(points) if points.iter().all(|c| c.as_u64().is_some_and(|c| c <= 0x10FFFF)) => {
-                let mut raw = Vec::with_capacity(points.len() * 4);
-                for point in points {
-                    raw.extend_from_slice(&(point.as_u64().expect("checked") as u32).to_le_bytes());
-                }
-                PyBytes::new(py, &raw)
-                    .call_method1("decode", ("utf-32-le", "surrogatepass"))?
-                    .unbind()
-            }
-            _ => {
-                let dict = PyDict::new(py);
-                dict.set_item(key, to_py(py, inner)?)?;
-                dict.into_any().unbind()
-            }
-        },
+            PyBytes::new(py, &raw)
+                .call_method1("decode", ("utf-32-le", "surrogatepass"))?
+                .unbind()
+        }
         _ => {
             let dict = PyDict::new(py);
             dict.set_item(key, to_py(py, inner)?)?;

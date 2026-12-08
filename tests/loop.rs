@@ -1875,7 +1875,10 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
         root.join("docs.py"),
         "def update(name: str) -> dict:\n    return {\"$set\": {\"name\": name}}\n\n\n\
          def echo(doc: dict) -> dict:\n    return doc\n\n\n\
-         def twin(a: int, b: int) -> dict:\n    return {\"$tuple\": [a, b]}\n",
+         def twin(a: int, b: int) -> dict:\n    return {\"$tuple\": [a, b]}\n\n\n\
+         def all_docs() -> list:\n    return [{\"$set\": {\"name\": \"a\"}}, {\"$tuple\": [1, 2]}]\n\n\n\
+         def scale(x: float) -> float:\n    return x\n\n\n\
+         def pair() -> tuple:\n    return (1, 2)\n",
     )
     .unwrap();
     let dir = root.join("port");
@@ -1893,13 +1896,17 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
         allocator: Default::default(),
     })
     .unwrap();
-    assert_eq!(bridged.exports.len(), 3, "{bridged:?}");
+    assert_eq!(bridged.exports.len(), 6, "{bridged:?}");
     let inputs = root.join("inputs.jsonl");
     std::fs::write(
         &inputs,
         "{\"fn\":\"update\",\"args\":[\"x\"]}\n\
          {\"fn\":\"echo\",\"args\":[{\"$set\":{\"a\":1}}]}\n\
-         {\"fn\":\"twin\",\"args\":[1,2]}\n",
+         {\"fn\":\"twin\",\"args\":[1,2]}\n\
+         {\"fn\":\"all_docs\",\"args\":[]}\n\
+         {\"fn\":\"scale\",\"args\":[{\"$float\":\" 1.5\"}]}\n\
+         {\"fn\":\"scale\",\"args\":[{\"$float\":\"1.5\"}]}\n\
+         {\"fn\":\"pair\",\"args\":[]}\n",
     )
     .unwrap();
     let recorded = harness::record(&RecordOptions {
@@ -1912,7 +1919,7 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
         sandbox: false,
     })
     .unwrap();
-    assert_eq!(recorded.cases, 3);
+    assert_eq!(recorded.cases, 7);
     let new = std::fs::read_to_string(dir.join(harness::CASES)).unwrap();
     // The original returned the dict, so the case holds the dict, not the set the marker stands for.
     assert!(
@@ -1923,15 +1930,34 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
         new.contains(r#""ok": {"$dict": [["$tuple", [1, 2]]]}"#),
         "{new}"
     );
+    // A nested dict is escaped where it sits, and a `$float` value the marker does not read is the
+    // dict on both sides: the original reads `dec`, and the port reads its own `fits`.
+    assert!(
+        new.contains(
+            r#""ok": [{"$dict": [["$set", {"name": "a"}]]}, {"$dict": [["$tuple", [1, 2]]]}]"#
+        ),
+        "{new}"
+    );
+    assert!(
+        new.contains(r#""ok": {"$dict": [["$float", " 1.5"]]}"#),
+        "{new}"
+    );
+    assert!(new.contains(r#""ok": 1.5"#), "{new}");
+    // A tuple records as the marker, not as a dict.
+    assert!(new.contains(r#""ok": {"$tuple": [1, 2]}"#), "{new}");
     // An input written in the old spelling is replayed as the dict it is.
     assert!(new.contains(r#"{"$set": {"a": 1}}"#), "{new}");
+    assert!(new.contains(r#"{"$float": " 1.5"}"#), "{new}");
 
     let package = dir.join("python/docs_rs");
     std::fs::create_dir_all(&package).unwrap();
     // A port written against an older recording returns the bare marker-shaped dict.
     let old_port = "def update(name):\n    return {'$set': {'name': name}}\n\n\n\
                     def echo(doc):\n    return doc\n\n\n\
-                    def twin(a, b):\n    return {'$tuple': [a, b]}\n";
+                    def twin(a, b):\n    return {'$tuple': [a, b]}\n\n\n\
+                    def all_docs():\n    return [{'$set': {'name': 'a'}}, {'$tuple': [1, 2]}]\n\n\n\
+                    def scale(x):\n    return x\n\n\n\
+                    def pair():\n    return (1, 2)\n";
     std::fs::write(package.join("__init__.py"), old_port).unwrap();
     common::mark_built(&dir);
     let diff = |dir: &Path| {
@@ -1947,12 +1973,36 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
     let matched = diff(&dir);
     assert_eq!(matched.failed, 0, "{:#?}", matched.mismatches);
 
+    // A port that returns the dict where a new recording holds a tuple is wrong, and the note says
+    // that this recording holds the marker instead of claiming it cannot say.
+    let dict_for_pair = format!("{old_port}def pair():\n    return {{'$tuple': [1, 2]}}\n");
+    std::fs::write(package.join("__init__.py"), dict_for_pair).unwrap();
+    let fresh = diff(&dir);
+    let failing: Vec<&str> = fresh
+        .groups
+        .iter()
+        .filter_map(|g| g.function.as_deref())
+        .collect();
+    assert_eq!(failing, ["pair"], "{:#?}", fresh.mismatches);
+    assert!(
+        fresh
+            .notes
+            .iter()
+            .any(|n| n.contains("a new recording stores the marker")),
+        "{:?}",
+        fresh.notes
+    );
+    std::fs::write(package.join("__init__.py"), old_port).unwrap();
+
     // A set is not the dict: a port that writes the marker the dict looks like is wrong.
     std::fs::write(
         package.join("__init__.py"),
         "def update(name):\n    return {'$set': ['name']}\n\n\n\
          def echo(doc):\n    return doc\n\n\n\
-         def twin(a, b):\n    return {'$tuple': [a, b]}\n",
+         def twin(a, b):\n    return {'$tuple': [a, b]}\n\n\n\
+         def all_docs():\n    return [{'$set': {'name': 'a'}}, {'$tuple': [1, 2]}]\n\n\n\
+         def scale(x):\n    return x\n\n\n\
+         def pair():\n    return (1, 2)\n",
     )
     .unwrap();
     let wrong = diff(&dir);
@@ -1980,16 +2030,28 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
         .replace(
             r#"{"$dict": [["$tuple", [1, 2]]]}"#,
             r#"{"$tuple": [1, 2]}"#,
+        )
+        .replace(
+            r#"{"$dict": [["$set", {"name": "a"}]]}"#,
+            r#"{"$set": {"name": "a"}}"#,
+        )
+        .replace(
+            r#"{"$dict": [["$float", " 1.5"]]}"#,
+            r#"{"$float": " 1.5"}"#,
         );
+    // The tuple case stays the marker in the older spelling too: a genuine tuple still matches.
+    assert!(old.contains(r#""ok": {"$tuple": [1, 2]}"#), "{old}");
     assert_ne!(old, new, "the case moved");
     std::fs::write(dir.join(harness::CASES), &old).unwrap();
     let legacy = diff(&dir);
-    let failing: Vec<&str> = legacy
+    let mut failing: Vec<&str> = legacy
         .groups
         .iter()
         .filter_map(|g| g.function.as_deref())
         .collect();
-    assert_eq!(failing, ["twin"], "{:#?}", legacy.mismatches);
+    failing.sort();
+    // `twin` and `all_docs` hold a dict that could be the marker, at the top and inside a list.
+    assert_eq!(failing, ["all_docs", "twin"], "{:#?}", legacy.mismatches);
     assert!(
         legacy
             .notes
@@ -2002,7 +2064,7 @@ fn python_a_marker_shaped_dict_is_recorded_as_the_dict_and_old_cases_agree() {
         legacy
             .notes
             .iter()
-            .any(|n| n.contains("1 older case holds")),
+            .any(|n| n.contains("2 cases hold") && n.contains("cannot say which it was")),
         "{:?}",
         legacy.notes
     );
