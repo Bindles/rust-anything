@@ -2202,6 +2202,9 @@ fn run(crate_dir: &Path, node_args: &[String], opts: &GateOptions) -> Result<Gat
         }) {
             Ok(mut d) => {
                 cases = Some((d.passed, d.total));
+                // What `diff` could not compare belongs in the verdict: a passed gate that says
+                // nothing would be the silent pass a recording change is meant to end.
+                notes.extend(d.notes.iter().cloned());
                 checks.push(Check {
                     fix: None,
                     name: "api",

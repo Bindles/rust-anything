@@ -289,16 +289,15 @@ import time
 
 BIG = 2 ** 53
 
-# The values `dec` reads as markers. A dict shaped like one is escaped under `$dict`, so a MongoDB
-# update document `{"$set": {...}}` records and replays as the dict it is.
+# The values `dec` reads as markers. A dict whose one key is named like one is escaped under
+# `$dict`, so a MongoDB update document `{"$set": {...}}` records and replays as the dict it is.
+# The `{"$object": ..., "attrs": ...}` pair is left alone: it is how a class instance records, and
+# a port has no class to build, so a port that means an instance writes that same pair.
 MARKERS = {"$undefined", "$num", "$float", "$int", "$tuple", "$set", "$bytes", "$path", "$dict", "$utf16", "$codepoints"}
 
 
 def marker_shaped(v):
-    if len(v) == 1:
-        (key,) = v
-        return key in MARKERS
-    return set(v) == {"$object", "attrs"} and isinstance(v["attrs"], dict)
+    return len(v) == 1 and next(iter(v)) in MARKERS
 
 
 def enc(v, stack=()):

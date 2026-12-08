@@ -431,6 +431,21 @@ fn python_an_empty_write_is_recorded_and_named_in_diff() {
         .find(|n| n.contains("sys.stdout.write"))
         .unwrap_or_else(|| panic!("no note about the empty write: {:?}", outcome.notes));
     assert!(note.contains("1 case"), "{note}");
+    // A gate that says nothing about it would be the silent pass the issue is about.
+    let gate = rust_anything::gate::gate_with(
+        &p.crate_dir,
+        &[],
+        &rust_anything::gate::GateOptions {
+            held_out_cases: 0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        gate.notes.iter().any(|n| n.contains("sys.stdout.write")),
+        "gate must print the note: {:?}",
+        gate.notes
+    );
 }
 
 #[test]

@@ -971,6 +971,36 @@ fn pyo3_dataclass_argument_crosses_as_its_fields() {
 }
 
 #[test]
+fn pyo3_a_port_writes_a_recorded_instance_marker() {
+    let Some(_python) = common::python() else {
+        return;
+    };
+    // A dataclass result records as `{"$object": ..., "attrs": ...}`. A port has no class to
+    // build, so it writes that pair, and the escape for a marker-shaped dict must leave it alone.
+    let root = project(
+        "pyo3-instance-result",
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"docs\"\nversion = \"0.1.0\"\n",
+            ),
+            (
+                "docs.py",
+                "from dataclasses import dataclass\n\n\n\
+                 @dataclass\nclass Item:\n    name: str\n\n\n\
+                 def make(name: str) -> Item:\n    return Item(name)\n",
+            ),
+        ],
+    );
+    let port = "#![forbid(unsafe_code)]\n\n/// Port of `make`.\n\
+                pub fn make(name: String) -> Result<serde_json::Value, String> {\n    \
+                Ok(serde_json::json!({\"$object\": \"Item\", \"attrs\": {\"name\": name}}))\n}\n";
+    let ok = build_and_diff(&root, "docs.py", "docs-rs", Kind::Pyo3, port);
+    assert_eq!(ok.failed, 0, "{:#?}", ok.mismatches);
+    assert_eq!(ok.passed, ok.total);
+}
+
+#[test]
 fn pyo3_a_dict_shaped_like_a_marker_stays_a_dict() {
     let Some(python) = common::python() else {
         return;

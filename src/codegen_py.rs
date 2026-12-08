@@ -1138,16 +1138,13 @@ import sys as _sys
 # non-string keys: those travel as markers (see `js.rs`) and come back as Python values.
 _BIG = 2 ** 53
 
-# The values `_dec` reads as markers. A dict shaped like one is escaped under `$dict`, so a
-# MongoDB update document `{"$set": {...}}` crosses as the dict it is.
+# The values `_dec` reads as markers. A dict whose one key is named like one is escaped under
+# `$dict`, so a MongoDB update document `{"$set": {...}}` crosses as the dict it is.
 _MARKERS = {"$undefined", "$num", "$float", "$int", "$tuple", "$set", "$bytes", "$path", "$dict", "$utf16", "$codepoints"}
 
 
 def _marker_shaped(v):
-    if len(v) == 1:
-        (key,) = v
-        return key in _MARKERS
-    return set(v) == {"$object", "attrs"} and isinstance(v["attrs"], dict)
+    return len(v) == 1 and next(iter(v)) in _MARKERS
 
 
 def _enc(v):
@@ -3146,6 +3143,9 @@ out = {
     "round_trip": m._dec(m._enc({"$tuple": [1, 2]})) == {"$tuple": [1, 2]},
     "nested": m._enc({"a": {"$set": [1]}}) == {"a": {"$dict": [["$set", [1]]]}},
     "set_is_a_set": m._enc({1, 2}) == {"$set": [1, 2]},
+    # A class instance records as this pair, and a port has no class to build: it stays itself.
+    "instance_marker": m._enc({"$object": "Item", "attrs": {"name": "x"}})
+    == {"$object": "Item", "attrs": {"name": "x"}},
 }
 print(json.dumps(out))
 "#;

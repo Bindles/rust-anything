@@ -190,8 +190,8 @@
   a caller passes, a case records and a port returns are the same dict (#1910).
 - Python `record` keeps a call that writes only an empty string (`sys.stdout.write("")`) as an
   empty `stdout`, and `diff` notes that a port's `stdout` holds text, so the write leaves nothing
-  to compare and the wrapper does not perform it for a caller whose replaced stream would see it
-  (#1907).
+  to compare and the wrapper does not perform it for a caller whose replaced stream would see it;
+  `gate` prints that note with its verdict instead of passing silently (#1907).
 
 ## 5.2.0 (2026-12-06)
 
