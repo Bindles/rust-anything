@@ -682,7 +682,7 @@ fn literal_type(value: &str) -> Option<&'static str> {
         Some("string")
     } else if v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false") {
         Some("boolean")
-    } else if syntax::integer_literal(v) {
+    } else if syntax::integer_literal(v, false) {
         Some("int")
     } else if syntax::float_literal(v) {
         Some("number")
@@ -2151,6 +2151,8 @@ use Other\Three;
         assert_eq!(literal_type("0xff"), Some("int"));
         assert_eq!(literal_type("-0b11"), Some("int"));
         assert_eq!(literal_type("0o17"), Some("int"));
+        // `0d` is Ruby's; PHP does not accept it.
+        assert_eq!(literal_type("0d12"), None);
         assert_eq!(literal_type("1_000.5"), Some("number"));
         // PHP's leading-dot float keeps working.
         assert_eq!(literal_type(".5"), Some("number"));

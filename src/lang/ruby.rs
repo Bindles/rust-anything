@@ -873,7 +873,7 @@ fn literal_type(value: &str) -> Option<&'static str> {
         Some("string")
     } else if v == "true" || v == "false" {
         Some("boolean")
-    } else if syntax::integer_literal(v) {
+    } else if syntax::integer_literal(v, true) {
         Some("int")
     } else if syntax::float_literal(v) {
         Some("number")
@@ -1471,6 +1471,7 @@ mod tests {
         assert_eq!(literal_type("0xff"), Some("int"));
         assert_eq!(literal_type("-0b11"), Some("int"));
         assert_eq!(literal_type("0o17"), Some("int"));
+        assert_eq!(literal_type("0d12"), Some("int"));
         assert_eq!(literal_type("1_000.5"), Some("number"));
         assert_eq!(literal_type("1__0"), None);
         assert_eq!(literal_type("0x"), None);

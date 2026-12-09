@@ -40,15 +40,15 @@ pub fn named_children<'t>(node: Node<'t>) -> Vec<Node<'t>> {
     node.named_children(&mut cursor).collect()
 }
 
-/// Whether `text` is an integer literal in the form Ruby and PHP both accept: an optional sign,
-/// `_` between digits, and a `0x`, `0b`, `0o` or `0d` prefix (`1_000`, `-0xff`, `0b1010`).
-pub(crate) fn integer_literal(text: &str) -> bool {
+/// Whether `text` is an integer literal with an optional sign, `_` between digits, and a
+/// `0x`, `0b` or `0o` prefix (`1_000`, `-0xff`, `0b1010`). Ruby also accepts `0d`; PHP does not.
+pub(crate) fn integer_literal(text: &str, decimal_prefix: bool) -> bool {
     let body = text.strip_prefix(['-', '+']).unwrap_or(text);
     let (digits, radix) = match body.get(..2) {
         Some(prefix) if prefix.eq_ignore_ascii_case("0x") => (&body[2..], 16),
         Some(prefix) if prefix.eq_ignore_ascii_case("0b") => (&body[2..], 2),
         Some(prefix) if prefix.eq_ignore_ascii_case("0o") => (&body[2..], 8),
-        Some(prefix) if prefix.eq_ignore_ascii_case("0d") => (&body[2..], 10),
+        Some(prefix) if prefix.eq_ignore_ascii_case("0d") && decimal_prefix => (&body[2..], 10),
         _ => (body, 10),
     };
     separated_digits(digits, radix)
