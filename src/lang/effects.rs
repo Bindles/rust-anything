@@ -138,14 +138,25 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "slog.Debug(",
             "slog.Log(",
         ],
-        // `printStackTrace()` with no argument writes to standard error (#1755).
-        Lang::Java => &["System.out.", "System.err.", ".printStackTrace()"],
+        // `printStackTrace()` with no argument writes to standard error (#1755). A method
+        // reference prints the same way when it is called (#1998).
+        Lang::Java => &[
+            "System.out.",
+            "System.err.",
+            ".printStackTrace()",
+            "System.out::",
+            "System.err::",
+            "::printStackTrace",
+        ],
         Lang::Kotlin => &[
             "println(",
             "print(",
             "System.out.",
             "System.err.",
             ".printStackTrace()",
+            "System.out::",
+            "System.err::",
+            "::printStackTrace",
         ],
         Lang::Ruby => &[
             "puts ", "puts(", "print ", "print(", "printf ", "printf(", "putc ", "putc(", "p",
@@ -1431,9 +1442,9 @@ fn stdout_printers(lang: Lang) -> &'static [&'static str] {
         // `fmt.Fprint*` goes where its writer says, `log` and `println` to standard error.
         Lang::Go => &["fmt.Print"],
         // `System.err` is standard error.
-        Lang::Java => &["System.out."],
+        Lang::Java => &["System.out.", "System.out::"],
         // `println` and `print` write to `System.out`, which the driver swaps.
-        Lang::Kotlin => &["println(", "print(", "System.out."],
+        Lang::Kotlin => &["println(", "print(", "System.out.", "System.out::"],
         // `Console.SetOut` redirects `Console.Out` and `Console.Write*`, while a stream from
         // `Console.OpenStandardOutput` writes directly to the original stdout handle.
         Lang::Csharp => &["Console.Write", "Console.Out."],
@@ -2410,6 +2421,54 @@ mod tests {
                 "String f(Exception e){ StringWriter sw = new StringWriter(); e.printStackTrace(new PrintWriter(sw)); return sw.toString(); }"
             )
             .is_none()
+        );
+        // A method reference prints when it is called (#1998).
+        for (lang, code) in [
+            (
+                Lang::Java,
+                "int f(java.util.List<String> xs){ xs.forEach(System.out::println); return xs.size(); }",
+            ),
+            (
+                Lang::Java,
+                "int f(java.util.List<String> xs){ xs.forEach(System.err::println); return xs.size(); }",
+            ),
+            (
+                Lang::Java,
+                "int f(java.util.List<Exception> es){ es.forEach(Throwable::printStackTrace); return es.size(); }",
+            ),
+            (
+                Lang::Kotlin,
+                "fun f(xs: List<String>): Int { xs.forEach(System.out::println); return xs.size }",
+            ),
+            (
+                Lang::Kotlin,
+                "fun f(xs: List<String>): Int { xs.forEach(System.err::println); return xs.size }",
+            ),
+            (
+                Lang::Kotlin,
+                "fun f(es: List<Exception>): Int { es.forEach(Throwable::printStackTrace); return es.size }",
+            ),
+        ] {
+            let why = reason(lang, &[], code);
+            assert!(
+                why.as_deref().is_some_and(|w| w.contains("prints")),
+                "{code}: {why:?}"
+            );
+        }
+        // Only standard output is recorded, so `System.err::` and a stack trace are not seen.
+        for code in [
+            "int f(java.util.List<String> xs){ xs.forEach(System.err::println); return xs.size(); }",
+            "int f(java.util.List<Exception> es){ es.forEach(Throwable::printStackTrace); return es.size(); }",
+        ] {
+            assert!(!observed(Lang::Java, &[], code).prints, "{code}");
+        }
+        assert!(
+            observed(
+                Lang::Java,
+                &[],
+                "int f(java.util.List<String> xs){ xs.forEach(System.out::println); return xs.size(); }"
+            )
+            .prints
         );
         assert!(reason(Lang::Go, &[], "func F() int { fmt.Println(1); return 2 }").is_some());
         for code in [

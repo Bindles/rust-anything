@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Java and Kotlin see a print through a method reference (`System.out::println`,
+  `System.err::println`, `Throwable::printStackTrace`), so `bridge` keeps that function;
+  standard-output references are recorded and compared by `diff` (#1998).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`
