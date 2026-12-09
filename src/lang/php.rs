@@ -682,9 +682,9 @@ fn literal_type(value: &str) -> Option<&'static str> {
         Some("string")
     } else if v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false") {
         Some("boolean")
-    } else if v.parse::<i64>().is_ok() {
+    } else if syntax::integer_literal(v, false) {
         Some("int")
-    } else if v.parse::<f64>().is_ok() {
+    } else if syntax::float_literal(v) {
         Some("number")
     } else if v.starts_with('[') {
         Some("unknown[]")
@@ -2146,9 +2146,31 @@ use Other\Three;
         assert_eq!(literal_type("-3"), Some("int"));
         assert_eq!(literal_type("1.5"), Some("number"));
         assert_eq!(literal_type("[]"), Some("unknown[]"));
+        // PHP allows underscores and a radix prefix in a literal (#1927).
+        assert_eq!(literal_type("1_000"), Some("int"));
+        assert_eq!(literal_type("0xff"), Some("int"));
+        assert_eq!(literal_type("-0b11"), Some("int"));
+        assert_eq!(literal_type("0o17"), Some("int"));
+        // `0d` is Ruby's; PHP does not accept it.
+        assert_eq!(literal_type("0d12"), None);
+        assert_eq!(literal_type("1_000.5"), Some("number"));
+        // PHP's leading-dot float keeps working.
+        assert_eq!(literal_type(".5"), Some("number"));
+        assert_eq!(literal_type("-.5"), Some("number"));
+        assert_eq!(literal_type("1__0"), None);
+        assert_eq!(literal_type("0x"), None);
+        assert_eq!(literal_type("1_000_"), None);
         // A class constant, a global constant or a bare name is not a literal default.
         assert_eq!(literal_type("self::X"), None);
         assert_eq!(literal_type("PHP_EOL"), None);
+    }
+
+    #[test]
+    fn a_numeric_default_with_separators_types_the_parameter() {
+        let src = "<?php\nfunction cap($total, $limit = 1_000) { return $total > $limit ? $limit : $total; }\n";
+        let fns = exports("pager.php", src);
+        let types: Vec<&str> = fns[0].params.iter().map(|p| p.ts_type.as_str()).collect();
+        assert_eq!(types, ["unknown", "int"], "{:?}", fns[0].params);
     }
 
     #[test]

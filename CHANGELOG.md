@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ruby and PHP read a literal default with `_` or a radix prefix (`1_000`, `0xff`, `-0b11`,
+  `0o17`) as an integer, and a float with `_` (`1_000.5`) as a number (#1927).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`

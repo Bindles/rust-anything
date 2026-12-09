@@ -873,9 +873,9 @@ fn literal_type(value: &str) -> Option<&'static str> {
         Some("string")
     } else if v == "true" || v == "false" {
         Some("boolean")
-    } else if v.parse::<i64>().is_ok() {
+    } else if syntax::integer_literal(v, true) {
         Some("int")
-    } else if v.parse::<f64>().is_ok() {
+    } else if syntax::float_literal(v) {
         Some("number")
     } else {
         None
@@ -1291,6 +1291,31 @@ pub fn signature(f: &ExportedFn) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_literal_default_names_its_dialect_type() {
+        // Quotes come first, so a numeric-looking string stays a string.
+        assert_eq!(literal_type("'0'"), Some("string"));
+        assert_eq!(literal_type("nil"), None);
+        // Ruby allows underscores and a radix prefix in a literal (#1927).
+        assert_eq!(literal_type("1_000"), Some("int"));
+        assert_eq!(literal_type("0xff"), Some("int"));
+        assert_eq!(literal_type("-0b11"), Some("int"));
+        assert_eq!(literal_type("0o17"), Some("int"));
+        assert_eq!(literal_type("0d12"), Some("int"));
+        assert_eq!(literal_type("1_000.5"), Some("number"));
+        assert_eq!(literal_type("1__0"), None);
+        assert_eq!(literal_type("0x"), None);
+        assert_eq!(literal_type("1_000_"), None);
+    }
+
+    #[test]
+    fn a_numeric_default_with_separators_types_the_parameter() {
+        let src = "module Pager\n  def self.cap(total, limit = 1_000)\n    total > limit ? limit : total\n  end\nend\n";
+        let fns = exports("pager.rb", src);
+        let types: Vec<&str> = fns[0].params.iter().map(|p| p.ts_type.as_str()).collect();
+        assert_eq!(types, ["unknown", "int"], "{:?}", fns[0].params);
+    }
 
     #[test]
     fn grouped_gems_in_parenthesized_group_go_to_dev_deps() {
