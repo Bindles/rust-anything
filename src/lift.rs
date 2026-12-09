@@ -1560,6 +1560,35 @@ pub fn lift(opts: &LiftOptions) -> Result<LiftOutcome> {
     Ok(outcome)
 }
 
+/// The "replay in CI" advice for the kinds of case trycmd cannot check, or `None` when it checks
+/// them all. Every text names `--build`: without it `app replay` runs the original (#1933).
+fn replay_ci_advice(
+    reset: bool,
+    unordered: bool,
+    renamed: bool,
+    key_order: bool,
+) -> Option<&'static str> {
+    if reset {
+        Some(
+            "the recording resets state with a --db-reset command before each case, which trycmd cannot run: rust/app/tests/app_cases.rs is ignored on `cargo test`, so run `rust-anything app replay <repo> --build <the binary>` in CI",
+        )
+    } else if unordered {
+        Some(
+            "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which compares line order exactly, so it skips the cases whose order the original's own runs disagreed on: also run `rust-anything app replay <repo> --build <the binary>` in CI for them",
+        )
+    } else if renamed {
+        Some(
+            "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which compares written files by their exact names, so it skips the cases that wrote a file named by a normalized value (a time, an id): also run `rust-anything app replay <repo> --build <the binary>` in CI for them",
+        )
+    } else if key_order {
+        Some(
+            "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which compares JSON as text: also run `rust-anything app replay <repo> --build <the binary>` in CI for the key-order normalizer",
+        )
+    } else {
+        None
+    }
+}
+
 fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
     let repo = crate::walk::resolve_root(opts.repo)?;
     let _lock = front_door::WireLock::take(&repo)?;
@@ -1886,16 +1915,14 @@ fn lift_app_dir(opts: &LiftOptions) -> Result<LiftOutcome> {
             "the recorded cases ran through the units' bindings, which the lift removes: `cargo test` on the crates is what CI keeps; turn the cases that matter into Rust tests"
         } else if state.kind == AppKind::Http {
             "trycmd runs command lines only: run `rust-anything app replay <repo> --build <the binary>` in CI for the HTTP cases"
-        } else if reset.is_some() {
-            "the recording resets state with a --db-reset command before each case, which trycmd cannot run: rust/app/tests/app_cases.rs is ignored on `cargo test`, so run `rust-anything app replay <repo> --build <the binary>` in CI"
-        } else if !unordered.is_empty() {
-            "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which compares line order exactly, so it skips the cases whose order the original's own runs disagreed on: also run `rust-anything app replay` in CI for them"
-        } else if !renamed.is_empty() {
-            "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which compares written files by their exact names, so it skips the cases that wrote a file named by a normalized value (a time, an id): also run `rust-anything app replay` in CI for them"
-        } else if key_order {
-            "rust/app/tests/app_cases.rs runs the cases with trycmd on `cargo test`, which compares JSON as text: also run `rust-anything app replay` in CI for the key-order normalizer"
         } else {
-            "rust/app/tests/app_cases.rs runs the recorded cases with trycmd on `cargo test`"
+            replay_ci_advice(
+                reset.is_some(),
+                !unordered.is_empty(),
+                !renamed.is_empty(),
+                key_order,
+            )
+            .unwrap_or("rust/app/tests/app_cases.rs runs the recorded cases with trycmd on `cargo test`")
         })
         },
     ));
@@ -2881,6 +2908,23 @@ mod tests {
         assert!(is_generated_main(&before.replace('\n', "\n\n  "), &state));
         let changed = format!("{before}\nfn extra() {{ original::run(); }}\n");
         assert!(!is_generated_main(&changed, &state));
+    }
+
+    #[test]
+    fn the_ci_advice_for_every_case_kind_names_the_build() {
+        for (reset, unordered, renamed, key_order) in [
+            (true, false, false, false),
+            (false, true, false, false),
+            (false, false, true, false),
+            (false, false, false, true),
+        ] {
+            let text = replay_ci_advice(reset, unordered, renamed, key_order).expect("advice");
+            assert!(
+                text.contains("rust-anything app replay <repo> --build <the binary>"),
+                "{text}"
+            );
+        }
+        assert_eq!(replay_ci_advice(false, false, false, false), None);
     }
 
     #[test]

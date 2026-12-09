@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `app lift` says to run `rust-anything app replay <repo> --build <the binary>` in CI for the
+  cases whose line order varied, whose file names were normalized, and for the key-order
+  normalizer; without `--build`, `app replay` runs the original (#1933).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`
