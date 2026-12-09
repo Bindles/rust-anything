@@ -314,6 +314,10 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "Environment.UserName",
             "Environment.GetFolderPath",
             "Directory.GetCurrentDirectory(",
+            // The same machine facts through other classes (#1925).
+            "Dns.GetHostName(",
+            "Process.GetCurrentProcess(",
+            "Path.GetFullPath(",
             "Path.GetTempPath(",
             "Environment.ProcessId",
             "Environment.ProcessorCount",
@@ -1153,6 +1157,8 @@ const SYSTEM_NAMESPACES: &[&str] = &[
     "System.IO.",
     "System.Diagnostics.",
     "System.Globalization.",
+    // `System.Net.Dns.GetHostName()` is the same host name as `Dns.GetHostName()` (#1925).
+    "System.Net.",
     "System.",
 ];
 
@@ -2684,6 +2690,31 @@ mod tests {
             (
                 Lang::Csharp,
                 "public static string F(string x) => Environment.ExpandEnvironmentVariables(\"%HOME%\") + x;",
+            ),
+            // The same machine facts through Dns, Process and Path (#1925).
+            (
+                Lang::Csharp,
+                "public static string F(string x) => Dns.GetHostName() + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static int F(int x) => Process.GetCurrentProcess().Id + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(string x) => Path.GetFullPath(x);",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(string x) => System.Net.Dns.GetHostName() + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static int F(int x) => System.Diagnostics.Process.GetCurrentProcess().Id + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(string x) => System.IO.Path.GetFullPath(x);",
             ),
             (
                 Lang::Csharp,
