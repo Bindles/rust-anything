@@ -1052,6 +1052,12 @@ fn find_all_in_prefix<'a>(
     // follows them: Environment.TickCount64 still reads the clock.
     let whole = WHOLE_MEMBERS.contains(&needle);
     let powershell_variable = lang == Lang::Powershell && whole && needle.starts_with('$');
+    // A PowerShell cmdlet or function name ends where a name character does: `Get-DateFormat`
+    // is not `Get-Date` (#1924). A variable (`$pid`), a static member (`[Console]::`) or a
+    // provider path (`$env:`) has its own boundary rule.
+    let cmdlet = lang == Lang::Powershell
+        && needle.starts_with(|c: char| c.is_ascii_alphabetic())
+        && !needle.contains(['$', '[', ':']);
     hay[..prefix_len]
         .match_indices(search)
         .filter_map(move |(i, _)| {
@@ -1082,7 +1088,7 @@ fn find_all_in_prefix<'a>(
             // In PowerShell, another `$` starts a new variable rather than continuing the name.
             let longer_name =
                 rest.starts_with(|c| is_ident(c) && !(powershell_variable && c == '$'));
-            let longer = ((method || now || whole) && longer_name)
+            let longer = ((method || now || whole || cmdlet) && longer_name)
                 || ((ruby_member || with_arguments) && ruby_suffix);
             let fixed = (now && passes_arguments(lang, rest))
                 || (with_arguments && !ruby_call_with_arguments(&hay[..i], rest));
@@ -2873,6 +2879,15 @@ mod tests {
             ),
             None
         );
+        // A cmdlet or function name ends at a name character: `Get-DateFormat` is not
+        // `Get-Date`, and `Get-LocationLabel` is not `Get-Location` (#1924).
+        for code in [
+            "function Get-DateFormat { 'yyyy' }",
+            "function F { param($X) Get-LocationLabel -City $X }",
+            "function Get-RandomSeedHelp { 'pass -SetSeed 42' }",
+        ] {
+            assert_eq!(reason(Lang::Powershell, &[], code), None, "{code}");
+        }
         // A longer name is another member or variable (#1565).
         assert_eq!(
             reason(Lang::Ts, &[], "function f(x){ return process.pidfd + x }"),

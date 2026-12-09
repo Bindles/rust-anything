@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A PowerShell cmdlet or function name matches only where it ends: `Get-DateFormat` is not
+  `Get-Date` and `Get-LocationLabel` is not `Get-Location`, so both functions bridge (#1924).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`
