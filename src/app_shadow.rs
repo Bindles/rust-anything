@@ -160,9 +160,10 @@ pub fn shadow(opts: &ShadowOptions) -> Result<ShadowOutcome> {
     let dir = app::cases_dir(&repo);
     let Some(config) = Config::load(&repo)? else {
         bail!(
-            "no {} in {}: record the server first (`rust-anything app record --http`)",
+            "no {} in {}: record the server first (`rust-anything app record {} --http -- <command>`)",
             app::CONFIG_FILE,
-            dir.display()
+            dir.display(),
+            app::cli_path(opts.repo)
         );
     };
     let Some(http_config) = config.http.clone() else {
@@ -523,6 +524,28 @@ mod tests {
         }
         assert!(written.contains("application/json"), "{written}");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_missing_recording_names_the_repository_and_the_server_command() {
+        let repo = crate::app::temp_dir("shadow-missing").unwrap();
+        let name = repo.file_name().unwrap().to_string_lossy().into_owned();
+        let err = shadow(&ShadowOptions {
+            repo: &repo,
+            build: "true",
+            listen: None,
+            upstream: None,
+            requests: Some(1),
+            timeout_secs: Some(1),
+            keep: false,
+            progress: None,
+        })
+        .err()
+        .map(|e| format!("{e:#}"));
+        let _ = std::fs::remove_dir_all(&repo);
+        let err = err.expect("an empty folder has no recording");
+        assert!(err.contains(&name), "{err}");
+        assert!(err.contains("--http -- <command>"), "{err}");
     }
 
     #[test]

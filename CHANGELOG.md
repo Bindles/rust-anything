@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- `bridge` reads the machine's state through every call the effects scan knows: C's `getppid`,
+  `getgid`, `geteuid` and `getegid`; C#'s `Dns.GetHostName`, `Process.GetCurrentProcess` and
+  `Path.GetFullPath` (also written `System.Net.Dns.GetHostName`); PowerShell's `Get-Culture`,
+  `Get-UICulture`, `Get-TimeZone`, `$PSCulture` and `$PSUICulture`; and PHP's `$GLOBALS`, whose
+  lines `analyze` also lists as state outside the arguments (#1925, #1926, #1928, #1929).
+- A PowerShell cmdlet or function name matches only where it ends: `Get-DateFormat` is not
+  `Get-Date` and `Get-LocationLabel` is not `Get-Location`, so both functions bridge (#1924).
+- Ruby and PHP read a literal default with `_` or a radix prefix (`1_000`, `0xff`, `-0b11`,
+  `0o17`) as an integer, and a float with `_` (`1_000.5`) as a number (#1927).
+- Java and Kotlin see a print through a method reference (`System.out::println`,
+  `System.err::println`, `Throwable::printStackTrace`), so `bridge` keeps that function;
+  standard-output references are recorded and compared by `diff` (#1998).
+- Swift reads a raw string (`#"..."#`, `##"..."##`, `#"""..."""#`) by its own rules: a quote
+  closes only with the same number of `#`, only `\#(` is code, and block comments nest. A print
+  after a raw string is no longer hidden (#1996).
+- `app shadow` on a folder with no recording names the repository and the command:
+  `rust-anything app record <repo> --http -- <command>` (#1931).
+- `app lift` says to run `rust-anything app replay <repo> --build <the binary>` in CI for the
+  cases whose line order varied, whose file names were normalized, and for the key-order
+  normalizer; without `--build`, `app replay` runs the original (#1933).
+- `app drift` on a server recording whose `http/` folder is gone says to run
+  `rust-anything app record <repo> --http` first, with no OS error, and `--json` reports
+  `code: failed` rather than `not_found` (#1934).
+- `explore` writes a Python class's call sequences as Python: `Toggle(False)`, `name(None)` and
+  no `undefined`, in the report and in `--dot` labels (#1935).
 - `analyze` reads the same environment calls `bridge` keeps: Python's `os.getpid`,
   `getpass.getuser`, `tempfile.gettempdir`, `os.getlogin`, `os.getuid`, `os.getgid`,
   `os.cpu_count`, `multiprocessing.cpu_count`, `platform.node`, `os.path.abspath` and

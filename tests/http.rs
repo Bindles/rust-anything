@@ -1396,11 +1396,16 @@ fn check_language(lang: &Lang) {
         "{:?}",
         lifted.checklist
     );
+    let replay_in_ci = lifted
+        .checklist
+        .iter()
+        .find(|i| i.name == "replay in CI")
+        .expect("the replay-in-CI item");
+    assert_eq!(replay_in_ci.mark, lift::Mark::Warn);
     assert!(
-        lifted
-            .checklist
-            .iter()
-            .any(|i| i.name == "replay in CI" && i.mark == lift::Mark::Warn)
+        replay_in_ci.detail.contains("--build <the binary>"),
+        "{}",
+        replay_in_ci.detail
     );
     let app_dir = repo.join(front_door::APP_DIR);
     assert!(!app_dir.join("src/original.rs").exists());

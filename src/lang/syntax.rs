@@ -40,6 +40,64 @@ pub fn named_children<'t>(node: Node<'t>) -> Vec<Node<'t>> {
     node.named_children(&mut cursor).collect()
 }
 
+/// Whether `text` is an integer literal in the form Ruby and PHP both accept: an optional sign,
+/// `_` between digits, and a `0x`, `0b`, `0o` or `0d` prefix (`1_000`, `-0xff`, `0b1010`).
+pub(crate) fn integer_literal(text: &str) -> bool {
+    let body = text.strip_prefix(['-', '+']).unwrap_or(text);
+    let (digits, radix) = match body.get(..2) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("0x") => (&body[2..], 16),
+        Some(prefix) if prefix.eq_ignore_ascii_case("0b") => (&body[2..], 2),
+        Some(prefix) if prefix.eq_ignore_ascii_case("0o") => (&body[2..], 8),
+        Some(prefix) if prefix.eq_ignore_ascii_case("0d") => (&body[2..], 10),
+        _ => (body, 10),
+    };
+    separated_digits(digits, radix)
+}
+
+/// Digits of `radix`, with `_` allowed only between two of them.
+fn separated_digits(text: &str, radix: u32) -> bool {
+    let mut any = false;
+    let mut digit_before = false;
+    for c in text.chars() {
+        if c == '_' {
+            if !digit_before {
+                return false;
+            }
+            digit_before = false;
+        } else if c.is_digit(radix) {
+            any = true;
+            digit_before = true;
+        } else {
+            return false;
+        }
+    }
+    any && digit_before
+}
+
+/// Whether `text` is a decimal floating-point literal, with `_` between digits allowed
+/// (`1_000.5`). A radix prefix, `inf` and `NaN` are not floats in Ruby or PHP.
+pub(crate) fn float_literal(text: &str) -> bool {
+    let body = text.strip_prefix(['-', '+']).unwrap_or(text);
+    // PHP writes `.5` and `-.5`; a radix prefix, `inf` and `NaN` are not floats here.
+    let leading_digit = body.chars().next().is_some_and(|c| c.is_ascii_digit());
+    let leading_dot = body
+        .strip_prefix('.')
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| c.is_ascii_digit());
+    if !(leading_digit || leading_dot) {
+        return false;
+    }
+    let b = body.as_bytes();
+    for (i, &c) in b.iter().enumerate() {
+        if c == b'_'
+            && !(i > 0 && i + 1 < b.len() && b[i - 1].is_ascii_digit() && b[i + 1].is_ascii_digit())
+        {
+            return false;
+        }
+    }
+    body.replace('_', "").parse::<f64>().is_ok()
+}
+
 /// Lines of code: lines that are neither blank nor a comment. `analyze`, `map` and `gate`'s size
 /// check all count with it, so a unit's size means the same everywhere.
 pub fn loc(text: &str, lang: crate::lang::Lang) -> usize {

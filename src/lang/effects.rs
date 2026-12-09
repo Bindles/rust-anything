@@ -143,14 +143,25 @@ fn prints(lang: Lang) -> &'static [&'static str] {
             "slog.DebugContext(",
             "slog.LogAttrs(",
         ],
-        // `printStackTrace()` with no argument writes to standard error (#1755).
-        Lang::Java => &["System.out.", "System.err.", ".printStackTrace()"],
+        // `printStackTrace()` with no argument writes to standard error (#1755). A method
+        // reference prints the same way when it is called (#1998).
+        Lang::Java => &[
+            "System.out.",
+            "System.err.",
+            ".printStackTrace()",
+            "System.out::",
+            "System.err::",
+            "::printStackTrace",
+        ],
         Lang::Kotlin => &[
             "println(",
             "print(",
             "System.out.",
             "System.err.",
             ".printStackTrace()",
+            "System.out::",
+            "System.err::",
+            "::printStackTrace",
         ],
         Lang::Ruby => &[
             "puts ", "puts(", "print ", "print(", "printf ", "printf(", "putc ", "putc(", "p",
@@ -319,6 +330,10 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "Environment.UserName",
             "Environment.GetFolderPath",
             "Directory.GetCurrentDirectory(",
+            // The same machine facts through other classes (#1925).
+            "Dns.GetHostName(",
+            "Process.GetCurrentProcess(",
+            "Path.GetFullPath(",
             "Path.GetTempPath(",
             "Environment.ProcessId",
             "Environment.ProcessorCount",
@@ -348,6 +363,13 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "[system.io.path]::gettemppath(",
             "[io.path]::gettemppath(",
             "$pshome",
+            // The machine's culture and time zone, as C#'s `CultureInfo.CurrentCulture` and
+            // `TimeZoneInfo.Local` (#1926).
+            "get-culture",
+            "get-uiculture",
+            "get-timezone",
+            "$psculture",
+            "$psuiculture",
         ],
         Lang::Swift => &[
             "ProcessInfo",
@@ -378,6 +400,11 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "getlogin_r(",
             "getpid(",
             "getuid(",
+            // The parent and the real and effective group and user ids (#1929).
+            "getppid(",
+            "getgid(",
+            "geteuid(",
+            "getegid(",
             "uname(",
         ],
     }
@@ -613,7 +640,8 @@ fn clock_and_random(lang: Lang) -> &'static [&'static str] {
 fn shared_state(lang: Lang) -> &'static [&'static str] {
     match lang {
         Lang::Python => &["global "],
-        Lang::Php => &["global ", "static $"],
+        // `$GLOBALS['name']` reaches a global without the `global` keyword (#1928).
+        Lang::Php => &["global ", "static $", "$GLOBALS"],
         Lang::Ruby => &["@"],
         Lang::Powershell => &["$script:", "$global:"],
         _ => &[],
@@ -630,15 +658,6 @@ pub fn blank(lang: Lang, code: &str) -> String {
     );
     let slash = !matches!(lang, Lang::Python | Lang::Ruby | Lang::Powershell);
     let mut out = b.to_vec();
-    let blank_range = |out: &mut Vec<u8>, from: usize, to: usize| {
-        for byte in out.iter_mut().take(to).skip(from) {
-            if *byte != b'\n' && *byte < 0x80 {
-                *byte = b' ';
-            } else if *byte >= 0x80 {
-                *byte = b'?';
-            }
-        }
-    };
     let mut i = 0;
     while i < b.len() {
         let c = b[i];
@@ -648,29 +667,38 @@ pub fn blank(lang: Lang, code: &str) -> String {
                 .iter()
                 .position(|&x| x == b'\n')
                 .map_or(b.len(), |p| i + p);
-            blank_range(&mut out, i, end);
+            blank_bytes(&mut out, i, end);
             i = end;
         } else if slash && rest.starts_with(b"/*") {
-            let end = code[i + 2..].find("*/").map_or(b.len(), |p| i + 2 + p + 2);
-            blank_range(&mut out, i, end);
+            let end = if lang == Lang::Swift {
+                // Swift nests block comments: `/* a /* b */ c */` is one comment.
+                swift_block_end(code, i)
+            } else {
+                code[i + 2..].find("*/").map_or(b.len(), |p| i + 2 + p + 2)
+            };
+            blank_bytes(&mut out, i, end);
             i = end;
         } else if lang == Lang::Ts
             && c == b'/'
             && regex_can_start(&out[..i])
             && let Some(end) = regex_end(b, i)
         {
-            blank_range(&mut out, i + 1, end - 1);
+            blank_bytes(&mut out, i + 1, end - 1);
             i = end;
         } else if lang == Lang::Powershell && rest.starts_with(b"<#") {
             let end = code[i + 2..].find("#>").map_or(b.len(), |p| i + 2 + p + 2);
-            blank_range(&mut out, i, end);
+            blank_bytes(&mut out, i, end);
             i = end;
+        } else if lang == Lang::Swift && c == b'#' {
+            // A raw string (`#"..."#`, `##"""..."""##`) follows its own rules: a quote
+            // closes only with the same number of `#`, and only `\#(` is code (#1996).
+            i = blank_swift_raw(b, &mut out, i);
         } else if hash && c == b'#' && !(lang == Lang::Php && rest.starts_with(b"#[")) {
             let end = rest
                 .iter()
                 .position(|&x| x == b'\n')
                 .map_or(b.len(), |p| i + p);
-            blank_range(&mut out, i, end);
+            blank_bytes(&mut out, i, end);
             i = end;
         } else if lang == Lang::Powershell && c == b'`' {
             // A backtick escapes the next character, including a line break.
@@ -729,10 +757,10 @@ pub fn blank(lang: Lang, code: &str) -> String {
             let end = j.min(b.len());
             let mut from = open + quote_len;
             for (keep_from, keep_to) in kept {
-                blank_range(&mut out, from, keep_from);
+                blank_bytes(&mut out, from, keep_from);
                 from = keep_to;
             }
-            blank_range(&mut out, from, end);
+            blank_bytes(&mut out, from, end);
             let close_len = if here_string { 2 } else { quote_len };
             i = (end + close_len).min(b.len());
         } else {
@@ -740,6 +768,187 @@ pub fn blank(lang: Lang, code: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Blank the bytes of `out` in `from..to`, keeping line breaks and the byte count.
+fn blank_bytes(out: &mut [u8], from: usize, to: usize) {
+    for byte in out.iter_mut().take(to).skip(from) {
+        if *byte != b'\n' && *byte < 0x80 {
+            *byte = b' ';
+        } else if *byte >= 0x80 {
+            *byte = b'?';
+        }
+    }
+}
+
+/// The end of the Swift block comment opened at `open`, where comments nest (`/* a /* b */ c */`).
+fn swift_block_end(code: &str, open: usize) -> usize {
+    let b = code.as_bytes();
+    let mut level = 1usize;
+    let mut at = open + 2;
+    while at < b.len() && level > 0 {
+        if b[at..].starts_with(b"/*") {
+            level += 1;
+            at += 2;
+        } else if b[at..].starts_with(b"*/") {
+            level -= 1;
+            at += 2;
+        } else {
+            at += 1;
+        }
+    }
+    at
+}
+
+/// Blank the Swift raw string that starts at `open`, keeping the code inside its `\#(...)`
+/// interpolations, and return the byte after it. Not a raw string (`#if`, `#available`): return
+/// `open + 1` and leave the text alone.
+fn blank_swift_raw(code: &[u8], out: &mut [u8], open: usize) -> usize {
+    let Some((end, kept)) = swift_raw_string(code, open) else {
+        return open + 1;
+    };
+    blank_bytes(out, open, end);
+    for (from, to) in kept {
+        let inner = std::str::from_utf8(&code[from..to]).unwrap_or("");
+        let blanked = blank(Lang::Swift, inner);
+        let bytes = blanked.as_bytes();
+        if bytes.len() == to - from {
+            out[from..to].copy_from_slice(bytes);
+        }
+    }
+    end
+}
+
+/// The byte after the Swift raw string that starts at `open` (a `#`), and the ranges of the code
+/// inside its interpolations. `None` when no raw string starts there.
+fn swift_raw_string(code: &[u8], open: usize) -> Option<(usize, Vec<(usize, usize)>)> {
+    let mut hashes = 0;
+    while code.get(open + hashes) == Some(&b'#') {
+        hashes += 1;
+    }
+    let quotes = if code
+        .get(open + hashes..)
+        .is_some_and(|rest| rest.starts_with(b"\"\"\""))
+    {
+        3
+    } else if code.get(open + hashes) == Some(&b'"') {
+        1
+    } else {
+        return None;
+    };
+    let marks = vec![b'#'; hashes];
+    let mut close = vec![b'"'; quotes];
+    close.extend_from_slice(&marks);
+    let mut at = open + hashes + quotes;
+    let mut kept = Vec::new();
+    let end;
+    loop {
+        if at >= code.len() {
+            end = code.len();
+            break;
+        }
+        if quotes == 1 && code[at] == b'\n' {
+            // A single-line raw string cannot hold a newline: the quote is unterminated.
+            end = at;
+            break;
+        }
+        if code[at..].starts_with(&close) {
+            end = at + close.len();
+            break;
+        }
+        // Only `\` with as many `#` and `(` is code; every other backslash is text.
+        let interpolation = code.get(at) == Some(&b'\\')
+            && code
+                .get(at + 1..at + 1 + hashes)
+                .is_some_and(|rest| rest == marks.as_slice())
+            && code.get(at + 1 + hashes) == Some(&b'(');
+        if interpolation {
+            let paren = at + 1 + hashes;
+            let Some(after) = swift_paren_end(code, paren) else {
+                end = code.len();
+                break;
+            };
+            kept.push((paren, after));
+            at = after;
+            continue;
+        }
+        at += 1;
+    }
+    Some((end, kept))
+}
+
+/// The byte after the `)` that closes the `(` at `open`, skipping strings and comments.
+fn swift_paren_end(code: &[u8], open: usize) -> Option<usize> {
+    if code.get(open) != Some(&b'(') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut at = open;
+    while at < code.len() {
+        match code[at] {
+            b'(' => {
+                depth += 1;
+                at += 1;
+            }
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(at + 1);
+                }
+                at += 1;
+            }
+            b'"' => {
+                if code[at..].starts_with(b"\"\"\"") {
+                    let mut k = at + 3;
+                    loop {
+                        if k >= code.len() {
+                            return None;
+                        }
+                        if code[k] == b'\\' {
+                            k += 2;
+                        } else if code[k..].starts_with(b"\"\"\"") {
+                            at = k + 3;
+                            break;
+                        } else {
+                            k += 1;
+                        }
+                    }
+                } else {
+                    let mut k = at + 1;
+                    loop {
+                        match code.get(k) {
+                            None => return None,
+                            Some(b'\\') => k += 2,
+                            Some(b'"') => {
+                                at = k + 1;
+                                break;
+                            }
+                            Some(b'\n') => {
+                                at = k;
+                                break;
+                            }
+                            Some(_) => k += 1,
+                        }
+                    }
+                }
+            }
+            b'#' => match swift_raw_string(code, at) {
+                Some((end, _)) => at = end,
+                None => at += 1,
+            },
+            b'/' if code.get(at + 1) == Some(&b'/') => {
+                at = code[at..]
+                    .iter()
+                    .position(|&c| c == b'\n')
+                    .map_or(code.len(), |p| at + p + 1);
+            }
+            b'/' if code.get(at + 1) == Some(&b'*') => {
+                at = swift_block_end(std::str::from_utf8(code).unwrap_or(""), at)
+            }
+            _ => at += 1,
+        }
+    }
+    None
 }
 
 /// Whether a `/` after `before` (already blanked) starts a JS regular expression literal rather
@@ -940,6 +1149,10 @@ const WHOLE_MEMBERS: &[&str] = &[
     "$home",
     "$pwd",
     "$pshome",
+    "$psculture",
+    "$psuiculture",
+    // PHP's superglobal array is not a variable whose name starts with it.
+    "$GLOBALS",
     // `process.pid` is not `process.pidfd` (#1565).
     "process.pid",
     "process.ppid",
@@ -1057,6 +1270,12 @@ fn find_all_in_prefix<'a>(
     // follows them: Environment.TickCount64 still reads the clock.
     let whole = WHOLE_MEMBERS.contains(&needle);
     let powershell_variable = lang == Lang::Powershell && whole && needle.starts_with('$');
+    // A PowerShell cmdlet or function name ends where a name character does: `Get-DateFormat`
+    // is not `Get-Date` (#1924). A variable (`$pid`), a static member (`[Console]::`) or a
+    // provider path (`$env:`) has its own boundary rule.
+    let cmdlet = lang == Lang::Powershell
+        && needle.starts_with(|c: char| c.is_ascii_alphabetic())
+        && !needle.contains(['$', '[', ':']);
     hay[..prefix_len]
         .match_indices(search)
         .filter_map(move |(i, _)| {
@@ -1087,7 +1306,7 @@ fn find_all_in_prefix<'a>(
             // In PowerShell, another `$` starts a new variable rather than continuing the name.
             let longer_name =
                 rest.starts_with(|c| is_ident(c) && !(powershell_variable && c == '$'));
-            let longer = ((method || now || whole) && longer_name)
+            let longer = ((method || now || whole || cmdlet) && longer_name)
                 || ((ruby_member || with_arguments) && ruby_suffix);
             let fixed = (now && passes_arguments(lang, rest))
                 || (with_arguments && !ruby_call_with_arguments(&hay[..i], rest));
@@ -1158,6 +1377,8 @@ const SYSTEM_NAMESPACES: &[&str] = &[
     "System.IO.",
     "System.Diagnostics.",
     "System.Globalization.",
+    // `System.Net.Dns.GetHostName()` is the same host name as `Dns.GetHostName()` (#1925).
+    "System.Net.",
     "System.",
 ];
 
@@ -1436,9 +1657,9 @@ fn stdout_printers(lang: Lang) -> &'static [&'static str] {
         // `fmt.Fprint*` goes where its writer says, `log` and `println` to standard error.
         Lang::Go => &["fmt.Print"],
         // `System.err` is standard error.
-        Lang::Java => &["System.out."],
+        Lang::Java => &["System.out.", "System.out::"],
         // `println` and `print` write to `System.out`, which the driver swaps.
-        Lang::Kotlin => &["println(", "print(", "System.out."],
+        Lang::Kotlin => &["println(", "print(", "System.out.", "System.out::"],
         // `Console.SetOut` redirects `Console.Out` and `Console.Write*`, while a stream from
         // `Console.OpenStandardOutput` writes directly to the original stdout handle.
         Lang::Csharp => &["Console.Write", "Console.Out."],
@@ -2416,6 +2637,54 @@ mod tests {
             )
             .is_none()
         );
+        // A method reference prints when it is called (#1998).
+        for (lang, code) in [
+            (
+                Lang::Java,
+                "int f(java.util.List<String> xs){ xs.forEach(System.out::println); return xs.size(); }",
+            ),
+            (
+                Lang::Java,
+                "int f(java.util.List<String> xs){ xs.forEach(System.err::println); return xs.size(); }",
+            ),
+            (
+                Lang::Java,
+                "int f(java.util.List<Exception> es){ es.forEach(Throwable::printStackTrace); return es.size(); }",
+            ),
+            (
+                Lang::Kotlin,
+                "fun f(xs: List<String>): Int { xs.forEach(System.out::println); return xs.size }",
+            ),
+            (
+                Lang::Kotlin,
+                "fun f(xs: List<String>): Int { xs.forEach(System.err::println); return xs.size }",
+            ),
+            (
+                Lang::Kotlin,
+                "fun f(es: List<Exception>): Int { es.forEach(Throwable::printStackTrace); return es.size }",
+            ),
+        ] {
+            let why = reason(lang, &[], code);
+            assert!(
+                why.as_deref().is_some_and(|w| w.contains("prints")),
+                "{code}: {why:?}"
+            );
+        }
+        // Only standard output is recorded, so `System.err::` and a stack trace are not seen.
+        for code in [
+            "int f(java.util.List<String> xs){ xs.forEach(System.err::println); return xs.size(); }",
+            "int f(java.util.List<Exception> es){ es.forEach(Throwable::printStackTrace); return es.size(); }",
+        ] {
+            assert!(!observed(Lang::Java, &[], code).prints, "{code}");
+        }
+        assert!(
+            observed(
+                Lang::Java,
+                &[],
+                "int f(java.util.List<String> xs){ xs.forEach(System.out::println); return xs.size(); }"
+            )
+            .prints
+        );
         assert!(reason(Lang::Go, &[], "func F() int { fmt.Println(1); return 2 }").is_some());
         for code in [
             "func F() int { print(1); return 2 }",
@@ -2695,6 +2964,27 @@ mod tests {
                 Lang::Csharp,
                 "public static string F(string x) => Environment.ExpandEnvironmentVariables(\"%HOME%\") + x;",
             ),
+            // The same machine facts through Dns, Process and Path (#1925).
+            (
+                Lang::Csharp,
+                "public static string F(string x) => Dns.GetHostName() + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static int F(int x) => Process.GetCurrentProcess().Id + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(string x) => Path.GetFullPath(x);",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(string x) => System.Net.Dns.GetHostName() + x;",
+            ),
+            (
+                Lang::Csharp,
+                "public static string F(string x) => System.IO.Path.GetFullPath(x);",
+            ),
             (
                 Lang::Csharp,
                 "public static double F(int x) => TimeZoneInfo.Local.BaseUtcOffset.TotalHours + x;",
@@ -2776,10 +3066,26 @@ mod tests {
             (Lang::Powershell, "function F { param($X) \"$PWD$X\" }"),
             (Lang::Powershell, "function F { param($X) \"$PSHOME$X\" }"),
             (Lang::Powershell, "function F { param($X) \"$PID$X\" }"),
+            // The machine's culture and time zone (#1926).
+            (
+                Lang::Powershell,
+                "function F { param($X) (Get-Culture).Name + $X }",
+            ),
+            (
+                Lang::Powershell,
+                "function F { param($X) (Get-TimeZone).Id + $X }",
+            ),
+            (
+                Lang::Powershell,
+                "function F { param($X) \"$PSCulture$X\" }",
+            ),
             (
                 Lang::Powershell,
                 "function F { param($X) [IO.Path]::GetTempPath() + $X }",
             ),
+            // The parent and effective ids (#1929).
+            (Lang::C, "int f(int x) {\n    return (int)getppid() + x;\n}"),
+            (Lang::C, "int f(int x) {\n    return (int)geteuid() + x;\n}"),
             (
                 Lang::C,
                 "int f(int x) {\n    return getenv(\"HOME\") ? x : 0;\n}",
@@ -2880,6 +3186,24 @@ mod tests {
                 Lang::Powershell,
                 &[],
                 "function F { param($home_Score) $home_Score + 1 }"
+            ),
+            None
+        );
+        // A cmdlet or function name ends at a name character: `Get-DateFormat` is not
+        // `Get-Date`, and `Get-LocationLabel` is not `Get-Location` (#1924).
+        for code in [
+            "function Get-DateFormat { 'yyyy' }",
+            "function F { param($X) Get-LocationLabel -City $X }",
+            "function Get-RandomSeedHelp { 'pass -SetSeed 42' }",
+        ] {
+            assert_eq!(reason(Lang::Powershell, &[], code), None, "{code}");
+        }
+        // A longer automatic variable is another variable (#1926).
+        assert_eq!(
+            reason(
+                Lang::Powershell,
+                &[],
+                "function F { param($PSCultureName) $PSCultureName }"
             ),
             None
         );
@@ -3231,6 +3555,21 @@ function f(): string {
             "def counter():\n    global n\n    n += 1\n    return n",
         );
         assert!(state.is_some_and(|w| w.contains("state")));
+        // `$GLOBALS` reaches a global without the keyword, for a read and a write (#1928).
+        for code in [
+            "function f($x) { return $x * $GLOBALS['rate']; }",
+            "function f($x) { $GLOBALS['rate'] += $x; return $GLOBALS['rate']; }",
+        ] {
+            let why = reason(Lang::Php, &[], code);
+            assert!(
+                why.as_deref().is_some_and(|w| w.contains("state")),
+                "{code}: {why:?}"
+            );
+        }
+        assert_eq!(
+            reason(Lang::Php, &[], "function f($x) { return $x; }"),
+            None
+        );
         assert!(reason(Lang::Ruby, &[], "def self.bump\n  @count += 1\nend").is_some());
         // Comments and strings mention the words without reading anything.
         assert_eq!(
@@ -3279,6 +3618,42 @@ function f(): string {
                 "{expression}"
             );
         }
+    }
+
+    #[test]
+    fn swift_raw_strings_are_read_by_their_own_rules() {
+        // A quote inside a raw string is text unless it has the opening number of `#` after it,
+        // and only `\#(` opens code (#1996).
+        for code in [
+            r##"func f() -> Int { let s = #"He said "hi""#; print(s); return 2 }"##,
+            "func f() -> Int { let s = ##\"a \"# b\"##; print(s); return 2 }",
+            r##"func f() -> Int { let s = #"a\"#; print(s); return 2 }"##,
+            "func f() -> Int {\n    let s = #\"\"\"\n    a \"\"\" b\n    \"\"\"#\n    print(s)\n    return 2\n}",
+            // A raw interpolation is code.
+            r##"func f() -> Int { let s = #"a \#(print(1)) b"#; return 2 }"##,
+            // Swift nests block comments.
+            "/* a /* b */ c */\nfunc f() -> Int { print(1); return 2 }",
+        ] {
+            let why = reason(Lang::Swift, &[], code);
+            assert!(
+                why.as_deref().is_some_and(|w| w.contains("prints")),
+                "{code}: {why:?}"
+            );
+        }
+        for code in [
+            // In a raw string `\(` is text, not an interpolation.
+            r##"func f() -> Int { let s = #"\(print(2))"#; return 2 }"##,
+            r##"func f() -> Int { let s = #"print(1)"#; return 2 }"##,
+            // A print between the inner and outer `*/` of a nested comment is text.
+            "/* a /* b */ print(1); */\nfunc f() -> Int { return 2 }",
+            "func f() -> Int { let s = ##\"a \\#(print(2)) b\"##; return 2 }",
+        ] {
+            assert_eq!(reason(Lang::Swift, &[], code), None, "{code}");
+        }
+        // The text around the raw string is left as it was written.
+        let code = r##"let s = #"a "b"#"##;
+        assert!(blank(Lang::Swift, code).starts_with("let s = "));
+        assert!(blank(Lang::Swift, code).ends_with(' '));
     }
 
     #[test]
