@@ -296,6 +296,27 @@ fn without_exploration_the_recording_says_so_and_gate_notes_it() {
 fn a_python_class_keeps_its_dict_order_as_state_and_fails_a_stale_port() {
     let p = project("py", "lru.py", PY_LRU, None, Lang::Python);
     let recorded = record(&p, 100);
+    // The report and the DOT labels read as Python, not JavaScript (#1935).
+    let dot = p.root.join("python-states.dot");
+    let out = common::cli()
+        .arg("explore")
+        .arg(&p.crate_dir)
+        .args(["--states", "6", "--dot"])
+        .arg(&dot)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("Lru("), "{text}");
+    assert!(!text.contains("new Lru"), "{text}");
+    assert!(!text.contains("undefined"), "{text}");
+    let graph = std::fs::read_to_string(&dot).unwrap();
+    assert!(graph.contains("Lru("), "{graph}");
+    assert!(!graph.contains("new Lru"), "{graph}");
     let [summary] = recorded.explored.as_slice() else {
         panic!("one class explored: {:?}", recorded.explored);
     };

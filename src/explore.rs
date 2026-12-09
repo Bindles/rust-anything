@@ -1114,17 +1114,26 @@ impl Graph {
         }
     }
 
+    fn args_for(&self, args: &[Value]) -> String {
+        if self.compare.python {
+            python_args(args)
+        } else {
+            args_text(args)
+        }
+    }
+
     pub fn call_text(&self, call: usize) -> String {
         let c = &self.domain.calls[call];
-        format!("{}({})", c.method, args_text(&c.args))
+        format!("{}({})", c.method, self.args_for(&c.args))
     }
 
     pub fn path_text(&self, state: &State) -> String {
-        let mut text = format!(
-            "new {}({})",
-            self.class,
-            args_text(&self.domain.ctors[state.ctor])
-        );
+        let ctor = &self.domain.ctors[state.ctor];
+        let mut text = if self.compare.python {
+            format!("{}({})", self.class, self.args_for(ctor))
+        } else {
+            format!("new {}({})", self.class, self.args_for(ctor))
+        };
         for &c in &state.path {
             text.push('.');
             text.push_str(&self.call_text(c));
@@ -1235,7 +1244,7 @@ impl Graph {
             self.domain
                 .ctors
                 .iter()
-                .map(|c| format!("({})", args_text(c)))
+                .map(|c| format!("({})", self.args_for(c)))
                 .collect::<Vec<_>>()
                 .join(" ")
         );
@@ -1415,7 +1424,7 @@ fn args_text(args: &[Value]) -> String {
 }
 
 fn arg_text(v: &Value) -> String {
-    if v.get("$undefined").is_some() && v.as_object().is_some_and(|o| o.len() == 1) {
+    if undefined(v) {
         return "undefined".to_string();
     }
     if let Some(n) = v.get("$num").and_then(Value::as_str)
@@ -1424,6 +1433,53 @@ fn arg_text(v: &Value) -> String {
         return n.to_string();
     }
     v.to_string()
+}
+
+fn undefined(v: &Value) -> bool {
+    v.get("$undefined").is_some() && v.as_object().is_some_and(|o| o.len() == 1)
+}
+
+/// The calls of a Python unit as Python reads them: no `new`, `None`, `True` and `False`, and no
+/// `undefined` for an argument that was left out (#1935).
+fn python_args(args: &[Value]) -> String {
+    args.iter()
+        .filter(|v| !undefined(v))
+        .map(python_text)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn python_text(v: &Value) -> String {
+    if undefined(v) {
+        return "None".to_string();
+    }
+    if let Some(n) = v.get("$num").and_then(Value::as_str)
+        && v.as_object().is_some_and(|o| o.len() == 1)
+    {
+        return n.to_string();
+    }
+    match v {
+        Value::Null => "None".to_string(),
+        Value::Bool(true) => "True".to_string(),
+        Value::Bool(false) => "False".to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "''".to_string()),
+        Value::Array(a) => format!(
+            "[{}]",
+            a.iter().map(python_text).collect::<Vec<_>>().join(", ")
+        ),
+        Value::Object(o) => format!(
+            "{{{}}}",
+            o.iter()
+                .map(|(k, x)| format!(
+                    "{}: {}",
+                    serde_json::to_string(k).unwrap_or_default(),
+                    python_text(x)
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
 }
 
 fn given_inputs(opts: &RecordOptions, manifest: &Manifest) -> Result<Vec<Value>> {
@@ -1730,6 +1786,53 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+
+    #[test]
+    fn a_python_report_writes_the_constructor_arguments_as_python() {
+        let graph = Graph {
+            class: "Toggle".into(),
+            bounds: Bounds::default(),
+            domain: Domain {
+                ctors: vec![vec![json!(false)], vec![json!(null)]],
+                calls: Vec::new(),
+                ignore: Vec::new(),
+            },
+            states: Vec::new(),
+            transitions: Vec::new(),
+            deepest: 0,
+            stopped_by: Vec::new(),
+            runs: 0,
+            unrecorded: 0,
+            module: None,
+            compare: Compare {
+                python: true,
+                ..Compare::default()
+            },
+            plan: std::sync::OnceLock::new(),
+        };
+        let report = graph.report();
+        assert!(report.contains("constructors: (False) (None)"), "{report}");
+    }
+
+    #[test]
+    fn a_python_call_writes_python_values() {
+        // An argument that was left out is not `undefined`, and `null`, `true` and `false`
+        // are the Python words (#1935).
+        let args = serde_json::json!([
+            { "$undefined": true },
+            null,
+            true,
+            false,
+            "a",
+            2,
+            [1],
+            { "k": null }
+        ]);
+        assert_eq!(
+            python_args(args.as_array().unwrap()),
+            "None, True, False, \"a\", 2, [1], {\"k\": None}"
+        );
+    }
 
     fn lru_line(
         capacity: i64,
