@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `app drift` on a server recording whose `http/` folder is gone says to run
+  `rust-anything app record <repo> --http` first, with no OS error, and `--json` reports
+  `code: failed` rather than `not_found` (#1934).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`

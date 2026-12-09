@@ -3758,6 +3758,18 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_http_cases_folder_is_a_failed_error_not_not_found() {
+        // The hint names the repository, and no OS error turns a recording problem into a
+        // missing folder (#1934).
+        assert_eq!(
+            error_code(&anyhow::anyhow!(
+                "no HTTP cases in /r/rust/app-cases/http: run `rust-anything app record /r --http` first"
+            )),
+            "failed"
+        );
+    }
+
+    #[test]
     fn a_custom_batch_index_note_keeps_the_cases_mismatch_error_code() {
         for note in [
             "",

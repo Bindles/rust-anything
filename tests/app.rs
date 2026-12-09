@@ -1372,6 +1372,41 @@ fn one_off(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 #[test]
+fn drift_on_a_missing_http_folder_is_failed_and_names_the_repository() {
+    let repo = one_off("drift-http-missing", &[]);
+    let dir = app::cases_dir(&repo);
+    std::fs::create_dir_all(&dir).unwrap();
+    // The missing http/ folder fails before this command runs.
+    std::fs::write(
+        dir.join("rust-anything.json"),
+        serde_json::json!({
+            "schema": "rust-anything/app-cases@1",
+            "name": "server",
+            "run": ["server"],
+            "http": {},
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let name = repo.file_name().unwrap().to_string_lossy().into_owned();
+    let out = common::cli()
+        .args(["app", "drift"])
+        .arg(&repo)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&repo);
+    assert!(!out.status.success(), "a missing folder must fail");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
+    assert_eq!(json["error"]["code"], "failed", "{json}");
+    let message = json["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains(&name), "{message}");
+    assert!(message.contains("--http"), "{message}");
+    assert!(!message.contains("os error"), "{message}");
+}
+
+#[test]
 fn app_replay_and_drift_on_an_unrecorded_folder_name_it_and_the_command() {
     let repo = one_off("unrecorded", &[]);
     let hint = format!(
