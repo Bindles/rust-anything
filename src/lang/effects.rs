@@ -343,6 +343,13 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "[system.io.path]::gettemppath(",
             "[io.path]::gettemppath(",
             "$pshome",
+            // The machine's culture and time zone, as C#'s `CultureInfo.CurrentCulture` and
+            // `TimeZoneInfo.Local` (#1926).
+            "get-culture",
+            "get-uiculture",
+            "get-timezone",
+            "$psculture",
+            "$psuiculture",
         ],
         Lang::Swift => &[
             "ProcessInfo",
@@ -935,6 +942,8 @@ const WHOLE_MEMBERS: &[&str] = &[
     "$home",
     "$pwd",
     "$pshome",
+    "$psculture",
+    "$psuiculture",
     // `process.pid` is not `process.pidfd` (#1565).
     "process.pid",
     "process.ppid",
@@ -2766,6 +2775,27 @@ mod tests {
             (Lang::Powershell, "function F { param($X) \"$PWD$X\" }"),
             (Lang::Powershell, "function F { param($X) \"$PSHOME$X\" }"),
             (Lang::Powershell, "function F { param($X) \"$PID$X\" }"),
+            // The machine's culture and time zone (#1926).
+            (
+                Lang::Powershell,
+                "function F { param($X) (Get-Culture).Name + $X }",
+            ),
+            (
+                Lang::Powershell,
+                "function F { param($X) (Get-TimeZone).Id + $X }",
+            ),
+            (
+                Lang::Powershell,
+                "function F { param($X) \"$PSCulture$X\" }",
+            ),
+            (
+                Lang::Powershell,
+                "function F { param($X) (Get-UICulture).Name + $X }",
+            ),
+            (
+                Lang::Powershell,
+                "function F { param($X) \"$PSUICulture$X\" }",
+            ),
             (
                 Lang::Powershell,
                 "function F { param($X) [IO.Path]::GetTempPath() + $X }",
@@ -2870,6 +2900,15 @@ mod tests {
                 Lang::Powershell,
                 &[],
                 "function F { param($home_Score) $home_Score + 1 }"
+            ),
+            None
+        );
+        // A longer automatic variable is another variable (#1926).
+        assert_eq!(
+            reason(
+                Lang::Powershell,
+                &[],
+                "function F { param($PSCultureName) $PSCultureName }"
             ),
             None
         );
