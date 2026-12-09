@@ -373,6 +373,11 @@ fn environment(lang: Lang) -> &'static [&'static str] {
             "getlogin_r(",
             "getpid(",
             "getuid(",
+            // The parent and the real and effective group and user ids (#1929).
+            "getppid(",
+            "getgid(",
+            "geteuid(",
+            "getegid(",
             "uname(",
         ],
     }
@@ -2770,6 +2775,11 @@ mod tests {
                 Lang::Powershell,
                 "function F { param($X) [IO.Path]::GetTempPath() + $X }",
             ),
+            // The parent and effective ids (#1929).
+            (Lang::C, "int f(int x) {\n    return (int)getppid() + x;\n}"),
+            (Lang::C, "int f(int x) {\n    return (int)geteuid() + x;\n}"),
+            (Lang::C, "int f(int x) {\n    return (int)getgid() + x;\n}"),
+            (Lang::C, "int f(int x) {\n    return (int)getegid() + x;\n}"),
             (
                 Lang::C,
                 "int f(int x) {\n    return getenv(\"HOME\") ? x : 0;\n}",

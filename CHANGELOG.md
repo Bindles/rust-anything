@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `bridge` reads C's `getppid`, `getgid`, `geteuid` and `getegid` as the environment (#1929).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`
