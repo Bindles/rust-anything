@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Swift reads a raw string (`#"..."#`, `##"..."##`, `#"""..."""#`) by its own rules: a quote
+  closes only with the same number of `#`, only `\#(` is code, and block comments nest. A print
+  after a raw string is no longer hidden (#1996).
 - `map` shows the last gate outcome for every port in its Markdown report and marks
   results from an earlier port version (#1893 by @jakezwang).
 - `spec check` and the MCP `spec_check` tool report the path when `spec/SPEC.md`
