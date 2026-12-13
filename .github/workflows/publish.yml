@@ -13,24 +13,37 @@ jobs:
           repository: Bindles/rust-anything
           ref: audit-2026-12
           fetch-depth: 0
-      - name: Check each stage
+      - name: Apply and push
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           git config user.name "Nicholas Turner"
           git config user.email "bindlez@gmail.com"
-          git push --force origin HEAD:ci/stage0
           git fetch origin ci/publish
           for p in paa pab pac pad; do git show "FETCH_HEAD:ci/$p" > "/tmp/$p"; done
           cat /tmp/paa /tmp/pab /tmp/pac /tmp/pad | base64 -d > /tmp/ra.txz
-          sha256sum /tmp/ra.txz
-          git push --force origin HEAD:ci/stage1
+          echo "e824bc4f7f160c366373cbea17076797f025193250733cbb1f27502697112f74  /tmp/ra.txz" | sha256sum -c -
           mkdir -p /tmp/ra
           tar -xJf /tmp/ra.txz -C /tmp/ra
-          git push --force origin HEAD:ci/stage2
-          git remote add upstream https://github.com/erkamyaman/rust-anything.git
-          git fetch upstream main
-          git reset --hard 92a8a8aa
-          git push --force origin HEAD:ci/stage3
-          git am /tmp/ra/*.patch
-          git push --force origin HEAD:ci/stage4
+          git reset --hard 1a9ae8cc
+          git am /tmp/ra/0004-*.patch /tmp/ra/0005-*.patch /tmp/ra/0006-*.patch
+          git show bce03024:CHANGELOG.md > CHANGELOG.md
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('CHANGELOG.md')
+          s = p.read_text()
+          i = s.find('\n## ')
+          assert i > 0
+          bullets = """- Kotlin: a function that reads a property through another property's getter (`val a get() = b`,
+            `val b get() = System.currentTimeMillis()`) stays in Kotlin, as one that reads the effectful
+            property directly already did. A parameter or the function's own name no longer counts as a read.
+          - Java: a blank `static final` field set in a `static { ... }` initializer from the clock, the
+            environment or another machine-dependent source stays in Java, as one initialized in its
+            declaration already did.
+          - Python: a `Literal[\"User\"]` return hint no longer keeps a function in Python as if it returned
+            a `User` instance, and a nested class's public attributes no longer block its outer class.
+          """
+          p.write_text(s[:i+1] + bullets + s[i+1:])
+          PY
+          git add CHANGELOG.md
+          git commit -m "docs: place the changelog entry clear of main's insert"
           git push --force origin HEAD:audit-2026-12
