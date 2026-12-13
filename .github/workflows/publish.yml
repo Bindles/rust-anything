@@ -1,4 +1,4 @@
-name: publish-pr-branches
+name: publish-audit-fixes
 on:
   push:
     branches: [ci/publish]
@@ -10,25 +10,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: Bindles/rust-anything
+          ref: audit-2026-12
           fetch-depth: 0
-      - name: Fetch the patch archive
+      - name: Apply and force-push the rebased branch
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/fp.txz "https://tmpfiles.org/dl/1797144594.cf8fbac62ebd83c5/w7AUSywxY2ut/fp2.txz"
-          echo "6ca74e438350e30ac93e287751aa2f7433de81828807228a31fdf2c240284654  /tmp/fp.txz" | sha256sum -c -
-          mkdir -p /tmp/fp
-          tar -xJf /tmp/fp.txz -C /tmp/fp
-      - name: Push each branch
-        run: |
-          set -euo pipefail
+          curl -fsSL -o /tmp/ra.txz "https://tmpfiles.org/dl/1797154228.b4830a792ab767f4/wDArSaKLubaE/ra-fix.txz"
+          echo "935ab9b2428245bd91a09c815c1aeb6a7406dcb8dfcea0f53d2cfa75d2ced909  /tmp/ra.txz" | sha256sum -c -
+          mkdir -p /tmp/ra
+          tar -xJf /tmp/ra.txz -C /tmp/ra
           git config user.name "Nicholas Turner"
           git config user.email "bindlez@gmail.com"
-          git fetch --no-tags https://github.com/erkamyaman/rust-anything.git main
-          git cat-file -e bce03024^{commit}
-          for d in /tmp/fp/*/; do
-            name=$(basename "$d")
-            echo "== $name"
-            git checkout -q -B "pr/$name" bce03024
-            git am "$d"*.patch
-            git push --force origin "pr/$name"
-          done
+          git remote add upstream https://github.com/erkamyaman/rust-anything.git
+          git fetch upstream main
+          git reset --hard upstream/main
+          git am /tmp/ra/*.patch
+          git push --force origin HEAD:audit-2026-12
