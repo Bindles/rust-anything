@@ -1,5 +1,8 @@
 name: publish-audit
-on: workflow_dispatch
+on:
+  push:
+    branches: [ci/publish-audit]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
