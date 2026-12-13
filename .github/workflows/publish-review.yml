@@ -1,0 +1,36 @@
+name: publish-review-fixes
+on:
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: JSON list of branch/base/patch/message jobs
+        required: true
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and push
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+        run: |
+          set -euo pipefail
+          git config user.name "Nicholas Turner"
+          git config user.email "bindlez@gmail.com"
+          git fetch origin ci/data-review
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          jobs = json.loads(os.environ["MANIFEST"])
+          for job in jobs:
+              subprocess.run(["git", "checkout", "--detach", "--force", job["base"]], check=True)
+              patch = subprocess.check_output(["git", "show", "origin/ci/data-review:" + job["patch"]])
+              path = pathlib.Path("/tmp/fix.patch")
+              path.write_bytes(patch)
+              subprocess.run(["git", "apply", "--index", str(path)], check=True)
+              subprocess.run(["git", "commit", "-m", job["message"]], check=True)
+              subprocess.run(["git", "push", "origin", "HEAD:refs/heads/" + job["branch"]], check=True)
+          PY
