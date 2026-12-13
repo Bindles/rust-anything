@@ -14,7 +14,7 @@ jobs:
       - name: Fetch the patch archive
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/fp.txz https://tmpfiles.org/dl/weAeSgwflKS8/fp.txz
+          curl -fsSL -o /tmp/fp.txz "https://tmpfiles.org/dl/1797143881.674d29b4bfd35acf/weAeSgwflKS8/fp.txz"
           echo "785faf751c1fc05bb20404feb64fc35801e159aa3f13e4f2965b1882e3ce8a49  /tmp/fp.txz" | sha256sum -c -
           mkdir -p /tmp/fp
           tar -xJf /tmp/fp.txz -C /tmp/fp
