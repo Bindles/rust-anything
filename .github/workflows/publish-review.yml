@@ -2,8 +2,8 @@ name: publish-review-fixes
 on:
   workflow_dispatch:
     inputs:
-      manifest:
-        description: JSON list of branch/base/patch/message jobs
+      archive:
+        description: base64 of a tar.xz holding manifest.json and patch files
         required: true
 permissions:
   contents: write
@@ -16,21 +16,20 @@ jobs:
           fetch-depth: 0
       - name: Apply and push
         env:
-          MANIFEST: ${{ inputs.manifest }}
+          ARCHIVE: ${{ inputs.archive }}
         run: |
           set -euo pipefail
           git config user.name "Nicholas Turner"
           git config user.email "bindlez@gmail.com"
-          git fetch origin ci/data-review
+          printf '%s' "$ARCHIVE" | base64 -d > /tmp/p.txz
+          mkdir -p /tmp/p
+          tar -xJf /tmp/p.txz -C /tmp/p
           python3 - <<'PY'
-          import json, os, pathlib, subprocess
-          jobs = json.loads(os.environ["MANIFEST"])
+          import json, pathlib, subprocess
+          jobs = json.loads(pathlib.Path("/tmp/p/manifest.json").read_text())
           for job in jobs:
               subprocess.run(["git", "checkout", "--detach", "--force", job["base"]], check=True)
-              patch = subprocess.check_output(["git", "show", "origin/ci/data-review:" + job["patch"]])
-              path = pathlib.Path("/tmp/fix.patch")
-              path.write_bytes(patch)
-              subprocess.run(["git", "apply", "--index", str(path)], check=True)
+              subprocess.run(["git", "apply", "--index", "/tmp/p/" + job["patch"]], check=True)
               subprocess.run(["git", "commit", "-m", job["message"]], check=True)
               subprocess.run(["git", "push", "origin", "HEAD:refs/heads/" + job["branch"]], check=True)
           PY
