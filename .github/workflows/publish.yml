@@ -1,0 +1,34 @@
+name: publish-pr-branches
+on:
+  push:
+    branches: [ci/publish]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the patch archive
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/fp.txz https://tmpfiles.org/dl/weAeSgwflKS8/fp.txz
+          echo "785faf751c1fc05bb20404feb64fc35801e159aa3f13e4f2965b1882e3ce8a49  /tmp/fp.txz" | sha256sum -c -
+          mkdir -p /tmp/fp
+          tar -xJf /tmp/fp.txz -C /tmp/fp
+      - name: Push each branch
+        run: |
+          set -euo pipefail
+          git config user.name "Nicholas Turner"
+          git config user.email "bindlez@gmail.com"
+          git fetch --no-tags https://github.com/erkamyaman/rust-anything.git main
+          git cat-file -e bce03024^{commit}
+          for d in /tmp/fp/*/; do
+            name=$(basename "$d")
+            echo "== $name"
+            git checkout -q -B "pr/$name" bce03024
+            git am "$d"*.patch
+            git push origin "pr/$name"
+          done
