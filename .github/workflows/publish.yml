@@ -14,8 +14,8 @@ jobs:
       - name: Fetch the patch archive
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/fp.txz "https://tmpfiles.org/dl/1797143881.674d29b4bfd35acf/weAeSgwflKS8/fp.txz"
-          echo "785faf751c1fc05bb20404feb64fc35801e159aa3f13e4f2965b1882e3ce8a49  /tmp/fp.txz" | sha256sum -c -
+          curl -fsSL -o /tmp/fp.txz "https://tmpfiles.org/dl/1797144594.cf8fbac62ebd83c5/w7AUSywxY2ut/fp2.txz"
+          echo "6ca74e438350e30ac93e287751aa2f7433de81828807228a31fdf2c240284654  /tmp/fp.txz" | sha256sum -c -
           mkdir -p /tmp/fp
           tar -xJf /tmp/fp.txz -C /tmp/fp
       - name: Push each branch
@@ -30,5 +30,5 @@ jobs:
             echo "== $name"
             git checkout -q -B "pr/$name" bce03024
             git am "$d"*.patch
-            git push origin "pr/$name"
+            git push --force origin "pr/$name"
           done
