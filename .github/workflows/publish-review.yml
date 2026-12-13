@@ -2,8 +2,11 @@ name: publish-review-fixes
 on:
   workflow_dispatch:
     inputs:
-      archive:
-        description: base64 of a tar.xz holding manifest.json and patch files
+      url:
+        description: URL of the tar.xz holding manifest.json and patch files
+        required: true
+      sha256:
+        description: SHA-256 of the archive
         required: true
 permissions:
   contents: write
@@ -16,13 +19,15 @@ jobs:
           fetch-depth: 0
       - name: Apply and push
         env:
-          ARCHIVE: ${{ inputs.archive }}
+          URL: ${{ inputs.url }}
+          SHA: ${{ inputs.sha256 }}
         run: |
           set -euo pipefail
           git config user.name "Nicholas Turner"
           git config user.email "bindlez@gmail.com"
           git fetch origin '+refs/heads/*:refs/remotes/origin/*'
-          printf '%s' "$ARCHIVE" | base64 -d > /tmp/p.txz
+          curl -fsSL -o /tmp/p.txz "$URL"
+          echo "$SHA  /tmp/p.txz" | sha256sum -c -
           mkdir -p /tmp/p
           tar -xJf /tmp/p.txz -C /tmp/p
           python3 - <<'PY'
