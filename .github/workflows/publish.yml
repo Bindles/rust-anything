@@ -4,7 +4,6 @@ on:
     branches: [ci/publish]
 permissions:
   contents: write
-  issues: write
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -16,24 +15,17 @@ jobs:
           fetch-depth: 0
       - name: Apply and force-push the rebased branch
         run: |
-          set -euo pipefail
-          report() {
-            code=$?
-            jq -Rs '{body: ("Publish failed:\n\n```\n" + . + "\n```")}' /tmp/publish.log > /tmp/body.json
-            curl -sS -X POST -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/erkamyaman/rust-anything/issues/2315/comments -d @/tmp/body.json || true
-            exit $code
-          }
-          trap report ERR
-          {
-            curl -fsSL -o /tmp/ra.txz "https://tmpfiles.org/dl/1797154375.c354da0c22ad3384/wPALSDK9SiaL/ra-fix.txz"
-            echo "e824bc4f7f160c366373cbea17076797f025193250733cbb1f27502697112f74  /tmp/ra.txz" | sha256sum -c -
-            mkdir -p /tmp/ra
-            tar -xJf /tmp/ra.txz -C /tmp/ra
-            git config user.name "Nicholas Turner"
-            git config user.email "bindlez@gmail.com"
-            git remote add upstream https://github.com/erkamyaman/rust-anything.git
-            git fetch upstream main
-            git reset --hard 92a8a8aa
-            git am /tmp/ra/*.patch
-            git push --force origin HEAD:audit-2026-12
-          } > /tmp/publish.log 2>&1
+          set -euxo pipefail
+          curl -fsSL -o /tmp/ra.txz "https://tmpfiles.org/dl/1797154375.c354da0c22ad3384/wPALSDK9SiaL/ra-fix.txz"
+          echo "e824bc4f7f160c366373cbea17076797f025193250733cbb1f27502697112f74  /tmp/ra.txz" | sha256sum -c -
+          mkdir -p /tmp/ra
+          tar -xJf /tmp/ra.txz -C /tmp/ra
+          git config user.name "Nicholas Turner"
+          git config user.email "bindlez@gmail.com"
+          git remote add upstream https://github.com/erkamyaman/rust-anything.git
+          git fetch upstream main
+          git reset --hard 92a8a8aa
+          git push --force origin HEAD:ci/debug-base
+          git am /tmp/ra/*.patch
+          git push --force origin HEAD:ci/debug-tip
+          git push --force origin HEAD:audit-2026-12
