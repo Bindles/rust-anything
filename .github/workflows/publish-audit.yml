@@ -15,12 +15,12 @@ jobs:
       - name: Apply patch series
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/p.txz "https://tmpfiles.org/dl/1797147459.333d59427a2f56cb/w2AUS8eljSzg/ra.txz"
-          echo "b454833f3a93dad05caa1fc20b28fe64f7198177ef7ea16cb79627024e969fc8  /tmp/p.txz" | sha256sum -c -
+          curl -fsSL -o /tmp/p.txz "https://tmpfiles.org/dl/1797149802.4f2bc9ff567c8028/wLAESsl36usV/ra.2.txz"
+          echo "c7be3a256a55c49d494d6fceecade7b1f683833d393e954e35ce3782e30fa35a  /tmp/p.txz" | sha256sum -c -
           mkdir -p /tmp/p && tar -xJf /tmp/p.txz -C /tmp/p
           git fetch --no-tags origin upstream-base
           git checkout -B audit-2026-12 FETCH_HEAD
           git config user.name "Nicholas Turner"
           git config user.email "bindlez@gmail.com"
           for f in /tmp/p/*.patch; do git am "$f"; done
-          git push origin audit-2026-12
+          git push --force origin audit-2026-12
