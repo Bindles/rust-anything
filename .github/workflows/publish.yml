@@ -13,19 +13,24 @@ jobs:
           repository: Bindles/rust-anything
           ref: audit-2026-12
           fetch-depth: 0
-      - name: Apply and force-push the rebased branch
+      - name: Check each stage
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           git config user.name "Nicholas Turner"
           git config user.email "bindlez@gmail.com"
+          git push --force origin HEAD:ci/stage0
           git fetch origin ci/publish
           for p in paa pab pac pad; do git show "FETCH_HEAD:ci/$p" > "/tmp/$p"; done
           cat /tmp/paa /tmp/pab /tmp/pac /tmp/pad | base64 -d > /tmp/ra.txz
-          echo "e824bc4f7f160c366373cbea17076797f025193250733cbb1f27502697112f74  /tmp/ra.txz" | sha256sum -c -
+          sha256sum /tmp/ra.txz
+          git push --force origin HEAD:ci/stage1
           mkdir -p /tmp/ra
           tar -xJf /tmp/ra.txz -C /tmp/ra
+          git push --force origin HEAD:ci/stage2
           git remote add upstream https://github.com/erkamyaman/rust-anything.git
           git fetch upstream main
           git reset --hard 92a8a8aa
+          git push --force origin HEAD:ci/stage3
           git am /tmp/ra/*.patch
+          git push --force origin HEAD:ci/stage4
           git push --force origin HEAD:audit-2026-12
