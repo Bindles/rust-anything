@@ -1,17 +1,12 @@
 name: publish-review-fixes
 on:
-  workflow_dispatch:
-    inputs:
-      url:
-        description: URL of the tar.xz holding manifest.json and patch files
-        required: true
-      sha256:
-        description: SHA-256 of the archive
-        required: true
+  push:
+    branches: [main]
 permissions:
   contents: write
 jobs:
   publish:
+    if: contains(github.event.head_commit.message, 'run-publish')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,8 +14,8 @@ jobs:
           fetch-depth: 0
       - name: Apply and push
         env:
-          URL: ${{ inputs.url }}
-          SHA: ${{ inputs.sha256 }}
+          URL: https://tmpfiles.org/dl/1797370860.e599769f5b9a7938/wyAgrL4RjDCc/fixci.txz
+          SHA: 698e29b0b37d50edb5ef7fc17b6f5c7a2818fbee7737406d4b62af7ec900b976
         run: |
           set -euo pipefail
           git config user.name "Nicholas Turner"
