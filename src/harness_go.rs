@@ -313,6 +313,7 @@ mod tests {
         )
         .unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -381,6 +382,7 @@ mod tests {
         let crate_dir = dir.join("rust");
         std::fs::create_dir_all(&crate_dir).unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -432,6 +434,7 @@ mod tests {
     fn a_rebuild_relinks_the_driver_and_drops_foreign_static_libraries() {
         let dir = crate::app::temp_dir("go-stale").unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,

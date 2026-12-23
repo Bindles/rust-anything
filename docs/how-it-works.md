@@ -729,7 +729,13 @@ checks for each of these.
   code it has now (its `.rust-anything/last-gate.json`) is named as gated, with when its gate
   passed and on how many cases; it is still read like the port, so a table of this port's results
   fails there too, but `size` leaves it out. Edit it and it is counted again until its own gate
-  passes.
+  passes. `proved` in `rust-anything.json` declares a path dependency that a test in the port
+  proves against the original: each entry gives `crate_name`, `test` (a `fn` under `src/` or
+  `tests/`, or a file such as `tests/proved.rs`) and an optional `gate_input_id`. A holding entry
+  leaves the dependency out of `size`, `literals`, `runtime` and `spawns`. The first passing
+  `gate` writes the dependency's source id into `gate_input_id`; edit the dependency and the
+  declaration goes stale, `gate` counts it again and names the old and current id to set after
+  the test passes.
 - **`accepted diffs`**. Review new or changed entries in `known-diffs.jsonl` and pass
   `--accept-known-diffs <N>` with the number the gate prints. Replacing a result, changing
   the input or switching to a `when` rule counts as a new entry even if you deleted another

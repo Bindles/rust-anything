@@ -973,6 +973,7 @@ mod tests {
         )
         .unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.clone(),
             root_written: None,
@@ -1026,6 +1027,7 @@ mod tests {
 
     fn manifest(root: &Path, unit: &str, export: &str, prototype: &str) -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.to_path_buf(),
             root_written: None,

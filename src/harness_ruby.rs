@@ -335,6 +335,7 @@ mod tests {
 
     fn manifest(root: &Path) -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.to_path_buf(),
             root_written: None,

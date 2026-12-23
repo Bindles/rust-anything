@@ -574,6 +574,7 @@ mod tests {
 
     fn manifest(crate_name: &str, exports: Vec<ExportedFn>) -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

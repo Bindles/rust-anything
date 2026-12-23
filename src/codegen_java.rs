@@ -2786,6 +2786,7 @@ public class Wildcards {
 "#;
         let exports = crate::lang::java::exports("acme/Wildcards.java", src);
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -2831,6 +2832,7 @@ public class Wildcards {
     #[test]
     fn native_class_shares_error_lookup_with_rust_anything_error() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -2870,6 +2872,7 @@ public class Config {
 }
 "#;
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -2929,6 +2932,7 @@ public class Collide {
         let mut exports = crate::lang::java::exports("acme/Collide.java", src);
         exports[0].mutates.push("raFx".into());
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3014,6 +3018,7 @@ public class Sets {
         let exports = crate::lang::java::exports("acme/Sets.java", src);
         assert!(exports.iter().all(|f| f.blocker.is_none()), "{exports:?}");
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3078,6 +3083,7 @@ public class Sets {
         let exports = crate::lang::java::exports("demo/Stats.java", src);
         assert!(exports.iter().all(|f| f.blocker.is_none()), "{exports:?}");
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3135,6 +3141,7 @@ public class Sets {
         let exports = crate::lang::kotlin::exports("src/main/kotlin/Calc.kt", src);
         assert!(exports.iter().all(|f| f.blocker.is_none()), "{exports:?}");
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3223,6 +3230,7 @@ public class Ping {
 "#;
         let exports = crate::lang::java::exports("acme/Ping.java", src);
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3335,6 +3343,7 @@ public class Parser {
         let mut exports = crate::lang::java::exports("acme/Parser.java", src);
         exports[2].mutates.push("out".into());
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3403,6 +3412,7 @@ public class Parser {
         assert!(!shadow.contains("getMessage()"), "{shadow}");
 
         let manifest = Manifest {
+            proved: Vec::new(),
             messages: true,
             ..manifest
         };
@@ -3424,6 +3434,7 @@ public class Parser {
     #[test]
     fn imports_of_keeps_underscore_and_dollar_in_identifiers() {
         let make = |src: &str| Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

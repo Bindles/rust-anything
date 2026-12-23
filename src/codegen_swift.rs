@@ -787,6 +787,7 @@ mod tests {
 
     fn manifest(protos: &[(&str, &str)]) -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

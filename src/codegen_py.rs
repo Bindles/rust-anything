@@ -2783,6 +2783,7 @@ mod tests {
             ..Default::default()
         };
         Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: std::path::PathBuf::from("/tmp"),
             root_written: None,

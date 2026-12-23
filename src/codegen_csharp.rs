@@ -1410,6 +1410,7 @@ mod tests {
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1478,6 +1479,7 @@ mod tests {
             ..Default::default()
         };
         let manifest_with = |exports: Vec<ExportedFn>| Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1548,6 +1550,7 @@ mod tests {
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1615,6 +1618,7 @@ mod tests {
         assert_eq!(fns[0].name, "@class");
         assert!(fns[0].blocker.is_none(), "{:?}", fns[0].blocker);
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1648,6 +1652,7 @@ mod tests {
     #[test]
     fn wrapper_path_keeps_native_suffix_in_crate_name() {
         let make = |crate_name: &str| Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

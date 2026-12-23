@@ -1240,6 +1240,7 @@ pub fn real_after_tests(v: Option<i64>) -> i64 {
         .unwrap();
 
         let mut manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.clone(),
             root_written: None,

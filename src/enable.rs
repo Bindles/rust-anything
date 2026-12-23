@@ -1455,6 +1455,7 @@ mod tests {
             ..Default::default()
         };
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: PathBuf::from("/tmp"),
             root_written: None,

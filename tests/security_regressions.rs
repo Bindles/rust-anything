@@ -37,6 +37,7 @@ fn csharp_project_allowlists_nullable_and_implicit_usings() {
 #[test]
 fn powershell_wrapper_avoids_args_variable_collision_and_sanitizes_unit() {
     let m = Manifest {
+        proved: Vec::new(),
         schema: "rust-anything/bridge@1".into(),
         unit: "mod.psm1\nWrite-Host bad".into(),
         crate_name: "ps-rs".into(),
@@ -229,6 +230,7 @@ fn generated_go_java_python_templates_include_safety_guards() {
         "PYCONV_RS must detect cyclic Python containers"
     );
     let m_c = Manifest {
+        proved: Vec::new(),
         schema: "rust-anything/bridge@1".into(),
         unit: "m.c".into(),
         crate_name: "m-rs".into(),
@@ -320,6 +322,7 @@ fn generated_go_java_python_templates_include_safety_guards() {
         ..Default::default()
     };
     let m_py = Manifest {
+        proved: Vec::new(),
         kind: Kind::Pyo3,
         language: Lang::Python,
         exports: vec![ExportedFn {
@@ -383,6 +386,7 @@ fn generated_go_java_python_templates_include_safety_guards() {
     }
 
     let m_java = Manifest {
+        proved: Vec::new(),
         kind: Kind::Ffi,
         language: Lang::Java,
         exports: m_py.exports.clone(),

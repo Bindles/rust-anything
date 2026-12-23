@@ -3040,6 +3040,7 @@ mod tests {
         std::fs::write(original.join("rows.go"), src).unwrap();
         let exports = crate::lang::go::exports("rows.go", src);
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: original,
             root_written: None,
@@ -3213,6 +3214,7 @@ func Wire(cwb []int, r []int) []int { return append(cwb, r...) }
 func Json(raw uint64) uint64 { return raw }"#,
         );
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3406,6 +3408,7 @@ func Echo(row Row) Row { return row }
         let dir = crate::app::temp_dir("go-defined-key-wire-scope").unwrap();
         std::fs::write(dir.join("rows.go"), source).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -3464,6 +3467,7 @@ func Echo(row Row) Row { return row }
                       func Strings(values map[string]int) map[string]int { return values }\n";
         std::fs::write(dir.join("rows.go"), source).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -3498,6 +3502,7 @@ func Echo(row Row) Row { return row }
         let source = "package rows\ntype Calls string\ntype Alias = Calls\ntype Scores struct { ByUser map[Alias]int }\nfunc Echo(s Scores) Scores { return s }\n";
         std::fs::write(dir.join("rows.go"), source).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -3559,6 +3564,7 @@ func Join(host string, port int) string { return host }
 func Label(mode string, orig string) string { return mode + orig }"#,
         );
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -3640,6 +3646,7 @@ func Lookup(id int) (string, error) {
         .unwrap();
         let exports = crate::lang::go::exports("store/store.go", src);
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -3738,6 +3745,7 @@ func Lookup(id int) (string, error) {
 
         let exports = crate::lang::go::exports("store/store.go", src);
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -3833,6 +3841,7 @@ func Filled() Result { return Result{Z: 1, A: map[string]int{"x": 3}} }
         std::fs::write(dir.join("go.mod"), "module example.com/app\n\ngo 1.22\n").unwrap();
         std::fs::write(dir.join("values/values.go"), src).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -3936,6 +3945,7 @@ func SortWithNilMap(values []map[string]int) {
         std::fs::write(dir.join("go.mod"), "module example.com/app\n\ngo 1.22\n").unwrap();
         std::fs::write(dir.join("values/values.go"), src).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -4003,6 +4013,7 @@ func Echo(s string) (string, error) { return s, nil }
 "#;
         let exports = crate::lang::go::exports("ping.go", src);
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -4063,6 +4074,7 @@ func Check(items []Item) {
 }
 "#;
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -4239,6 +4251,7 @@ func Sum32(xs []float32) float64 {
         std::fs::write(dir.join("go.mod"), "module example.com/app\n\ngo 1.22\n").unwrap();
         std::fs::write(dir.join("calc/calc.go"), src).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
@@ -4357,6 +4370,7 @@ func FOo(r Row) Row { return r }
         let exports = crate::lang::go::exports("dup.go", src);
         assert_eq!(exports.len(), 2, "{exports:?}");
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,

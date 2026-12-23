@@ -698,6 +698,7 @@ mod tests {
 
     fn manifest() -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1088,6 +1089,7 @@ mod tests {
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1188,6 +1190,7 @@ mod tests {
     #[test]
     fn the_wrapper_names_ffi_enable_when_ffi_is_refused() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

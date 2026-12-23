@@ -899,6 +899,7 @@ mod tests {
 
     fn wire_manifest(kind: crate::bridge::Kind, name: &str) -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: std::path::PathBuf::from("/nonexistent-rust-anything"),
             root_written: None,
@@ -1020,6 +1021,7 @@ mod tests {
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: std::path::PathBuf::from("/nonexistent-rust-anything"),
             root_written: None,
@@ -1088,6 +1090,7 @@ mod tests {
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: std::path::PathBuf::from("/nonexistent-rust-anything"),
             root_written: None,
@@ -1150,6 +1153,7 @@ mod tests {
     #[test]
     fn the_codec_the_wire_calls_is_in_index_cjs_when_no_export_needs_the_json_path() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: std::path::PathBuf::from("/nonexistent-rust-anything"),
             root_written: None,

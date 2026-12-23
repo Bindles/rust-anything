@@ -1299,6 +1299,7 @@ mod tests {
     #[test]
     fn lib_rs_resolves_namespaced_ruby_exceptions() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1341,6 +1342,7 @@ mod tests {
     #[test]
     fn a_multiline_string_default_keeps_its_bytes_in_the_wrapper() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1380,6 +1382,7 @@ mod tests {
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1443,6 +1446,7 @@ end)";
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1558,6 +1562,7 @@ end)";
             "got",
         ];
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1622,6 +1627,7 @@ end)";
             ..Default::default()
         };
         let mut m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1694,6 +1700,7 @@ end)";
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1794,6 +1801,7 @@ end)";
             ..Default::default()
         };
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1946,6 +1954,7 @@ end)";
     #[test]
     fn lib_rs_avoids_redundant_closure_for_zero_arg_fallible_functions() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1983,6 +1992,7 @@ end)";
         // so a parameter called `after` was also the list of changed arguments (the answer held
         // itself) and one called `ruby` repeated `&Ruby`, so the crate did not compile.
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

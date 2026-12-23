@@ -2634,6 +2634,7 @@ mod tests {
 
     fn manifest(kind: Kind, exports: Vec<ExportedFn>, classes: Vec<ExportedClass>) -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: std::path::PathBuf::from("/tmp"),
             root_written: None,

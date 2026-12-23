@@ -1405,6 +1405,7 @@ mod tests {
             other => panic!("{other:?} has no batch generator"),
         };
         Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1614,6 +1615,7 @@ mod tests {
             ..Default::default()
         };
         let m = crate::bridge::Manifest {
+            proved: Vec::new(),
             schema: "1".into(),
             root: std::path::PathBuf::from("/tmp"),
             root_written: None,

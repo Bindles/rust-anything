@@ -362,6 +362,7 @@ mod tests {
 
     fn manifest(root: &Path, exports: Vec<ExportedFn>, js_only: Vec<JsOnly>) -> Manifest {
         Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.to_path_buf(),
             root_written: None,

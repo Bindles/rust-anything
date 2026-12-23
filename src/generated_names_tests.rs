@@ -22,6 +22,7 @@ fn manifest(lang: Lang, kind: Kind, unit: &str, exports: Vec<ExportedFn>) -> Man
         no_messages: false,
         end_state: None,
         domain: Default::default(),
+        proved: Vec::new(),
     }
 }
 

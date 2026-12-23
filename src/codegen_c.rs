@@ -1025,6 +1025,7 @@ mod tests {
         let source = "int adv(char *buf, int size, char **cur) {\n    if (!cur || !*cur) return -1;\n    \
                       char c = **cur;\n    (*cur)++;\n    return c;\n}\n";
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1109,6 +1110,7 @@ mod tests {
                       int encode(char *buf, int len_buf) {\n    for (int i = 0; i < len_buf; i++)\n        \
                       buf[i] = 'a';\n    return len_buf;\n}\n";
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1201,6 +1203,7 @@ mod tests {
     #[test]
     fn a_function_named_like_a_rust_keyword_gets_a_raw_identifier() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1232,6 +1235,7 @@ mod tests {
     #[test]
     fn a_function_named_self_keeps_its_symbol_under_a_legal_identifier() {
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,
@@ -1337,6 +1341,7 @@ mod tests {
     fn a_struct_tag_that_is_a_rust_keyword_is_escaped() {
         let field = "struct:struct match:int kind";
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

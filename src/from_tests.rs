@@ -1684,6 +1684,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("lib.ts"), source).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.clone(),
             root_written: None,
@@ -2053,6 +2054,7 @@ mod tests {
         )
         .unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.clone(),
             root_written: None,
@@ -2171,6 +2173,7 @@ mod tests {
         )
         .unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.clone(),
             root_written: None,
@@ -2238,6 +2241,7 @@ echo({'$set': {'b': 2}})
         )
         .unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.clone(),
             root_written: None,
@@ -2311,6 +2315,7 @@ echo({'$set': {'b': 2}})
         )
         .unwrap();
         let m = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: root.clone(),
             root_written: None,
@@ -2402,6 +2407,7 @@ echo({'$set': {'b': 2}})
             )
             .unwrap();
             let m = Manifest {
+                proved: Vec::new(),
                 schema: String::new(),
                 root: root.clone(),
                 root_written: None,

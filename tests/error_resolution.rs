@@ -148,6 +148,7 @@ fn php_error_resolution_matches_namespaced_throwables_and_falls_back() {
     std::fs::create_dir_all(&root).unwrap();
 
     let manifest = Manifest {
+        proved: Vec::new(),
         schema: String::new(),
         root: PathBuf::new(),
         root_written: None,

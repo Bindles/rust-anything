@@ -5767,6 +5767,7 @@ mod source_tests {
             std::fs::write(reports_dir.path().join(format!("{n}.json")), &report).unwrap();
         }
         let m = Manifest {
+            proved: Vec::new(),
             schema: crate::bridge::SCHEMA.into(),
             root: root.to_path_buf(),
             root_written: None,
