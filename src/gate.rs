@@ -5757,6 +5757,15 @@ fn cfg_predicate(pred: &str) -> Option<bool> {
     if pred == "false" {
         return Some(false);
     }
+    if pred == "unix" {
+        return Some(cfg!(unix));
+    }
+    if pred == "windows" {
+        return Some(cfg!(windows));
+    }
+    if pred == "debug_assertions" {
+        return Some(cfg!(debug_assertions));
+    }
     if let Some(inner) = pred.strip_prefix("not(").and_then(|s| s.strip_suffix(')')) {
         return cfg_predicate(inner).map(|v| !v);
     }
@@ -5780,6 +5789,24 @@ fn cfg_predicate(pred: &str) -> Option<bool> {
         }
         return values.iter().all(|v| *v == Some(true)).then_some(true);
     }
+    if let Some((key, value)) = pred.split_once('=') {
+        let key = key.trim();
+        let value = value.trim();
+        let value = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .unwrap_or(value);
+        return match key {
+            "target_os" => Some(std::env::consts::OS == value),
+            "target_arch" => Some(std::env::consts::ARCH == value),
+            "target_family" => match value {
+                "unix" => Some(cfg!(unix)),
+                "windows" => Some(cfg!(windows)),
+                _ => None,
+            },
+            _ => None,
+        };
+    }
     None
 }
 
@@ -5798,10 +5825,124 @@ fn split_cfg_args(inner: &str) -> Vec<&str> {
             _ => {}
         }
     }
-    if !inner.trim().is_empty() {
+    if !inner[start..].trim().is_empty() {
         parts.push(&inner[start..]);
     }
     parts
+}
+
+/// Parses an attribute body such as `cfg(all(unix, test))` after whitespace removal. Returns
+/// false when an explicit `cfg` predicate is disabled or cannot be shown to be enabled.
+fn attribute_cfg_allows(compact: &str) -> bool {
+    if let Some(rest) = compact
+        .strip_prefix("cfg(")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        return cfg_predicate(rest) == Some(true);
+    }
+    true
+}
+
+/// Finds a `#[...]` or `#![...]` attribute starting at `start` (which points at `#`).
+/// Returns `(content_start, content_end, is_inner)` where `content_end` points at `]`.
+fn attr_bounds(text: &str, start: usize) -> Option<(usize, usize, bool)> {
+    let bytes = text.as_bytes();
+    let mut i = start + 1;
+    let is_inner = i < bytes.len() && bytes[i] == b'!';
+    if is_inner {
+        i += 1;
+    }
+    while i < bytes.len() && (bytes[i] as char).is_whitespace() {
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b'[' {
+        return None;
+    }
+    let content_start = i + 1;
+    let mut depth = 1i32;
+    i += 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((content_start, i, is_inner));
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+fn inner_cfg_attrs_allow(stripped: &str) -> bool {
+    let bytes = stripped.as_bytes();
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'#'
+            && bytes[i + 1] == b'!'
+            && let Some((cs, ce, true)) = attr_bounds(stripped, i)
+        {
+            let compact: String = stripped[cs..ce]
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            if !attribute_cfg_allows(&compact) {
+                return false;
+            }
+            i = ce + 1;
+            continue;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Byte ranges of `{ ... }` blocks whose preceding outer attributes include a disabled or
+/// undecidable `cfg`. Items inside such a block are not compiled by the test run.
+fn cfg_disabled_block_ranges(stripped: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut stack: Vec<(usize, bool)> = Vec::new();
+    let mut pending_disabled = false;
+    let bytes = stripped.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'#'
+            && let Some((cs, ce, is_inner)) = attr_bounds(stripped, i)
+        {
+            if !is_inner {
+                let compact: String = stripped[cs..ce]
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect();
+                if !attribute_cfg_allows(&compact) {
+                    pending_disabled = true;
+                }
+            }
+            i = ce + 1;
+            continue;
+        }
+        match bytes[i] {
+            b'{' => {
+                stack.push((i + 1, pending_disabled));
+                pending_disabled = false;
+            }
+            b'}' => {
+                if let Some((start, disabled)) = stack.pop()
+                    && disabled
+                {
+                    ranges.push((start, i));
+                }
+                pending_disabled = false;
+            }
+            b';' => pending_disabled = false,
+            _ => {}
+        }
+        i += 1;
+    }
+    ranges
 }
 
 /// Whether the attributes before a `fn` mark it as a runnable test (not ignored or cfg'd out).
@@ -5832,7 +5973,7 @@ fn has_runnable_test_attribute(prefix: &str) -> bool {
             && compact
                 .split_once('(')
                 .and_then(|(name, rest)| rest.strip_suffix(')').filter(|_| name == "cfg"))
-                .is_some_and(|pred| cfg_predicate(pred) == Some(false))
+                .is_some_and(|pred| cfg_predicate(pred) != Some(true))
         {
             return false;
         }
@@ -5848,20 +5989,40 @@ fn has_runnable_test_attribute(prefix: &str) -> bool {
 }
 
 fn stripped_has_runnable_test(stripped: &str) -> bool {
+    if !inner_cfg_attrs_allow(stripped) {
+        return false;
+    }
+    let disabled = cfg_disabled_block_ranges(stripped);
     let Ok(fn_re) = regex::Regex::new(r"\bfn\s+[A-Za-z_][A-Za-z0-9_]*") else {
         return false;
     };
     fn_re.find_iter(stripped).any(|m| {
+        if disabled
+            .iter()
+            .any(|(s, e)| m.start() > *s && m.start() < *e)
+        {
+            return false;
+        }
         let prefix = fn_attribute_prefix(stripped, m.start());
         !prefix.contains("fn ") && has_runnable_test_attribute(prefix)
     })
 }
 
 fn test_fn_declared(stripped: &str, name: &str) -> bool {
+    if !inner_cfg_attrs_allow(stripped) {
+        return false;
+    }
+    let disabled = cfg_disabled_block_ranges(stripped);
     let Ok(re) = regex::Regex::new(&format!(r"\bfn\s+{}\b", regex::escape(name))) else {
         return false;
     };
     for m in re.find_iter(stripped) {
+        if disabled
+            .iter()
+            .any(|(s, e)| m.start() > *s && m.start() < *e)
+        {
+            continue;
+        }
         let prefix = fn_attribute_prefix(stripped, m.start());
         if !prefix.contains("fn ") && has_runnable_test_attribute(prefix) {
             return true;
@@ -5894,15 +6055,29 @@ fn proved_test_exists(crate_dir: &Path, test: &str) -> bool {
     let path = Path::new(test);
     let looks_like_path = test.ends_with(".rs") || test.contains('/');
     if looks_like_path {
-        if !path.starts_with("tests")
-            || path.extension().is_none_or(|e| e != "rs")
+        if path.extension().is_none_or(|e| e != "rs")
             || path.components().any(|c| {
                 matches!(
                     c,
-                    std::path::Component::ParentDir | std::path::Component::RootDir
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::CurDir
                 )
             })
         {
+            return false;
+        }
+        // Cargo compiles only top-level `tests/*.rs` files and `tests/*/main.rs` targets.
+        let mut comps = path.components();
+        let is_tests =
+            matches!(comps.next(), Some(std::path::Component::Normal(n)) if n == "tests");
+        let rest: Vec<_> = comps.collect();
+        let compiled_test_file = is_tests
+            && (rest.len() == 1 && matches!(rest[0], std::path::Component::Normal(_))
+                || rest.len() == 2
+                    && matches!(rest[0], std::path::Component::Normal(_))
+                    && matches!(rest[1], std::path::Component::Normal(n) if n == "main.rs"));
+        if !compiled_test_file {
             return false;
         }
         return std::fs::read_to_string(crate_dir.join(path))
@@ -5919,7 +6094,16 @@ fn proved_test_exists(crate_dir: &Path, test: &str) -> bool {
         return false;
     }
     let mut files = walk_rs(&crate_dir.join("src"));
-    files.extend(walk_rs(&crate_dir.join("tests")));
+    let tests_dir = crate_dir.join("tests");
+    files.extend(walk_rs(&tests_dir).into_iter().filter(|f| {
+        let Ok(rel) = f.strip_prefix(&tests_dir) else {
+            return false;
+        };
+        let comps: Vec<_> = rel.components().collect();
+        comps.len() == 1
+            || comps.len() == 2
+                && matches!(comps[1], std::path::Component::Normal(n) if n == "main.rs")
+    }));
     let stripped: Vec<String> = files
         .iter()
         .filter_map(|f| std::fs::read_to_string(f).ok())
@@ -11905,6 +12089,37 @@ mod guard_tests {
             "#[test]\n#[cfg(any())]\nfn proves_core() {}\n",
         );
         assert!(!disabled.passed, "{disabled:?}");
+        let trailing = check(
+            "proves_core",
+            "tests/proved.rs",
+            "#[test]\n#[cfg(any(any(),))]\nfn proves_core() {}\n",
+        );
+        assert!(!trailing.passed, "{trailing:?}");
+        let unknown = check(
+            "proves_core",
+            "tests/proved.rs",
+            "#[test]\n#[cfg(feature = \"slow\")]\nfn proves_core() {}\n",
+        );
+        assert!(!unknown.passed, "{unknown:?}");
+        let enclosing = check(
+            "proves_core",
+            "tests/proved.rs",
+            "#[cfg(any())]\nmod tests {\n    #[test]\n    fn proves_core() {}\n}\n",
+        );
+        assert!(!enclosing.passed, "{enclosing:?}");
+        let file_cfg = check(
+            "proves_core",
+            "tests/proved.rs",
+            "#![cfg(any())]\n#[test]\nfn proves_core() {}\n",
+        );
+        assert!(!file_cfg.passed, "{file_cfg:?}");
+        std::fs::create_dir_all(krate.join("tests/support")).unwrap();
+        let nested_path = check(
+            "tests/support/proved.rs",
+            "tests/support/proved.rs",
+            "#[test]\nfn proves_core() {}\n",
+        );
+        assert!(!nested_path.passed, "{nested_path:?}");
         let real = check(
             "proves_core",
             "tests/proved.rs",
