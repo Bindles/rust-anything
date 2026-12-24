@@ -742,21 +742,17 @@ fn size_check_with_decisions(
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut proved_errors = Vec::new();
     let deps = path_deps_with_decisions(crate_dir, manifest, decisions, in_progress).0;
-    let proved_roots: Vec<PathBuf> = deps
-        .iter()
-        .filter(|dep| dep.proved.is_some())
-        .map(|dep| proof_real(&dep.root))
-        .collect();
+    let roots = dep_roots(&deps);
     let crate_real = proof_real(crate_dir);
-    if !proved_roots.is_empty() {
-        files.retain(|f| !proved_owned(f, &crate_real, &proved_roots));
+    if !roots.is_empty() {
+        files.retain(|f| !proved_owned(f, &crate_real, &roots));
     }
     let own = files.len();
     let excepted_files: HashSet<PathBuf> = deps
         .iter()
         .filter(|dep| matches!(dep.size_exemption, Some(SizeExemption::Decision(_))))
         .flat_map(|dep| dep_files(dep, crate_dir))
-        .filter(|f| !proved_owned(f, &crate_real, &proved_roots))
+        .filter(|f| !proved_owned(f, &crate_real, &roots))
         .collect();
     for dep in deps {
         if let Some(err) = dep.proved_error {
@@ -770,8 +766,7 @@ fn size_check_with_decisions(
                 None => {
                     counted.push(format!("`{}`", dep.name));
                     files.extend(dep_files(&dep, crate_dir).into_iter().filter(|file| {
-                        !excepted_files.contains(file)
-                            && !proved_owned(file, &crate_real, &proved_roots)
+                        !excepted_files.contains(file) && !proved_owned(file, &crate_real, &roots)
                     }));
                 }
             }
@@ -5597,13 +5592,29 @@ fn proof_real(p: &Path) -> PathBuf {
     p.canonical().unwrap_or_else(|_| lexical(p))
 }
 
-/// Whether `file` belongs to a proved dependency. A proved root that encloses the caller keeps
-/// the caller's own files out of the filter.
-fn proved_owned(file: &Path, crate_real: &Path, proved_roots: &[PathBuf]) -> bool {
+/// Every path dependency's root, with whether that dependency is proved.
+fn dep_roots(deps: &[PathDep]) -> Vec<(PathBuf, bool)> {
+    deps.iter()
+        .map(|dep| (proof_real(&dep.root), dep.proved.is_some()))
+        .collect()
+}
+
+/// Whether `file` belongs to a proved dependency. The most specific root owns the file: the
+/// caller, or any path dependency, proved or not. A proved root that encloses the caller keeps
+/// the caller's own files; an unproved dependency nested under a proved one keeps its own.
+fn proved_owned(file: &Path, crate_real: &Path, roots: &[(PathBuf, bool)]) -> bool {
     let file = proof_real(file);
-    proved_roots.iter().any(|root| {
-        file.starts_with(root) && !(crate_real.starts_with(root) && file.starts_with(crate_real))
-    })
+    let mut owner: Option<(usize, bool)> = None;
+    if file.starts_with(crate_real) {
+        owner = Some((crate_real.components().count(), false));
+    }
+    for (root, proved) in roots {
+        let depth = root.components().count();
+        if file.starts_with(root) && owner.is_none_or(|(best, _)| depth > best) {
+            owner = Some((depth, *proved));
+        }
+    }
+    owner.is_some_and(|(_, proved)| proved)
 }
 
 /// The dependency's source id, including its Cargo.lock when one exists, so a lockfile-only
@@ -6434,14 +6445,10 @@ pub(crate) fn evidence_sources(dir: &Path) -> Result<Vec<PathBuf>> {
 /// are left out even when they are nested inside the crate's own tree.
 fn with_dep_files(crate_dir: &Path, mut files: Vec<PathBuf>, manifest: &Manifest) -> Vec<PathBuf> {
     let deps = path_deps(crate_dir, manifest).0;
-    let proved_roots: Vec<PathBuf> = deps
-        .iter()
-        .filter(|dep| dep.proved.is_some())
-        .map(|dep| proof_real(&dep.root))
-        .collect();
+    let roots = dep_roots(&deps);
     let crate_real = proof_real(crate_dir);
-    if !proved_roots.is_empty() {
-        files.retain(|f| !proved_owned(f, &crate_real, &proved_roots));
+    if !roots.is_empty() {
+        files.retain(|f| !proved_owned(f, &crate_real, &roots));
     }
     for dep in deps {
         if dep.proved.is_some() {
@@ -6450,7 +6457,7 @@ fn with_dep_files(crate_dir: &Path, mut files: Vec<PathBuf>, manifest: &Manifest
         files.extend(
             dep_files(&dep, crate_dir)
                 .into_iter()
-                .filter(|f| !proved_owned(f, &crate_real, &proved_roots)),
+                .filter(|f| !proved_owned(f, &crate_real, &roots)),
         );
     }
     let mut seen = HashSet::new();
@@ -6541,15 +6548,11 @@ fn runtime_check_with(crate_dir: &Path, manifest: &Manifest, recorded: Option<&R
     let real = |p: &Path| p.canonical().unwrap_or_else(|_| lexical(p));
     let (bridged, unit) = (real(crate_dir), real(&manifest.root.join(&manifest.unit)));
     let (deps, over) = path_deps(crate_dir, manifest);
-    let proved_roots: Vec<PathBuf> = deps
-        .iter()
-        .filter(|dep| dep.proved.is_some())
-        .map(|dep| real(&dep.root))
-        .collect();
+    let roots = dep_roots(&deps);
     let crate_real = proof_real(crate_dir);
     let mut files: Vec<(PathBuf, bool, Option<PathBuf>)> = walk_rs(crate_dir)
         .into_iter()
-        .filter(|f| !proved_owned(f, &crate_real, &proved_roots))
+        .filter(|f| !proved_owned(f, &crate_real, &roots))
         .map(|f| (f, false, None))
         .collect();
     if over {
@@ -6573,7 +6576,7 @@ fn runtime_check_with(crate_dir: &Path, manifest: &Manifest, recorded: Option<&R
         let own = !bridged.starts_with(real(&dep.root)) && !unit.starts_with(real(&dep.root));
         let read: Vec<PathBuf> = dep_files(dep, crate_dir)
             .into_iter()
-            .filter(|f| !proved_owned(f, &crate_real, &proved_roots))
+            .filter(|f| !proved_owned(f, &crate_real, &roots))
             .collect();
         let shown: Vec<String> = read
             .iter()
@@ -11670,6 +11673,58 @@ mod guard_tests {
         assert!(spawns.passed, "{spawns:?}");
         let runtime = runtime_check(&krate, &m2);
         assert!(runtime.passed, "{runtime:?}");
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn an_unproved_dependency_under_a_proved_one_is_still_scanned() {
+        let (repo, krate, _lib, m) = bridge_over_library("guard-dep-proved-nested-unproved");
+        let outer = repo.join("rust/outer");
+        let inner = outer.join("inner");
+        std::fs::create_dir_all(outer.join("src")).unwrap();
+        std::fs::create_dir_all(inner.join("src")).unwrap();
+        std::fs::write(outer.join("Cargo.toml"), "[package]\nname = \"outer\"\n").unwrap();
+        std::fs::write(outer.join("src/lib.rs"), "pub fn outer() {}\n").unwrap();
+        std::fs::write(inner.join("Cargo.toml"), "[package]\nname = \"inner\"\n").unwrap();
+        std::fs::write(
+            inner.join("src/lib.rs"),
+            "pub fn pick() -> &'static str {\n    let _ = std::process::Command::new(\"node\");\n    let _ = [\"hello world one\", \"hello world two\", \"hello world three\"];\n    \"hello world one\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            krate.join("Cargo.toml"),
+            "[package]\nname = \"unit-rs\"\n[dependencies]\nouter = { path = \"../outer\" }\ninner = { path = \"../outer/inner\" }\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(krate.join("tests")).unwrap();
+        std::fs::write(krate.join("tests/proved.rs"), "#[test]\nfn proves() {}\n").unwrap();
+        let mut json = serde_json::to_value(&m).unwrap();
+        json["proved"] = serde_json::json!([
+            {"crate_name": "outer", "test": "tests/proved.rs"}
+        ]);
+        let m2: Manifest = serde_json::from_value(json).unwrap();
+        let size = size_check(&krate, &m2, &mut Vec::new()).unwrap();
+        assert!(size.detail.contains("`outer` not counted"), "{size:?}");
+        assert!(size.detail.contains("`inner`"), "{size:?}");
+        assert!(!size.detail.contains("`inner` not counted"), "{size:?}");
+        let spawns = spawns_check(&krate, &m2);
+        assert!(
+            !spawns.passed && spawns.detail.contains("inner/src/lib.rs"),
+            "{spawns:?}"
+        );
+        assert!(!spawns.detail.contains("outer/src/lib.rs"), "{spawns:?}");
+        let literals = literals_check(&krate, &m2).unwrap();
+        assert!(
+            !literals.passed && literals.detail.contains("inner/src/lib.rs"),
+            "{literals:?}"
+        );
+        let runtime = runtime_check(&krate, &m2);
+        assert!(
+            !runtime.passed
+                && runtime.detail.contains("starts a program")
+                && runtime.detail.contains("inner/src/lib.rs"),
+            "{runtime:?}"
+        );
         std::fs::remove_dir_all(repo).unwrap();
     }
 
