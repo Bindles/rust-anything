@@ -1259,14 +1259,28 @@ impl Manifest {
         Ok(manifest)
     }
 
-    /// Writes the manifest back, keeping a relative root relative.
+    /// Writes the manifest back, keeping a relative root relative and keeping the
+    /// `legacy_recording` marker `recording::verify` reads straight from the file.
     pub fn save(&self, crate_dir: &Path) -> Result<()> {
         let mut m = self.clone();
         if let Some(written) = m.root_written.take() {
             m.root = written;
         }
         let path = crate_dir.join(MANIFEST);
-        write_atomic(&path, &(serde_json::to_string_pretty(&m)? + "\n"))
+        let preserve_legacy = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| {
+                serde_json::from_str::<serde_json::Value>(crate::lang::without_bom(&t)).ok()
+            })
+            .and_then(|v| v.get("legacy_recording").and_then(|b| b.as_bool()))
+            .unwrap_or(false);
+        let mut value = serde_json::to_value(&m)?;
+        if preserve_legacy {
+            if let Some(object) = value.as_object_mut() {
+                object.insert("legacy_recording".into(), serde_json::Value::Bool(true));
+            }
+        }
+        write_atomic(&path, &(serde_json::to_string_pretty(&value)? + "\n"))
             .with_context(|| format!("writing {}", path.display()))
     }
 
