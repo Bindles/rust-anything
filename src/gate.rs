@@ -738,7 +738,6 @@ fn size_check_with_decisions(
         return None;
     }
     let mut files = own_files;
-    let own = files.len();
     let (mut counted, mut gated, mut excepted, mut proved_left) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut proved_errors = Vec::new();
@@ -748,13 +747,16 @@ fn size_check_with_decisions(
         .filter(|dep| dep.proved.is_some())
         .map(|dep| proof_real(&dep.root))
         .collect();
+    let crate_real = proof_real(crate_dir);
     if !proved_roots.is_empty() {
-        files.retain(|f| !proved_roots.iter().any(|r| proof_real(f).starts_with(r)));
+        files.retain(|f| !proved_owned(f, &crate_real, &proved_roots));
     }
+    let own = files.len();
     let excepted_files: HashSet<PathBuf> = deps
         .iter()
         .filter(|dep| matches!(dep.size_exemption, Some(SizeExemption::Decision(_))))
         .flat_map(|dep| dep_files(dep, crate_dir))
+        .filter(|f| !proved_owned(f, &crate_real, &proved_roots))
         .collect();
     for dep in deps {
         if let Some(err) = dep.proved_error {
@@ -767,11 +769,10 @@ fn size_check_with_decisions(
                 Some(SizeExemption::Decision(_)) => excepted.push(format!("`{}`", dep.name)),
                 None => {
                     counted.push(format!("`{}`", dep.name));
-                    files.extend(
-                        dep_files(&dep, crate_dir)
-                            .into_iter()
-                            .filter(|file| !excepted_files.contains(file)),
-                    );
+                    files.extend(dep_files(&dep, crate_dir).into_iter().filter(|file| {
+                        !excepted_files.contains(file)
+                            && !proved_owned(file, &crate_real, &proved_roots)
+                    }));
                 }
             }
         }
@@ -2980,6 +2981,9 @@ pub fn gate_with(
         .and_then(|path| path.try_exists().map_err(Into::into))
         .unwrap_or(true);
     let before = crate::state::gate_source_id(crate_dir, had_lockfile).ok();
+    let pin_candidates = Manifest::load(crate_dir)
+        .map(|manifest| proved_pin_candidates(crate_dir, &manifest))
+        .unwrap_or_default();
     let stamp = crate::state::Stamp::receipt(crate_dir, "gate");
     let mut outcome = match &app {
         Some((repo, krate)) => app_checks(repo, krate, opts)?,
@@ -3038,7 +3042,7 @@ pub fn gate_with(
         }
     }
     if outcome.passed && !outcome.moved && Manifest::load(crate_dir).is_ok() {
-        pin_proved_dependencies(crate_dir)?;
+        pin_proved_dependencies_from(crate_dir, &pin_candidates)?;
     }
     outcome.stamp = stamp;
     crate::gate_answer::settle(crate_dir, &mut outcome);
@@ -5174,6 +5178,8 @@ const MAX_PATH_DEPS: usize = 20;
 /// and read like it by `literals`, `runtime` and `spawns`.
 struct PathDep {
     name: String,
+    /// Every Cargo name that reaches this root, including a secondary alias.
+    names: Vec<String>,
     /// The path as its `Cargo.toml` writes it.
     spelled: String,
     /// The path dependency that names it; `None` when the port does.
@@ -5591,6 +5597,15 @@ fn proof_real(p: &Path) -> PathBuf {
     p.canonical().unwrap_or_else(|_| lexical(p))
 }
 
+/// Whether `file` belongs to a proved dependency. A proved root that encloses the caller keeps
+/// the caller's own files out of the filter.
+fn proved_owned(file: &Path, crate_real: &Path, proved_roots: &[PathBuf]) -> bool {
+    let file = proof_real(file);
+    proved_roots.iter().any(|root| {
+        file.starts_with(root) && !(crate_real.starts_with(root) && file.starts_with(crate_real))
+    })
+}
+
 /// The dependency's source id, including its Cargo.lock when one exists, so a lockfile-only
 /// change invalidates the pin like any other source change.
 fn proved_source_id(root: &Path) -> Result<String> {
@@ -5721,7 +5736,64 @@ fn fn_attribute_prefix(stripped: &str, fn_start: usize) -> &str {
     &head[boundary..]
 }
 
-/// Whether the attributes before a `fn` mark it as a runnable test (not ignored).
+/// A `#[cfg(...)]` predicate in the gate's test configuration: `Some(false)` only when rustc
+/// never builds the item there. Unknown predicates stay `None`.
+fn cfg_predicate(pred: &str) -> Option<bool> {
+    let pred = pred.trim();
+    if pred == "true" || pred == "test" {
+        return Some(true);
+    }
+    if pred == "false" {
+        return Some(false);
+    }
+    if let Some(inner) = pred.strip_prefix("not(").and_then(|s| s.strip_suffix(')')) {
+        return cfg_predicate(inner).map(|v| !v);
+    }
+    if let Some(rest) = pred.strip_prefix("any(").and_then(|s| s.strip_suffix(')')) {
+        let values: Vec<Option<bool>> = split_cfg_args(rest)
+            .into_iter()
+            .map(cfg_predicate)
+            .collect();
+        if values.contains(&Some(true)) {
+            return Some(true);
+        }
+        return values.iter().all(|v| *v == Some(false)).then_some(false);
+    }
+    if let Some(rest) = pred.strip_prefix("all(").and_then(|s| s.strip_suffix(')')) {
+        let values: Vec<Option<bool>> = split_cfg_args(rest)
+            .into_iter()
+            .map(cfg_predicate)
+            .collect();
+        if values.contains(&Some(false)) {
+            return Some(false);
+        }
+        return values.iter().all(|v| *v == Some(true)).then_some(true);
+    }
+    None
+}
+
+fn split_cfg_args(inner: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0;
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&inner[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if !inner.trim().is_empty() {
+        parts.push(&inner[start..]);
+    }
+    parts
+}
+
+/// Whether the attributes before a `fn` mark it as a runnable test (not ignored or cfg'd out).
 fn has_runnable_test_attribute(prefix: &str) -> bool {
     let Ok(attr_re) = regex::Regex::new(r"#\s*\[([^\]]*)\]") else {
         return false;
@@ -5745,6 +5817,14 @@ fn has_runnable_test_attribute(prefix: &str) -> bool {
         let attr_name = compact
             .split_once('(')
             .map_or(compact.as_str(), |(name, _)| name);
+        if attr_name == "cfg"
+            && compact
+                .split_once('(')
+                .and_then(|(name, rest)| rest.strip_suffix(')').filter(|_| name == "cfg"))
+                .is_some_and(|pred| cfg_predicate(pred) == Some(false))
+        {
+            return false;
+        }
         let is_test = attr_name == "test"
             || attr_name.ends_with("::test")
             || attr_name == "rstest"
@@ -5888,16 +5968,24 @@ fn proved_dep(
     (Some(format!("proved by test `{test}` at {current}")), None)
 }
 
-/// Writes the current pin for every `proved` entry that has none and names one existing path
-/// dependency root and a runnable test. Called after a passing `gate` with stable inputs; a
-/// mismatched pin is left for the user to renew once the test passes again.
-pub(crate) fn pin_proved_dependencies(crate_dir: &Path) -> Result<()> {
-    let mut manifest = Manifest::load(crate_dir)?;
+/// A pin captured from the sources the gate checked: the manifest entry it belongs to, the
+/// declaration it matches, and the dependency's source id at that time.
+#[derive(Debug)]
+struct PinCandidate {
+    idx: usize,
+    crate_name: String,
+    test: String,
+    id: String,
+}
+
+/// The pins a passing gate may write, read from the sources it verified. Capture this before
+/// the checks: a later edit must not be pinned as if the test had run against it.
+fn proved_pin_candidates(crate_dir: &Path, manifest: &Manifest) -> Vec<PinCandidate> {
     if manifest.proved.is_empty() {
-        return Ok(());
+        return Vec::new();
     }
-    let deps = path_deps(crate_dir, &manifest).0;
-    let mut pins: Vec<(usize, String)> = Vec::new();
+    let deps = path_deps(crate_dir, manifest).0;
+    let mut pins = Vec::new();
     for (idx, entry) in manifest.proved.iter().enumerate() {
         if entry
             .gate_input_id
@@ -5908,7 +5996,7 @@ pub(crate) fn pin_proved_dependencies(crate_dir: &Path) -> Result<()> {
         }
         let matching: Vec<&PathDep> = deps
             .iter()
-            .filter(|dep| dep.name == entry.crate_name)
+            .filter(|dep| dep.names.contains(&entry.crate_name))
             .collect();
         if matching.len() != 1 {
             continue;
@@ -5917,17 +6005,54 @@ pub(crate) fn pin_proved_dependencies(crate_dir: &Path) -> Result<()> {
             continue;
         }
         if let Ok(id) = proved_source_id(&matching[0].root) {
-            pins.push((idx, id));
+            pins.push(PinCandidate {
+                idx,
+                crate_name: entry.crate_name.clone(),
+                test: entry.test.clone(),
+                id,
+            });
         }
     }
+    pins
+}
+
+fn pin_proved_dependencies_from(crate_dir: &Path, pins: &[PinCandidate]) -> Result<()> {
     if pins.is_empty() {
         return Ok(());
     }
-    for (idx, id) in pins {
-        manifest.proved[idx].gate_input_id = Some(id);
+    let mut manifest = Manifest::load(crate_dir)?;
+    let mut changed = false;
+    for pin in pins {
+        let Some(entry) = manifest.proved.get_mut(pin.idx) else {
+            continue;
+        };
+        if entry.crate_name != pin.crate_name || entry.test != pin.test {
+            continue;
+        }
+        if entry
+            .gate_input_id
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            continue;
+        }
+        entry.gate_input_id = Some(pin.id.clone());
+        changed = true;
     }
-    manifest.save(crate_dir)?;
+    if changed {
+        manifest.save(crate_dir)?;
+    }
     Ok(())
+}
+
+/// Writes the current pin for every `proved` entry that has none and names one existing path
+/// dependency root and a runnable test. Called after a passing `gate` with stable inputs; a
+/// mismatched pin is left for the user to renew once the test passes again.
+#[cfg(test)]
+pub(crate) fn pin_proved_dependencies(crate_dir: &Path) -> Result<()> {
+    let manifest = Manifest::load(crate_dir)?;
+    let pins = proved_pin_candidates(crate_dir, &manifest);
+    pin_proved_dependencies_from(crate_dir, &pins)
 }
 
 /// The port's path dependencies and theirs, each once, nearest first; and whether there were
@@ -6073,6 +6198,7 @@ fn path_deps_with_decisions(
             proved: status[idx].take(),
             proved_error: errors[idx].take(),
             name: node.name,
+            names: node.names,
             spelled: node.spelled,
             via: node.via,
             root,
@@ -6313,14 +6439,19 @@ fn with_dep_files(crate_dir: &Path, mut files: Vec<PathBuf>, manifest: &Manifest
         .filter(|dep| dep.proved.is_some())
         .map(|dep| proof_real(&dep.root))
         .collect();
+    let crate_real = proof_real(crate_dir);
     if !proved_roots.is_empty() {
-        files.retain(|f| !proved_roots.iter().any(|r| proof_real(f).starts_with(r)));
+        files.retain(|f| !proved_owned(f, &crate_real, &proved_roots));
     }
     for dep in deps {
         if dep.proved.is_some() {
             continue;
         }
-        files.extend(dep_files(&dep, crate_dir));
+        files.extend(
+            dep_files(&dep, crate_dir)
+                .into_iter()
+                .filter(|f| !proved_owned(f, &crate_real, &proved_roots)),
+        );
     }
     let mut seen = HashSet::new();
     files.retain(|f| seen.insert(f.clone()));
@@ -6415,9 +6546,10 @@ fn runtime_check_with(crate_dir: &Path, manifest: &Manifest, recorded: Option<&R
         .filter(|dep| dep.proved.is_some())
         .map(|dep| real(&dep.root))
         .collect();
+    let crate_real = proof_real(crate_dir);
     let mut files: Vec<(PathBuf, bool, Option<PathBuf>)> = walk_rs(crate_dir)
         .into_iter()
-        .filter(|f| !proved_roots.iter().any(|r| real(f).starts_with(r)))
+        .filter(|f| !proved_owned(f, &crate_real, &proved_roots))
         .map(|f| (f, false, None))
         .collect();
     if over {
@@ -6439,7 +6571,10 @@ fn runtime_check_with(crate_dir: &Path, manifest: &Manifest, recorded: Option<&R
             continue;
         }
         let own = !bridged.starts_with(real(&dep.root)) && !unit.starts_with(real(&dep.root));
-        let read = dep_files(dep, crate_dir);
+        let read: Vec<PathBuf> = dep_files(dep, crate_dir)
+            .into_iter()
+            .filter(|f| !proved_owned(f, &crate_real, &proved_roots))
+            .collect();
         let shown: Vec<String> = read
             .iter()
             .take(MAX_PATH_DEPS)
@@ -11439,6 +11574,246 @@ mod guard_tests {
     }
 
     #[test]
+    fn a_proved_parent_dependency_keeps_the_ports_own_files() {
+        let (repo, krate, _lib, m) = bridge_over_library("guard-dep-proved-parent");
+        let parent = repo.join("rust");
+        std::fs::create_dir_all(parent.join("src")).unwrap();
+        std::fs::write(parent.join("Cargo.toml"), "[package]\nname = \"frame\"\n").unwrap();
+        std::fs::write(
+            parent.join("src/lib.rs"),
+            "pub fn frame() {\n    let _ = std::process::Command::new(\"node\");\n    let _ = [\"hello world one\", \"hello world two\", \"hello world three\"];\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            krate.join("Cargo.toml"),
+            "[package]\nname = \"unit-rs\"\n[dependencies]\nframe = { path = \"..\" }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            krate.join("src/port.rs"),
+            "pub fn frame() {\n    let _ = std::process::Command::new(\"node\");\n    let _ = [\"hello world one\", \"hello world two\", \"hello world three\"];\n}\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(krate.join("tests")).unwrap();
+        std::fs::write(krate.join("tests/proved.rs"), "#[test]\nfn proves() {}\n").unwrap();
+        let mut json = serde_json::to_value(&m).unwrap();
+        json["proved"] = serde_json::json!([
+            {"crate_name": "frame", "test": "tests/proved.rs"}
+        ]);
+        let m2: Manifest = serde_json::from_value(json).unwrap();
+        let size = size_check(&krate, &m2, &mut Vec::new()).unwrap();
+        assert!(
+            size.detail
+                .contains("proved path dependency `frame` not counted"),
+            "{size:?}"
+        );
+        let spawns = spawns_check(&krate, &m2);
+        assert!(
+            !spawns.passed && spawns.detail.contains("src/port.rs"),
+            "{spawns:?}"
+        );
+        assert!(!spawns.detail.contains("frame/src/lib.rs"), "{spawns:?}");
+        let runtime = runtime_check(&krate, &m2);
+        assert!(
+            !runtime.passed && runtime.detail.contains("starts a program"),
+            "{runtime:?}"
+        );
+        let literals = literals_check(&krate, &m2).unwrap();
+        assert!(
+            !literals.passed && literals.detail.contains("src/port.rs"),
+            "{literals:?}"
+        );
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn a_proved_dependency_inside_an_unproved_one_is_not_scanned_again() {
+        let (repo, krate, _lib, m) = bridge_over_library("guard-dep-proved-nested");
+        let wrapper = repo.join("rust/wrapper");
+        let inner = wrapper.join("inner");
+        std::fs::create_dir_all(wrapper.join("src")).unwrap();
+        std::fs::create_dir_all(inner.join("src")).unwrap();
+        std::fs::write(
+            wrapper.join("Cargo.toml"),
+            "[package]\nname = \"wrapper\"\n[dependencies]\ninner = { path = \"inner\" }\n",
+        )
+        .unwrap();
+        std::fs::write(wrapper.join("src/lib.rs"), "pub fn w() {}\n").unwrap();
+        std::fs::write(inner.join("Cargo.toml"), "[package]\nname = \"inner\"\n").unwrap();
+        std::fs::write(
+            inner.join("src/lib.rs"),
+            "pub fn pick() -> &'static str {\n    let _ = std::process::Command::new(\"node\");\n    \"hello world one\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            krate.join("Cargo.toml"),
+            "[package]\nname = \"unit-rs\"\n[dependencies]\nwrapper = { path = \"../wrapper\" }\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(krate.join("tests")).unwrap();
+        std::fs::write(krate.join("tests/proved.rs"), "#[test]\nfn proves() {}\n").unwrap();
+        let mut json = serde_json::to_value(&m).unwrap();
+        json["proved"] = serde_json::json!([
+            {"crate_name": "inner", "test": "tests/proved.rs"}
+        ]);
+        let m2: Manifest = serde_json::from_value(json).unwrap();
+        let size = size_check(&krate, &m2, &mut Vec::new()).unwrap();
+        assert!(
+            size.detail
+                .contains("proved path dependency `inner` not counted"),
+            "{size:?}"
+        );
+        assert!(size.detail.contains("`wrapper`"), "{size:?}");
+        let literals = literals_check(&krate, &m2).unwrap();
+        assert!(literals.passed, "{literals:?}");
+        let spawns = spawns_check(&krate, &m2);
+        assert!(spawns.passed, "{spawns:?}");
+        let runtime = runtime_check(&krate, &m2);
+        assert!(runtime.passed, "{runtime:?}");
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn a_dependency_proved_under_a_secondary_alias_gets_pinned() {
+        let (repo, krate, _lib, m) = bridge_over_library("guard-dep-proved-alias");
+        let write_crate = |dir: &Path, name: &str, deps: &str| {
+            std::fs::create_dir_all(dir.join("src")).unwrap();
+            std::fs::write(
+                dir.join("Cargo.toml"),
+                format!("[package]\nname = \"{name}\"\n[dependencies]\n{deps}"),
+            )
+            .unwrap();
+            std::fs::write(dir.join("src/lib.rs"), "pub fn f() {}\n").unwrap();
+        };
+        let shared = repo.join("rust/shared");
+        write_crate(&shared, "shared", "");
+        write_crate(
+            &repo.join("rust/wrapper-a"),
+            "wrapper-a",
+            "shared = { path = \"../shared\" }\n",
+        );
+        write_crate(
+            &repo.join("rust/wrapper-b"),
+            "wrapper-b",
+            "renamed = { path = \"../shared\", package = \"shared\" }\n",
+        );
+        std::fs::write(
+            krate.join("Cargo.toml"),
+            "[package]\nname = \"unit-rs\"\n[dependencies]\nwrapper-a = { path = \"../wrapper-a\" }\nwrapper-b = { path = \"../wrapper-b\" }\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(krate.join("tests")).unwrap();
+        std::fs::write(krate.join("tests/proved.rs"), "#[test]\nfn proves() {}\n").unwrap();
+        let mut json = serde_json::to_value(&m).unwrap();
+        json["proved"] = serde_json::json!([
+            {"crate_name": "renamed", "test": "tests/proved.rs"}
+        ]);
+        let m2: Manifest = serde_json::from_value(json).unwrap();
+        let size = size_check(&krate, &m2, &mut Vec::new()).unwrap();
+        assert!(
+            size.passed && size.detail.contains("proved path dependency"),
+            "{size:?}"
+        );
+        m2.save(&krate).unwrap();
+        pin_proved_dependencies(&krate).unwrap();
+        let saved = Manifest::load(&krate).unwrap();
+        let id = crate::state::gate_source_id(&shared, false).unwrap();
+        assert_eq!(
+            saved.proved[0].gate_input_id.as_deref(),
+            Some(id.as_str()),
+            "{saved:?}"
+        );
+        std::fs::write(shared.join("src/lib.rs"), "pub fn f() {}\npub fn g() {}\n").unwrap();
+        let stale = size_check(&krate, &saved, &mut Vec::new()).unwrap();
+        assert!(
+            !stale.passed
+                && stale
+                    .detail
+                    .contains("changed since test `tests/proved.rs` proved it"),
+            "{stale:?}"
+        );
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn a_proof_test_disabled_by_cfg_does_not_prove_a_dependency() {
+        let (repo, krate, lib, m) = bridge_over_library("guard-dep-proof-cfg");
+        std::fs::write(lib.join("src/lib.rs"), "pub fn frame() {}\n").unwrap();
+        std::fs::create_dir_all(krate.join("tests")).unwrap();
+        let proved = |entry: serde_json::Value| {
+            let mut json = serde_json::to_value(&m).unwrap();
+            json["proved"] = entry;
+            serde_json::from_value::<Manifest>(json).unwrap()
+        };
+        let check = |test: &str, file: &str, body: &str| {
+            std::fs::write(krate.join(file), body).unwrap();
+            let m2 = proved(serde_json::json!([
+                {"crate_name": "core-lib", "test": test}
+            ]));
+            size_check(&krate, &m2, &mut Vec::new()).unwrap()
+        };
+        let disabled = check(
+            "proves_core",
+            "tests/proved.rs",
+            "#[test]\n#[cfg(any())]\nfn proves_core() {}\n",
+        );
+        assert!(!disabled.passed, "{disabled:?}");
+        let disabled_file = check(
+            "tests/proved.rs",
+            "tests/proved.rs",
+            "#[test]\n#[cfg(any())]\nfn proves_core() {}\n",
+        );
+        assert!(!disabled_file.passed, "{disabled_file:?}");
+        let enabled = check(
+            "proves_core",
+            "tests/proved.rs",
+            "#[test]\nfn proves_core() {}\n",
+        );
+        assert!(enabled.passed, "{enabled:?}");
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn a_pin_written_after_an_edit_records_only_the_verified_revision() {
+        let (repo, krate, lib, m) = bridge_over_library("guard-dep-proved-pin-snapshot");
+        std::fs::write(lib.join("src/lib.rs"), "pub fn frame() {}\n").unwrap();
+        std::fs::create_dir_all(krate.join("tests")).unwrap();
+        std::fs::write(krate.join("tests/proved.rs"), "#[test]\nfn proves() {}\n").unwrap();
+        let mut json = serde_json::to_value(&m).unwrap();
+        json["proved"] = serde_json::json!([
+            {"crate_name": "core-lib", "test": "tests/proved.rs"}
+        ]);
+        let m2: Manifest = serde_json::from_value(json).unwrap();
+        m2.save(&krate).unwrap();
+        let before = crate::state::gate_source_id(&lib, false).unwrap();
+        let pins = proved_pin_candidates(&krate, &m2);
+        assert_eq!(pins.len(), 1, "{pins:?}");
+        std::fs::write(
+            lib.join("src/lib.rs"),
+            "pub fn frame() {}\npub fn edited() {}\n",
+        )
+        .unwrap();
+        let after = crate::state::gate_source_id(&lib, false).unwrap();
+        assert_ne!(before, after);
+        pin_proved_dependencies_from(&krate, &pins).unwrap();
+        let saved = Manifest::load(&krate).unwrap();
+        assert_eq!(
+            saved.proved[0].gate_input_id.as_deref(),
+            Some(before.as_str()),
+            "{saved:?}"
+        );
+        let stale = size_check(&krate, &saved, &mut Vec::new()).unwrap();
+        assert!(
+            !stale.passed
+                && stale
+                    .detail
+                    .contains("changed since test `tests/proved.rs` proved it"),
+            "{stale:?}"
+        );
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
     fn a_comment_empty_file_or_ignored_test_does_not_prove_a_dependency() {
         let (repo, krate, lib, m) = bridge_over_library("guard-dep-proof-fake");
         std::fs::write(lib.join("src/lib.rs"), "pub fn frame() {}\n").unwrap();
@@ -11469,6 +11844,12 @@ mod guard_tests {
             "#[test]\n#[ignore]\nfn proves_core() {}\n",
         );
         assert!(!ignored.passed, "{ignored:?}");
+        let disabled = check(
+            "proves_core",
+            "tests/proved.rs",
+            "#[test]\n#[cfg(any())]\nfn proves_core() {}\n",
+        );
+        assert!(!disabled.passed, "{disabled:?}");
         let real = check(
             "proves_core",
             "tests/proved.rs",
