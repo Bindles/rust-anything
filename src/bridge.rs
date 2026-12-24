@@ -1275,10 +1275,8 @@ impl Manifest {
             .and_then(|v| v.get("legacy_recording").and_then(|b| b.as_bool()))
             .unwrap_or(false);
         let mut value = serde_json::to_value(&m)?;
-        if preserve_legacy {
-            if let Some(object) = value.as_object_mut() {
-                object.insert("legacy_recording".into(), serde_json::Value::Bool(true));
-            }
+        if preserve_legacy && let Some(object) = value.as_object_mut() {
+            object.insert("legacy_recording".into(), serde_json::Value::Bool(true));
         }
         write_atomic(&path, &(serde_json::to_string_pretty(&value)? + "\n"))
             .with_context(|| format!("writing {}", path.display()))

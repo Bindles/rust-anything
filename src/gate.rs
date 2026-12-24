@@ -5654,9 +5654,9 @@ fn strip_rust_non_code(text: &str) -> String {
             }
             if j < bytes.len() && bytes[j] == b'"' {
                 j += 1;
-                out.extend(std::iter::repeat(b' ').take(j - i));
+                out.extend(std::iter::repeat_n(b' ', j - i));
                 let mut end = vec![b'"'];
-                end.extend(std::iter::repeat(b'#').take(hashes));
+                end.extend(std::iter::repeat_n(b'#', hashes));
                 while j < bytes.len() {
                     if bytes[j..].starts_with(&end) {
                         j += end.len();
@@ -5671,7 +5671,7 @@ fn strip_rust_non_code(text: &str) -> String {
         }
         if b == b'"' || (b == b'b' && i + 1 < bytes.len() && bytes[i + 1] == b'"') {
             let quote = if b == b'b' { i + 1 } else { i };
-            out.extend(std::iter::repeat(b' ').take(quote + 1 - i));
+            out.extend(std::iter::repeat_n(b' ', quote + 1 - i));
             i = quote + 1;
             while i < bytes.len() {
                 let c = bytes[i];
@@ -5699,12 +5699,12 @@ fn strip_rust_non_code(text: &str) -> String {
                     j += 1;
                 }
                 if j < bytes.len() && bytes[j] == b'\'' {
-                    out.extend(std::iter::repeat(b' ').take(j + 1 - i));
+                    out.extend(std::iter::repeat_n(b' ', j + 1 - i));
                     i = j + 1;
                     continue;
                 }
             } else if j + 1 < bytes.len() && bytes[j + 1] == b'\'' {
-                out.extend(std::iter::repeat(b' ').take(j + 2 - i));
+                out.extend(std::iter::repeat_n(b' ', j + 2 - i));
                 i = j + 2;
                 continue;
             }
