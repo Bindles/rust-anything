@@ -3276,6 +3276,7 @@ public class Ping {
         let mut both = exports("acme/A.java", "A", "java.text");
         both.extend(exports("acme/B.java", "B", "acme.err"));
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: std::path::PathBuf::new(),
             root_written: None,

@@ -3306,6 +3306,7 @@ func Echo(row Row) Row { return row }
 "#;
         std::fs::write(dir.join("rows.go"), source).unwrap();
         let manifest = Manifest {
+            proved: Vec::new(),
             schema: String::new(),
             root: dir.clone(),
             root_written: None,
