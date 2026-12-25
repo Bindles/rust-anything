@@ -118,6 +118,8 @@
   background: var(--card) !important;
   border-radius: 16px;
   border: 1px solid var(--line) !important;
+  max-width: 100%;
+  overflow-x: clip;
 }
 [data-theme='dark'] .void-md div[class*='language-'] pre.shiki,
 [data-theme='dark'] .void-md div[class*='language-'] pre.shiki span {
